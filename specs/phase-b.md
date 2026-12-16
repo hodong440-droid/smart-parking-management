@@ -16,7 +16,7 @@ Build Release không lỗi, không cảnh báo. 72/72 kiểm tra Rules đạt. [
 
 **Ô đỗ** · Quan sát hai ô qua các lượt PARKING và PAID ở bốn mốc trước đổi, sau đổi, đã trả phí và đã ra. Khớp 8/8 với đáp án kịch bản gồm 3 có xe và 5 trống. Đây là phép thử trạng thái theo lượt. Chưa chạy mô hình phát hiện xe từ hình ảnh. Ô bảo trì và suất giữ chưa gán ô không phải bằng chứng có xe vật lý.
 
-**Định tuyến** · [Kiểm tra API](../tests/Acceptance/route-probe.cjs) từ chối thiếu tọa độ với HTTP 400. Lộ trình mẫu 12 phút cho giữ 17 phút. Hai truy vấn bằng tọa độ mẫu gần và xa đều không nhận được tuyến khả dụng, ứng dụng không cấp thời gian giữ. Chưa xác định nguyên nhân. Cần thử lại tuyến có kết quả và đối chiếu đúng chiều vào cổng. Chưa lấy GPS cá nhân. Giao diện yêu cầu vị trí mới, báo sai số GPS khi có và cho biết việc gửi tọa độ tới OSRM. Ghim kéo tay chỉ dùng chỉ đường.
+**Định tuyến trước khi sửa [#8](#routing)** · [Kiểm tra API](../tests/Acceptance/route-probe.cjs) từ chối thiếu tọa độ với HTTP 400. Lộ trình mẫu 12 phút cho giữ 17 phút. Hai truy vấn bằng tọa độ mẫu gần và xa đều không nhận được tuyến khả dụng, ứng dụng không cấp thời gian giữ. Kết quả kiểm tra lại có trong mục #8 bên dưới. Chưa lấy GPS cá nhân. Giao diện yêu cầu vị trí mới, báo sai số GPS khi có và cho biết việc gửi tọa độ tới OSRM. Ghim kéo tay chỉ dùng chỉ đường.
 
 ## OCR trên dữ liệu giả lập
 
@@ -88,3 +88,43 @@ Ngày 16/12/2026, đối chiếu bản gốc `0fcc8b3` và mã ứng dụng sau 
 ### Giới hạn
 
 Giờ Việt Nam cho hạn gói dùng UTC+7, giữ nguyên cột giờ địa phương. Đã so cùng một thời điểm với hai độ lệch UTC và UTC+7 trong kiểm thử quy tắc. Chưa đổi múi giờ hệ điều hành hoặc chạy hai máy khác múi giờ. Các mốc chính xác từng giây được thử ở hàm quy tắc, không giả định trình duyệt gửi đúng mili giây. Việc xác nhận xe tại cổng tính giờ từ lúc chủ bãi duyệt khi bãi đang mở, không tự truy thu thời gian trước đó. Các phép đo thực địa thuộc #11.
+
+<a id="routing"></a>
+
+## #8 · Định tuyến và giao diện khi mất dịch vụ ngoài
+
+**16/12/2026** · Máy chủ `36e87ad`, giao diện `d2645d5`, SQL Express dùng database thử mới, seed demo mặc định. Edge 159 chạy tại localhost:5177. Không truy cập vị trí cá nhân. Đã dừng máy chủ thử và dọn dữ liệu thử sau mỗi lượt.
+
+### 7.4 · Kiểm tra mạng
+
+Ở bản `5ddbf64`, cả hai yêu cầu qua ứng dụng đều thất bại. Đối chiếu cùng URL gần bằng HttpClient cho HTTP 403 dạng HTML khi thiếu User-Agent và HTTP 200 dạng JSON khi có tên ứng dụng. Trước sửa, ứng dụng đọc JSON trước khi xét trạng thái HTTP nên chỉ báo lỗi mạng chung. Sau sửa, có tên ứng dụng, mỗi tiến trình chỉ gửi một yêu cầu OSRM tại một thời điểm và cách nhau tối thiểu 1,1 giây giữa hai lần bắt đầu.
+
+Chạy [route-probe.cjs](../tests/Acceptance/route-probe.cjs) với SP_SAMPLE_ROUTING=yes. Tọa độ xuất phát và cổng đều là mẫu. Kết quả dưới đây là một lần đo qua API, tính từ lúc bắt đầu truy vấn gần. Bài thử chủ động nghỉ 1.300 ms giữa hai yêu cầu.
+
+| Điểm mẫu | Đường lái xe | Thời gian xe chạy | Giữ suất | Phản hồi API | Lũy kế |
+|---|---:|---:|---:|---:|---:|
+| Gần | 2.126 m | 204 giây | 10 phút | 892 ms | 892 ms |
+| Xa | 11.618 m | 701 giây | Không | 1.074 ms | 3.272 ms |
+
+### 7.5 · Quy tắc và lỗi dịch vụ
+
+- Build Release không lỗi hay cảnh báo. 91/91 kiểm tra quy tắc đạt. Đúng 5.000 m và 900 giây cho giữ 20 phút. Vượt từng ngưỡng, dữ liệu âm, thiếu trường hoặc phản hồi HTML không được dùng để cấp suất. Tuyến mẫu 720 giây cho giữ 17 phút. Sát giờ đóng không cho giữ nếu không đủ thời gian.
+- [routes-ui.cjs](../tests/Acceptance/routes-ui.cjs) dùng vị trí và phản hồi giả lập, chặn dịch vụ ngoài. Kiểm tra khi GPS bị từ chối, mất nền, mất mạng định tuyến, dữ liệu sai, sắp đóng cửa và chuyển sang mẫu khi yêu cầu trước đang chạy. Danh sách vẫn tìm được. Thời gian giữ chỉ lấy từ máy chủ.
+- TC-002-5 vẫn một phần. Chưa xác minh chiều tới cổng bằng xe thật. Không đổi tỷ lệ lũy kế 50/53. Định tuyến có mạng ở trên và mô phỏng trên trình duyệt là hai phép thử riêng.
+
+### 7.6 · Giao diện
+
+So vị trí cạnh dưới nút giữ đầu tiên từ đầu trang, dùng cùng ba tuyến mô phỏng đủ điều kiện. Một lần bấm mở mẫu nhập thông tin, chưa giữ chỗ cho tới khi xác minh.
+
+| Khung nhìn CSS | Trước | Sau | Số px cần cuộn sau sửa |
+|---|---:|---:|---:|
+| 360 × 800 | 996 | 753 | 0 |
+| 390 × 844 | 948 | 730 | 0 |
+| 1440 × 900 | 976 | 779 | 0 |
+| 720 × 450 | 1.006 | 836 | 386 |
+
+Khung 720 × 450 mô phỏng diện tích hiển thị ở mức 200% của 1440 × 900. Không tràn ngang. Đã thử Tab từ tìm kiếm sang sắp xếp, Enter mở hộp thoại và Escape đóng, trả tiêu điểm về nút giữ. Đã kiểm tra vùng thông báo cập nhật role=status và nội dung thay đổi. Chưa nghe bằng trình đọc màn hình thực hoặc thử trên điện thoại vật lý.
+
+Khi đo trong hiệu ứng đổi màu, nút GPS có lúc chỉ đạt 3,17:1. Sau khi bỏ hiệu ứng chuyển màu của nút tìm kiếm, kiểm tra lại cho kết quả 6,69:1 ở nút GPS, 5,68:1 ở nút giữ, 6,46:1 ở trạng thái còn suất và 6,11:1 ở thông báo. Đây là bốn điểm đo với màu CSS của giao diện mẫu.
+
+Cả 7 nhóm của routes-ui.cjs và bộ home.cjs đạt sau sửa. Ở trang chỉ đường, khi chặn cả nền bản đồ, tìm kiếm bên ngoài và máy chủ định tuyến, tìm “Vinh” vẫn hiện bãi nội bộ. Chọn bãi hiển thị thông báo chỉ có khoảng cách thẳng, chưa có tuyến, không có nút giữ từ ghim. Trước đợt chỉnh riêng trang chỉ đường, screens.cjs và phase-b.cjs cũng đã đạt trên dữ liệu mẫu, gồm khôi phục khi mất phản hồi.

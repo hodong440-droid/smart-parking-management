@@ -5,6 +5,8 @@
 - [x] T001 [US1] Xếp bãi theo hành trình và kiểm tra ngưỡng trong wwwroot/js/parking.js, Services/GuestAccess.cs và tests/Rules/Program.cs theo AC-01 đến AC-04.
 - [ ] T002 [US1] Kiểm thử thực địa tuyến lái xe và lỗi GPS trong Services/GuestAccess.cs theo AC-04 và AC-11.
 
+- [x] Sprint 7 · [#8](../phase-b.md#routing) · Tái hiện và sửa HTTP 403, thử tuyến gần và xa bằng tọa độ mẫu, dự phòng khi GPS, nền hoặc định tuyến gián đoạn. T002 vẫn chờ khảo sát.
+
 ## US2 · Giữ suất và khôi phục
 
 - [x] T003 [US2] Tạo Reservations và chỉ mục chống yêu cầu lặp trong Models/Reservation.cs và Data/AppDbContext.cs.

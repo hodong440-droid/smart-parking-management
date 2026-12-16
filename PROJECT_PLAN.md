@@ -69,9 +69,11 @@ Dùng .NET 10, SQL Server và biến môi trường. So sánh cây mã trên mai
 
 **Ước lượng** · 6–10 giờ. **Phụ thuộc** · Bản chạy được từ #7.
 
-- [ ] **7.4** · Tái hiện và phân loại lỗi hai truy vấn OSRM gần và xa bằng tọa độ mẫu.
-- [ ] **7.5** · Kiểm tra tuyến hợp lệ, vượt giới hạn, mất GPS, mất nền và sát giờ đóng.
-- [ ] **7.6** · Kiểm tra giao diện điện thoại, máy tính và các thao tác bàn phím, ghi lại lỗi và kết quả thử lại.
+- [x] **7.4** · Tái hiện và phân loại lỗi hai truy vấn OSRM gần và xa bằng tọa độ mẫu.
+- [x] **7.5** · Kiểm tra tuyến hợp lệ, vượt giới hạn, mất GPS, mất nền và sát giờ đóng.
+- [x] **7.6** · Kiểm tra giao diện điện thoại, máy tính và các thao tác bàn phím, ghi lại lỗi và kết quả thử lại.
+
+[Bằng chứng kiểm tra #8](specs/phase-b.md#routing) · Đã thử trên Edge với dữ liệu mẫu. Chưa nghe kiểm chứng bằng trình đọc màn hình thực, chưa xác minh cổng ngoài đường.
 
 **Ưu tiên cho #8** · Tách lỗi GPS, nền bản đồ và định tuyến. Lọc bãi gần trước, hủy phản hồi cũ và giới hạn số yêu cầu cùng lúc theo khả năng dịch vụ. Đo thời gian đến kết quả đầu và cuối. Kiểm tra đúng ngưỡng 5.000 m, 900 giây và vượt từng ngưỡng. Tuyến 12 phút đủ điều kiện phải cho giữ 17 phút. Thu gọn banner, đưa tìm kiếm lên trước và đo số thao tác đến nút giữ suất trên 360 × 800 và 390 × 844. Thử Tab, Escape, phóng to 200%, độ tương phản và thông báo cập nhật bằng trình đọc màn hình.
 

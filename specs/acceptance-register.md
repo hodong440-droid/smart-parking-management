@@ -15,7 +15,7 @@ Lũy kế đến 16/12/2026 · 50/53 đạt · [GĐ B](phase-b.md) · Bản gố
 | TC-002-2 | 4 | Tranh suất cuối | Đạt | B · Hai yêu cầu tranh một suất, một thành công. Thử lại cùng mã và hạn. |
 | TC-002-3 | 4 | Hạn và OTP | Đạt | B · Chặn OTP sai và OTP khôi phục đã dùng. Khôi phục đúng hạn, hủy lặp còn 0 suất giữ. |
 | TC-002-4 | 4 | Hạn tại cổng | Đạt | R · Trước hạn một giây được đến. Đúng hạn bị chặn. Gửi lặp không gia hạn. |
-| TC-002-5 | 2 | Điểm tìm kiếm | Một phần | R + GĐ B · Đã thử ngưỡng 10 km, sát giờ đóng và thiếu tọa độ. Hai truy vấn OSRM không có tuyến, không cho giữ. Chưa đối chiếu ngoài đường. |
+| TC-002-5 | 2 | Điểm tìm kiếm | Một phần | R + GĐ B · Đã thử ngưỡng 10 km, sát giờ đóng và thiếu tọa độ. [#8](phase-b.md#routing) · Sau sửa OSRM trả tuyến gần cho giữ 10 phút và tuyến xa không cho giữ. Chưa đối chiếu ngoài đường. |
 | TC-003-1 | 1 | [AC-01 · Đăng nhập đúng phạm vi](003-access-control/spec.md) | Đạt | P · Nhân viên chỉ vào cổng đúng bãi. |
 | TC-003-2 | 1 | [AC-02 · Đăng nhập đúng phạm vi](003-access-control/spec.md) | Đạt | P · Khóa làm phiên hiện tại mất quyền. |
 | TC-003-3 | 1 | [AC-03 · Đổi và cấp lại mật khẩu](003-access-control/spec.md) | Đạt | P · Không đổi vai trò qua hồ sơ. |
