@@ -1,0 +1,88 @@
+@model AuditPage
+@{
+    ViewData["Title"] = "Nhật ký hoạt động";
+    string? Link(int page) => Url.Action("Index", "Audit", new {
+        page, Model.LotId, Model.ActionCode, Model.Correlation,
+        from = Model.From?.ToString("yyyy-MM-dd"), to = Model.To?.ToString("yyyy-MM-dd")
+    });
+}
+<div class="d-flex align-items-center justify-content-between gap-3 flex-wrap mb-4">
+    <div>
+        <h2 class="fw-bold mb-1">Nhật ký hoạt động</h2>
+        <div class="text-secondary">@(User.IsInRole(UserRoles.Admin) ? "Toàn hệ thống" : "Các bãi bạn quản lý") · Giờ Việt Nam · Chỉ đọc</div>
+    </div>
+    <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis px-3 py-2">@Model.Total.ToString("N0") sự kiện</span>
+</div>
+<form asp-controller="Audit" asp-action="Index" method="get" class="card p-3 p-lg-4 border-0 rounded-4 mb-4">
+    @if (!ViewData.ModelState.IsValid) {
+        <div class="alert alert-warning">Kiểm tra lại khoảng ngày và mã liên kết trước khi lọc.</div>
+    }
+    <div class="row g-3 align-items-end">
+        <div class="col-md-6 col-lg-4">
+            <label class="form-label" asp-for="LotId">Bãi đỗ</label>
+            <select class="form-select" asp-for="LotId">
+                <option value="">Tất cả bãi</option>
+                @foreach (var lot in Model.Lots) { <option value="@lot.Key">@lot.Value</option> }
+            </select>
+        </div>
+        <div class="col-md-6 col-lg-4">
+            <label asp-for="ActionCode" class="form-label">Thao tác</label>
+            <select class="form-select" asp-for="ActionCode">
+                <option value="">Mọi thao tác</option>
+                @foreach (var code in Model.Actions) { <option value="@code">@AuditPage.Label(code)</option> }
+            </select>
+        </div>
+        <div class="col-6 col-lg-2"><label asp-for="From" class="form-label">Từ ngày</label><input type="date" asp-for="From" class="form-control"/></div>
+        <div class="col-6 col-lg-2"><label asp-for="To" class="form-label">Đến ngày</label><input type="date" asp-for="To" class="form-control"/></div>
+        <div class="col-md-7">
+            <label asp-for="Correlation" class="form-label">Mã liên kết</label>
+            <input asp-for="Correlation" class="form-control font-monospace" placeholder="Dán mã từ một sự kiện" autocomplete="off" />
+        </div>
+        <div class="col-md-5 d-flex gap-2 justify-content-md-end">
+            <button class="btn btn-primary px-4" type="submit"><i class="bi bi-funnel me-1"></i>Lọc</button>
+            <a class="btn btn-outline-secondary" href="@Url.Action("Index","Audit")">Xóa bộ lọc</a>
+        </div>
+    </div>
+</form>
+<section class="card border-0 rounded-4 overflow-hidden">
+    @if (Model.Rows.Count == 0) {
+        <div class="text-center py-5 px-3">
+            <i class="bi bi-journal-text fs-2 text-secondary"></i>
+            <h5 class="mt-2">Chưa có sự kiện phù hợp</h5>
+            <p class="text-secondary mb-0">Nhật ký bắt đầu ghi từ khi nâng cấp. Bạn có thể thử khoảng ngày khác.</p>
+        </div>
+    } else {
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light"><tr>
+                    <th class="ps-3">Thời điểm</th><th>Người thực hiện</th><th>Bãi và đối tượng</th><th>Thao tác đã ghi nhận</th>
+                </tr></thead>
+                <tbody>
+                @foreach (var row in Model.Rows) {
+                    var actor = row.ActorRole switch {
+                        "OWNER" => "Chủ bãi", "ADMIN" => "Quản trị", "STAFF" => "Nhân viên", _ => "Hệ thống"
+                    };
+                    var local = AuditPage.LocalTime(row.OccurredUtc);
+                    <tr>
+                        <td class="ps-3 text-nowrap"><strong>@local.ToString("HH:mm:ss")</strong><br/><small>@local.ToString("dd/MM/yyyy")</small></td>
+                        <td>@actor @(row.ActorId.HasValue ? $"#{row.ActorId}" : "")</td>
+                        <td>@(row.ParkingLotId is int lotId ? Model.Lots.GetValueOrDefault(lotId, $"Bãi #{lotId}") : "Hệ thống")
+                            <div class="text-secondary small">@row.TargetType #@row.TargetId</div></td>
+                        <td class="py-3"><strong class="text-primary">@AuditPage.Label(row.Action)</strong>
+                            <div class="small">@(string.IsNullOrEmpty(row.Changes) ? row.Reason : row.Changes)</div>
+                            <details class="small text-secondary mt-1"><summary>Mã liên kết</summary>
+                                <code class="text-break">@row.CorrelationId</code>
+                            </details>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <nav class="d-flex align-items-center justify-content-end gap-3 p-3" aria-label="Trang nhật ký">
+            @if(Model.Page>1){<a href="@Link(Model.Page-1)">Trang trước</a>}
+            <span>Trang @Model.Page / @Model.Pages</span>
+            @if(Model.Page<Model.Pages){<a href="@Link(Model.Page+1)">Trang sau</a>}
+        </nav>
+    }
+</section>

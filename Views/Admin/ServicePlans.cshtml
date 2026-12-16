@@ -1,0 +1,479 @@
+@model IEnumerable<SmartParking.Models.ParkingLot>
+@using SmartParking.Models
+@{
+    ViewData["Title"] = "Quản lý Gói dịch vụ";
+    var selectedStatus = ViewBag.SelectedStatus as string;
+    var searchQuery = ViewBag.SearchQuery as string;
+    var packages = ViewBag.Packages as List<ServicePackage> ?? new List<ServicePackage>();
+    int totalCount = (int)(ViewBag.TotalCount ?? 0);
+    int activeCount = (int)(ViewBag.ActiveCount ?? 0);
+    int expiringSoonCount = (int)(ViewBag.ExpiringSoonCount ?? 0);
+    int expiredCount = (int)(ViewBag.ExpiredCount ?? 0);
+    var planLedger = ViewBag.PlanLedger as SmartParking.Services.BillingLedger;
+    var now = DateTime.Now;
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-1 mb-1 fw-semibold">Quản trị viên (Admin)</span>
+        <h3 class="fw-bold mb-0"><i class="bi bi-gem text-primary me-2"></i>Quản lý Gói dịch vụ &amp; Phân quyền</h3>
+        <div class="text-muted small">Cấu hình bảng ServicePackages (giới hạn bãi, ô đỗ, làn camera, barie tự động, cảm biến ô) và theo dõi hạn dùng từng bãi</div>
+    </div>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-primary btn-sm" onclick="openPackageEditor(0)">
+            <i class="bi bi-plus-circle me-1"></i>Thêm gói mới
+        </button>
+        <a asp-action="Lots" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-building me-1"></i>Danh sách bãi đỗ
+        </a>
+    </div>
+</div>
+
+<!-- KPI Summary -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="card border-0 rounded-4 h-100">
+            <div class="card-body p-3">
+                <div class="text-muted small fw-semibold">Tổng bãi đăng ký</div>
+                <div class="fs-3 fw-bold text-dark mt-1">@totalCount</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card border-0 rounded-4 h-100">
+            <div class="card-body p-3">
+                <div class="text-muted small fw-semibold">Đang còn hạn (&gt; 7 ngày)</div>
+                <div class="fs-3 fw-bold text-success mt-1">@activeCount</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card border-0 rounded-4 h-100">
+            <div class="card-body p-3">
+                <div class="text-muted small fw-semibold">Sắp hết hạn (&le; 7 ngày)</div>
+                <div class="fs-3 fw-bold text-warning mt-1">@expiringSoonCount</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card border-0 rounded-4 h-100">
+            <div class="card-body p-3">
+                <div class="text-muted small fw-semibold">Đã hết hạn</div>
+                <div class="fs-3 fw-bold text-danger mt-1">@expiredCount</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Danh mục Gói dịch vụ (ServicePackages) -->
+<div class="card border-0 rounded-4 mb-4">
+    <div class="card-header bg-white border-0 pt-3 px-4 d-flex justify-content-between align-items-center">
+        <h5 class="fw-bold mb-0"><i class="bi bi-layers text-primary me-2"></i>Danh mục Gói dịch vụ (ServicePackages)</h5>
+        <span class="text-muted small">Kiểm soát hạn mức &amp; phần cứng kết nối của Chủ bãi</span>
+    </div>
+    <div class="card-body p-4">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle small mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Tên gói</th>
+                        <th>Giá / Chu kỳ</th>
+                        <th>Bãi tối đa</th>
+                        <th>Ô đỗ / bãi</th>
+                        <th>Làn Camera</th>
+                        <th>Nhân viên</th>
+                        <th>Quyền phần cứng &amp; Báo cáo</th>
+                        <th>Trạng thái</th>
+                        <th class="text-end">Sửa</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var pkg in packages)
+                    {
+                        var isEnt = pkg.PackageName.Contains("Enterprise");
+                        var isPro = pkg.PackageName.Contains("Pro");
+                        <tr class="@(!pkg.IsActive ? "opacity-50" : "")">
+                            <td>
+                                <div class="fw-bold @(isEnt ? "text-warning-emphasis" : isPro ? "text-primary" : "text-dark")">@pkg.PackageName</div>
+                                <div class="text-muted" style="max-width: 240px;">@pkg.Description</div>
+                            </td>
+                            <td>
+                                <strong class="text-success">@pkg.Price.ToString("N0")đ</strong>
+                                <div class="text-muted">/ @pkg.DurationDays ngày</div>
+                            </td>
+                            <td>@(pkg.MaxParkingLots.HasValue ? $"{pkg.MaxParkingLots} bãi" : "Không giới hạn")</td>
+                            <td>@(pkg.MaxSlotsPerLot.HasValue ? $"{pkg.MaxSlotsPerLot} ô" : "Không giới hạn")</td>
+                            <td>@(pkg.MaxLanes.HasValue ? $"{pkg.MaxLanes} làn" : "Không giới hạn")</td>
+                            <td>@(pkg.MaxStaff.HasValue ? $"{pkg.MaxStaff} TK" : "Không giới hạn")</td>
+                            <td>
+                                <div class="d-flex flex-column gap-1">
+                                    <span>
+                                        <i class="bi @(pkg.AllowAutoBarrier ? "bi-check-circle-fill text-success" : "bi-x-circle text-muted") me-1"></i>Tự động mở Barie
+                                    </span>
+                                    <span>
+                                        <i class="bi @(pkg.AllowSlotSensor ? "bi-check-circle-fill text-success" : "bi-x-circle text-muted") me-1"></i>API Cảm biến từng ô
+                                    </span>
+                                    <span>
+                                        <i class="bi @(pkg.AllowExportReport ? "bi-check-circle-fill text-success" : "bi-x-circle text-muted") me-1"></i>Xuất báo cáo Excel/PDF
+                                    </span>
+                                </div>
+                            </td>
+                            <td>
+                                <form asp-action="TogglePackageActive" method="post" class="d-inline">
+                                    <input type="hidden" name="packageId" value="@pkg.PackageId" />
+                                    <button type="submit" class="btn btn-sm @(pkg.IsActive ? "btn-outline-success" : "btn-outline-secondary")">
+                                        @(pkg.IsActive ? "Đang mở" : "Đang ẩn")
+                                    </button>
+                                </form>
+                            </td>
+                            <td class="text-end">
+                                <button type="button" class="btn btn-sm btn-outline-primary"
+                                        onclick='openPackageEditor(@pkg.PackageId, @Html.Raw(System.Text.Json.JsonSerializer.Serialize(pkg.PackageName)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(pkg.Description)), @pkg.Price.ToString(System.Globalization.CultureInfo.InvariantCulture), @pkg.DurationDays, @(pkg.MaxParkingLots?.ToString() ?? "null"), @(pkg.MaxSlotsPerLot?.ToString() ?? "null"), @(pkg.MaxLanes?.ToString() ?? "null"), @(pkg.MaxStaff?.ToString() ?? "null"), @pkg.AllowAutoBarrier.ToString().ToLower(), @pkg.AllowSlotSensor.ToString().ToLower(), @pkg.AllowExportReport.ToString().ToLower(), @pkg.IsActive.ToString().ToLower())'>
+                                    <i class="bi bi-pencil"></i>
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Bộ lọc & Danh sách thuê bao của các Bãi -->
+<div class="card border-0 rounded-4">
+    <div class="card-header bg-white border-0 pt-3 px-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <ul class="nav nav-pills small">
+                <li class="nav-item">
+                    <a class="nav-link @(string.IsNullOrEmpty(selectedStatus) ? "active" : "")"
+                       asp-action="ServicePlans" asp-route-q="@searchQuery">Tất cả (@totalCount)</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link @(selectedStatus == "active" ? "active" : "")"
+                       asp-action="ServicePlans" asp-route-status="active" asp-route-q="@searchQuery">Còn hạn (@activeCount)</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link @(selectedStatus == "expiring" ? "active" : "")"
+                       asp-action="ServicePlans" asp-route-status="expiring" asp-route-q="@searchQuery">Sắp hết hạn (@expiringSoonCount)</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link @(selectedStatus == "expired" ? "active" : "")"
+                       asp-action="ServicePlans" asp-route-status="expired" asp-route-q="@searchQuery">Hết hạn (@expiredCount)</a>
+                </li>
+            </ul>
+
+            <form method="get" asp-action="ServicePlans" class="d-flex gap-2">
+                <input type="hidden" name="status" value="@selectedStatus" />
+                <input type="text" name="q" value="@searchQuery" class="form-control form-control-sm" style="min-width: 220px;" placeholder="Tìm tên bãi, chủ bãi, email..." />
+                <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-search"></i></button>
+                @if (!string.IsNullOrEmpty(searchQuery))
+                {
+                    <a asp-action="ServicePlans" asp-route-status="@selectedStatus" class="btn btn-sm btn-outline-secondary">Xóa lọc</a>
+                }
+            </form>
+        </div>
+    </div>
+    <div class="card-body p-4">
+        @if (!Model.Any())
+        {
+            <div class="text-center text-muted py-4">
+                <i class="bi bi-inbox fs-2 d-block mb-2"></i>
+                Không có bãi đỗ nào phù hợp bộ lọc hiện tại.
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Bãi đỗ xe</th>
+                            <th>Chủ sở hữu (Owner)</th>
+                            <th>Gói dịch vụ</th>
+                            <th>Ngày hết hạn</th>
+                            <th>Trạng thái gói</th>
+                            <th class="text-end">Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var lot in Model)
+                        {
+                            var daysLeft = (int)Math.Ceiling((lot.ServicePlanExpiresAt - now).TotalDays);
+                            var isExpired = lot.ServicePlanExpiresAt <= now;
+                            var isExpiringSoon = !isExpired && daysLeft <= 7;
+                            var displayPlanName = lot.ServicePackage?.PackageName ?? lot.ServicePlanName;
+
+                            <tr>
+                                <td>
+                                    <a asp-action="LotDetails" asp-route-id="@lot.Id" class="fw-bold text-decoration-none">@lot.Name</a>
+                                    <div class="small text-muted">@lot.Address</div>
+                                </td>
+                                <td>
+                                    @if (lot.Owner != null)
+                                    {
+                                        <div class="fw-semibold">@lot.Owner.FullName</div>
+                                        <div class="small text-muted">@lot.Owner.Email &bull; @lot.Owner.Phone</div>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted small">Chưa gán</span>
+                                    }
+                                </td>
+                                <td>
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1">
+                                        @displayPlanName
+                                    </span>
+                                </td>
+                                <td>
+                                    <strong>@lot.ServicePlanExpiresAt.ToString("dd/MM/yyyy")</strong>
+                                    <div class="small text-muted">Kích hoạt: @lot.CreatedAt.ToString("dd/MM/yyyy")</div>
+                                </td>
+                                <td>
+                                    @if (isExpired)
+                                    {
+                                        <span class="badge bg-danger">Đã hết hạn</span>
+                                    }
+                                    else if (isExpiringSoon)
+                                    {
+                                        <span class="badge bg-warning text-dark">Sắp hết hạn (còn @daysLeft ngày)</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-success">Còn @daysLeft ngày</span>
+                                    }
+                                </td>
+                                <td class="text-end">
+                                    <div class="d-inline-flex gap-1">
+                                        <button type="button" class="btn btn-sm btn-primary"
+                                                onclick='openPlanModal(@lot.Id, @Html.Raw(System.Text.Json.JsonSerializer.Serialize(lot.Name)), @(lot.ServicePackageId?.ToString() ?? "0"))'>
+                                            <i class="bi bi-pencil-square me-1"></i>Cập nhật / Gia hạn
+                                        </button>
+                                        @if (!isExpired)
+                                        {
+                                            <form asp-action="ExpireServicePlan" method="post" class="d-inline"
+                                                  onsubmit="return confirm('Xác nhận đánh dấu hết hạn gói dịch vụ của bãi @lot.Name?');">
+                                                <input type="hidden" name="parkingLotId" value="@lot.Id" />
+                                                <input type="hidden" name="reason" value="Quản trị viên đánh dấu hết hạn gói thủ công" />
+                                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Đánh dấu hết hạn ngay">
+                                                    <i class="bi bi-x-circle"></i>
+                                                </button>
+                                            </form>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        @if (planLedger != null)
+        {
+            <div class="border-top pt-3 mt-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <h6 class="fw-bold mb-0"><i class="bi bi-journal-check text-primary me-1"></i>Sổ đối soát gia hạn gói dịch vụ (Tách riêng phí đỗ xe)</h6>
+                    <span class="small text-muted">Tổng gia hạn mô phỏng: <strong>@planLedger.TotalSimulatedPlanRevenue.ToString("N0")đ</strong> · Điều chỉnh quản trị (0đ): <strong>@planLedger.AdminAdjustmentCount</strong></span>
+                </div>
+                <div class="mb-2">
+                    @foreach (var ps in planLedger.PlanStatuses)
+                    {
+                        <partial name="_PlanStatus" model="ps" />
+                    }
+                </div>
+                @if (planLedger.Renewals.Any())
+                {
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle small mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Mã</th>
+                                    <th>Thời gian</th>
+                                    <th>Bãi / Gói</th>
+                                    <th>Nguồn / Tác nhân</th>
+                                    <th>Hạn trước → sau</th>
+                                    <th class="text-end">Số tiền</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var r in planLedger.Renewals.Take(15))
+                                {
+                                    <tr>
+                                        <td><code>#@r.Id</code></td>
+                                        <td>@r.CreatedAt.ToString("dd/MM/yyyy HH:mm")</td>
+                                        <td><strong>@r.ParkingLot?.Name</strong> · @r.PackageName</td>
+                                        <td>
+                                            <span class="badge @(r.Source == RenewalSources.DemoRenewal ? "bg-primary-subtle text-primary" : "bg-warning-subtle text-dark") border">@r.Source</span>
+                                            · @r.ActorRole #@r.ActorId (@r.Reason)
+                                        </td>
+                                        <td>@r.PreviousExpiresAt.ToString("dd/MM/yyyy") → @r.NewExpiresAt.ToString("dd/MM/yyyy")</td>
+                                        <td class="text-end fw-bold">@r.Amount.ToString("N0")đ</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>
+<div class="modal fade" id="updatePlanModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <form asp-action="UpdateServicePlan" method="post">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Cập nhật gói: <span id="spLotName" class="text-primary"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" name="parkingLotId" id="spLotId" />
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Chọn gói dịch vụ (ServicePackages)</label>
+                        <select name="packageId" id="spPackageId" class="form-select">
+                            @foreach (var pkg in packages.Where(p => p.IsActive))
+                            {
+                                <option value="@pkg.PackageId">@pkg.PackageName — @pkg.Price.ToString("N0")đ / @pkg.DurationDays ngày</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Gia hạn thêm thời gian</label>
+                        <select name="addMonths" id="spAddMonths" class="form-select">
+                            <option value="0">-- Chỉ đổi gói / dùng ngày hết hạn bên dưới --</option>
+                            <option value="1">+1 chu kỳ (1 tháng)</option>
+                            <option value="3">+3 chu kỳ (3 tháng)</option>
+                            <option value="6">+6 chu kỳ (6 tháng)</option>
+                            <option value="12" selected>+12 chu kỳ (12 tháng)</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Hoặc đặt ngày hết hạn cụ thể (tùy chọn)</label>
+                        <input type="date" name="customExpiryDate" id="spCustomDate" class="form-control" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label fw-semibold">Lý do điều chỉnh quản trị (bắt buộc · không tính doanh thu)</label>
+                        <input type="text" name="reason" id="spReason" class="form-control" minlength="3" maxlength="200" placeholder="Ví dụ: Điều chỉnh hạn dùng thử / đối soát gói" required />
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" class="btn btn-primary fw-semibold">
+                        <i class="bi bi-check2-circle me-1"></i>Lưu thay đổi
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal 2: Thêm / Sửa cấu hình Gói dịch vụ (ServicePackages) -->
+<div class="modal fade" id="packageEditorModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <form asp-action="SavePackage" method="post">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold" id="pkgModalTitle">Cấu hình Gói dịch vụ</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" name="packageId" id="pkgId" value="0" />
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Tên gói (PackageName)</label>
+                            <input type="text" name="packageName" id="pkgName" class="form-control" required />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-semibold">Giá (VNĐ)</label>
+                            <input type="number" name="price" id="pkgPrice" class="form-control" min="0" step="10000" required />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-semibold">Chu kỳ (ngày)</label>
+                            <input type="number" name="durationDays" id="pkgDuration" class="form-control" min="1" value="30" required />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold">Mô tả gói (Description)</label>
+                            <textarea name="description" id="pkgDesc" class="form-control" rows="2"></textarea>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-semibold">Số bãi tối đa</label>
+                            <input type="number" name="maxParkingLots" id="pkgMaxLots" class="form-control" min="1" placeholder="Trống = KGH" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-semibold">Số ô đỗ / bãi</label>
+                            <input type="number" name="maxSlotsPerLot" id="pkgMaxSlots" class="form-control" min="1" placeholder="Trống = KGH" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-semibold">Số làn Camera</label>
+                            <input type="number" name="maxLanes" id="pkgMaxLanes" class="form-control" min="1" placeholder="Trống = KGH" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-semibold">Tài khoản NV</label>
+                            <input type="number" name="maxStaff" id="pkgMaxStaff" class="form-control" min="1" placeholder="Trống = KGH" />
+                        </div>
+                        <div class="col-12 pt-2">
+                            <div class="d-flex flex-wrap gap-4">
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" name="allowAutoBarrier" value="true" id="pkgBarrier" />
+                                    <label class="form-check-label fw-semibold" for="pkgBarrier">AllowAutoBarrier (Tự động mở barie)</label>
+                                </div>
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" name="allowSlotSensor" value="true" id="pkgSensor" />
+                                    <label class="form-check-label fw-semibold" for="pkgSensor">AllowSlotSensor (API cảm biến ô đỗ)</label>
+                                </div>
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" name="allowExportReport" value="true" id="pkgExport" />
+                                    <label class="form-check-label fw-semibold" for="pkgExport">AllowExportReport (Xuất Excel/PDF)</label>
+                                </div>
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" name="isActive" value="true" id="pkgActive" checked />
+                                    <label class="form-check-label fw-semibold" for="pkgActive">IsActive (Đang mở bán)</label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" class="btn btn-primary fw-semibold">Lưu cấu hình gói</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const spModal = new bootstrap.Modal(document.getElementById('updatePlanModal'));
+        const pkgModal = new bootstrap.Modal(document.getElementById('packageEditorModal'));
+
+        function openPlanModal(lotId, lotName, currentPkgId) {
+            document.getElementById('spLotId').value = lotId;
+            document.getElementById('spLotName').textContent = lotName;
+            document.getElementById('spCustomDate').value = '';
+            document.getElementById('spAddMonths').value = '12';
+            if (currentPkgId > 0) {
+                document.getElementById('spPackageId').value = currentPkgId;
+            }
+            spModal.show();
+        }
+
+        function openPackageEditor(id, name, desc, price, duration, maxLots, maxSlots, maxLanes, maxStaff, barrier, sensor, exportRep, active) {
+            document.getElementById('pkgModalTitle').textContent = id > 0 ? 'Chỉnh sửa Gói dịch vụ' : 'Thêm Gói dịch vụ mới';
+            document.getElementById('pkgId').value = id || 0;
+            document.getElementById('pkgName').value = name || '';
+            document.getElementById('pkgDesc').value = desc || '';
+            document.getElementById('pkgPrice').value = price ?? 500000;
+            document.getElementById('pkgDuration').value = duration ?? 30;
+            document.getElementById('pkgMaxLots').value = maxLots ?? '';
+            document.getElementById('pkgMaxSlots').value = maxSlots ?? '';
+            document.getElementById('pkgMaxLanes').value = maxLanes ?? '';
+            document.getElementById('pkgMaxStaff').value = maxStaff ?? '';
+            document.getElementById('pkgBarrier').checked = !!barrier;
+            document.getElementById('pkgSensor').checked = !!sensor;
+            document.getElementById('pkgExport').checked = !!exportRep;
+            document.getElementById('pkgActive').checked = id > 0 ? !!active : true;
+            pkgModal.show();
+        }
+    </script>
+}

@@ -1,0 +1,364 @@
+@model IEnumerable<SmartParking.Models.ParkingLot>
+@using SmartParking.Models
+@{
+    ViewData["Title"] = "Bãi đỗ & Hạ tầng";
+    var selectedLot = ViewBag.SelectedLot as ParkingLot;
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-3 py-1 mb-1 fw-semibold">Chủ bãi đỗ (Owner)</span>
+        <h3 class="fw-bold mb-0"><i class="bi bi-hdd-rack text-primary me-2"></i>Thiết lập Hạ tầng, Ô đỗ & Bảng giá</h3>
+    </div>
+    <button class="btn btn-primary rounded-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#createLotModal">
+        <i class="bi bi-plus-circle me-1"></i>Đăng ký bãi mới
+    </button>
+</div>
+
+<!-- Danh sách bãi & Bảng giá -->
+<div class="card border-0 rounded-4 mb-4">
+    <div class="card-header bg-white border-0 pt-3 px-4">
+        <h5 class="fw-bold mb-0"><i class="bi bi-building me-2 text-primary"></i>Danh sách bãi đỗ & Bảng giá hiện hành</h5>
+    </div>
+    <div class="card-body p-4">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>Tên bãi đỗ</th>
+                        <th>Bảng giá Ô tô & Quy tắc cổng</th>
+                        <th>Bản đồ CAD</th>
+                        <th>Trạng thái</th>
+                        <th class="text-end">Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var lot in Model)
+                    {
+                        var stBadge = lot.Status switch
+                        {
+                            ParkingLotStatuses.Approved => "bg-success",
+                            ParkingLotStatuses.Pending => "bg-warning text-dark",
+                            ParkingLotStatuses.Suspended => "bg-secondary",
+                            _ => "bg-danger"
+                        };
+                        var isSelected = selectedLot?.Id == lot.Id;
+                        <tr class="@(isSelected ? "table-primary" : "")">
+                            <td>
+                                <a asp-action="Infrastructure" asp-route-lotId="@lot.Id" class="fw-bold text-decoration-none">@lot.Name</a><br />
+                                <small class="text-muted">@lot.Address &bull; @lot.OpenHours</small>
+                            </td>
+                            <td class="small">
+                                <strong>@lot.PricePerUnit.ToString("N0")đ / @lot.UnitMinutes phút</strong><br />
+                                <span class="text-muted">Miễn phí: @lot.GraceMinutes p &bull; Hạn ra: @lot.ExitWindowMinutes p &bull; Trần 24h: @(lot.MaxDailyPrice?.ToString("N0") ?? "Không")đ</span>
+                            </td>
+                            <td>
+                                <span class="badge bg-info-subtle text-info-emphasis border">@(lot.UsesMap ? $"Sơ đồ {lot.MapRows} × {lot.MapCols}" : $"Bãi thường · {lot.Capacity} chỗ")</span>
+                            </td>
+                            <td>
+                                <span class="badge @stBadge">@lot.Status</span>
+                                @if (!string.IsNullOrWhiteSpace(lot.StatusReason))
+                                {
+                                    <div class="small text-muted mt-1">@lot.StatusReason</div>
+                                }
+                            </td>
+                            <td class="text-end">
+                                @if (lot.Status == ParkingLotStatuses.Rejected)
+                                {
+                                    <form asp-action="ResubmitLot" method="post" class="d-inline">
+                                        <input type="hidden" name="lotId" value="@lot.Id" />
+                                        <button type="submit" class="btn btn-sm btn-warning">Gửi duyệt lại</button>
+                                    </form>
+                                }
+                                <a asp-action="Infrastructure" asp-route-lotId="@lot.Id" class="btn btn-sm btn-outline-dark">Quản lý Slot & Thiết bị</a>
+                                <button type="button" hidden="@(!lot.UsesMap)" class="btn btn-sm btn-outline-primary" data-name="@lot.Name" onclick="openImportCadModal(@lot.Id, this.dataset.name)">Import CAD</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary"
+                                        data-fields="@System.Text.Json.JsonSerializer.Serialize(new object?[]{lot.Id,lot.Name,lot.Address,lot.OpenHours,lot.PricePerUnit,lot.GraceMinutes,lot.UnitMinutes,lot.MaxDailyPrice,lot.ExitWindowMinutes})"
+                                        onclick="openEditLotModal(...JSON.parse(this.dataset.fields))">
+                                    Sửa & Giá
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@if (selectedLot != null)
+{
+    @if (selectedLot.Status == ParkingLotStatuses.Rejected || selectedLot.Status == ParkingLotStatuses.Suspended)
+    {
+        <div class="alert @(selectedLot.Status == ParkingLotStatuses.Rejected ? "alert-danger" : "alert-warning") rounded-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <strong>@(selectedLot.Status == ParkingLotStatuses.Rejected ? "Hồ sơ bãi bị trả lại:" : "Bãi đang tạm khóa tiếp nhận mới:")</strong>
+                @(selectedLot.StatusReason ?? "Chưa có ghi chú chi tiết.")
+            </div>
+            @if (selectedLot.Status == ParkingLotStatuses.Rejected)
+            {
+                <form asp-action="ResubmitLot" method="post" class="m-0">
+                    <input type="hidden" name="lotId" value="@selectedLot.Id" />
+                    <button type="submit" class="btn btn-sm btn-dark">Đã sửa · Gửi duyệt lại</button>
+                </form>
+            }
+        </div>
+    }
+    var slots = SmartParking.Services.Availability.Reachable(selectedLot).Where(c=>selectedLot.UsesMap).OrderBy(c => c.Floor).ThenBy(c => c.Zone).ThenBy(c => c.SlotCode).ToList();
+    <form asp-action="UpdateGate" method="post" class="card border-0 rounded-4 p-4 mb-4">
+        <input type="hidden" name="lotId" value="@selectedLot.Id" />
+        <h5>Vị trí cổng · @selectedLot.Name</h5>
+        <div class="row g-3 align-items-end">
+            <label class="col-md-3">Vĩ độ
+                <input name="latitude" type="number" value="@selectedLot.GateLatitude?.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="form-control" min="-90" max="90" step="any" required />
+            </label>
+            <label class="col-md-3">Kinh độ
+                <input name="longitude" type="number" value="@selectedLot.GateLongitude?.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="form-control" min="-180" max="180" step="any" required />
+            </label>
+            @if(!selectedLot.UsesMap){
+                <label class="col-md-3">Sức chứa ô tô
+                    <input name="capacity" type="number" class="form-control" min="1" max="10000" value="@selectedLot.Capacity" required />
+                </label>
+            }
+            <div class="col-md-3"><button class="btn btn-primary">Lưu thông tin cổng</button></div>
+        </div>
+        @if(selectedLot.DemoLocation){
+            <div class="mt-2 text-secondary">Bãi đang dùng vị trí và lộ trình mẫu. Chỉ xác nhận khi đã kiểm tra đúng cổng thực tế.</div>
+        }
+        <label class="mt-2"><input type="checkbox" name="verified" value="true"/> Đã kiểm tra tọa độ thực tế, dùng định vị để tính lộ trình</label>
+    </form>
+    <div class="row g-4">
+        <!-- Quản lý Khu vực & Vị trí đỗ (Slot) -->
+        <div class="col-lg-6">
+            <div class="card border-0 rounded-4 h-100">
+                <div class="card-header bg-white border-0 pt-3 px-4 d-flex justify-content-between align-items-center">
+                    <h5 class="fw-bold mb-0"><i class="bi bi-grid-3x3-gap text-success me-2"></i>Khu vực & Ô đỗ: @selectedLot.Name</h5>
+                    <span class="badge bg-light text-dark border">@(selectedLot.UsesMap?"Click ô để bật/tắt bảo trì":"Theo dõi theo lượt")</span>
+                </div>
+                <div class="card-body p-4">
+                    <div class="d-flex flex-wrap gap-2">
+                        @foreach (var cell in slots)
+                        {
+                            var assigned = selectedLot.Sessions.Any(x=>x.SlotId==cell.Id);
+                            var btnClass = (assigned ? SlotStatuses.Occupied : cell.Status) switch
+                            {
+                                SlotStatuses.Available => "btn-outline-success",
+                                SlotStatuses.Occupied => "btn-danger",
+                                _ => "btn-secondary"
+                            };
+                            <form asp-action="ToggleSlotMaintenance" method="post" class="d-inline">
+                                <input type="hidden" name="cellId" value="@cell.Id" />
+                                <input type="hidden" name="lotId" value="@selectedLot.Id" />
+                                <button type="submit" class="btn btn-sm @btnClass" style="min-width: 72px;" disabled="@(assigned || cell.Status==SlotStatuses.Occupied)">
+                                    <strong>@cell.SlotCode</strong><br />
+                                    <small style="font-size: 0.65rem;">@(cell.Status == SlotStatuses.Maintenance ? "Bảo trì" : (assigned || cell.Status == SlotStatuses.Occupied ? "Có xe" : "Hoạt động"))</small>
+                                </button>
+                            </form>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quản lý Thiết bị / Camera / Cảm biến -->
+        <div class="col-lg-6">
+            <div class="card border-0 rounded-4 h-100">
+                <div class="card-header bg-white border-0 pt-3 px-4 d-flex justify-content-between align-items-center">
+                    <h5 class="fw-bold mb-0"><i class="bi bi-camera-video text-danger me-2"></i>Thiết bị & Cảm biến (@selectedLot.Devices.Count)</h5>
+                    <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#addDeviceModal">
+                        <i class="bi bi-plus-lg me-1"></i>Thêm thiết bị
+                    </button>
+                </div>
+                <div class="card-body p-4">
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Tên thiết bị</th>
+                                    <th>Loại / Vị trí</th>
+                                    <th>Trạng thái</th>
+                                    <th class="text-end">Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var d in selectedLot.Devices)
+                                {
+                                    <tr>
+                                        <td class="fw-semibold">@d.Name</td>
+                                        <td class="small"><span class="badge bg-light text-dark border">@d.DeviceType</span><br /><span class="text-muted">@d.Location</span></td>
+                                        <td>
+                                            <span class="badge @(d.Status == DeviceStatuses.Online ? "bg-success" : "bg-warning text-dark")">@d.Status</span>
+                                        </td>
+                                        <td class="text-end">
+                                            <form asp-action="ToggleDeviceStatus" method="post" class="d-inline">
+                                                <input type="hidden" name="deviceId" value="@d.Id" />
+                                                <input type="hidden" name="lotId" value="@selectedLot.Id" />
+                                                <button type="submit" class="btn btn-xs btn-outline-secondary py-0 px-2">Đổi TT</button>
+                                            </form>
+                                            <form asp-action="DeleteDevice" method="post" class="d-inline" data-name="@d.Name" onsubmit="return confirm('Xóa thiết bị ' + this.dataset.name + '?')" >
+                                                <input type="hidden" name="deviceId" value="@d.Id" />
+                                                <input type="hidden" name="lotId" value="@selectedLot.Id" />
+                                                <button type="submit" class="btn btn-xs btn-outline-danger py-0 px-2"><i class="bi bi-trash"></i></button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Thêm thiết bị -->
+    <div class="modal fade" id="addDeviceModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content rounded-4 border-0 shadow">
+                <form asp-action="AddDevice" method="post">
+                    <div class="modal-header">
+                        <h5 class="modal-title fw-bold">Thêm thiết bị / cảm biến cho @selectedLot.Name</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <input type="hidden" name="parkingLotId" value="@selectedLot.Id" />
+                        <div class="mb-3"><label class="form-label fw-semibold">Tên thiết bị</label><input type="text" name="name" class="form-control" placeholder="VD: Camera ANPR Cổng Vào 02" required /></div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Loại thiết bị</label>
+                            <select name="deviceType" class="form-select">
+                                <option value="@DeviceTypes.CameraAnpr">Camera ANPR nhận diện biển số</option>
+                                <option value="@DeviceTypes.Barrier">Thanh Barie tự động</option>
+                                <option value="@DeviceTypes.Sensor">Cảm biến ô đỗ</option>
+                            </select>
+                        </div>
+                        <div class="mb-3"><label class="form-label fw-semibold">Vị trí lắp đặt</label><input type="text" name="location" class="form-control" placeholder="VD: Cổng VÀO, Khu A..." required /></div>
+                    </div>
+                    <div class="modal-footer"><button type="submit" class="btn btn-primary">Thêm thiết bị</button></div>
+                </form>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Modal Đăng ký bãi mới (bắt buộc CAD) -->
+<div class="modal fade" id="createLotModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <form asp-action="CreateLot" method="post" enctype="multipart/form-data">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Đăng ký bãi đỗ ô tô mới</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3"><label class="form-label fw-semibold">Tên bãi đỗ</label><input type="text" name="name" class="form-control" required /></div>
+                    <div class="mb-3"><label class="form-label fw-semibold">Địa chỉ</label><input type="text" name="address" class="form-control" required /></div>
+                    <partial name="_LotHours" />
+                    <div class="row g-2 mb-3">
+                        <label class="col-6">Vĩ độ cổng<input name="latitude" type="number" step="any" min="-90" max="90" class="form-control" required /></label>
+                        <label class="col-6">Kinh độ cổng<input name="longitude" type="number" step="any" min="-180" max="180" class="form-control" required /></label>
+                        <label class="col-6">Quản lý<select name="usesMap" id="lotMode" class="form-select"><option value="false">Theo lượt</option><option value="true">Theo sơ đồ</option></select></label>
+                        <label class="col-6">Sức chứa ô tô<input id="lotCapacity" type="number" min="1" max="10000" name="capacity" class="form-control" required /></label>
+                    </div>
+                    <div class="mb-3" id="mapUpload" hidden>
+                        <label class="form-label fw-semibold">Sơ đồ JSON · bắt buộc với bãi theo ô</label>
+                        <input type="file" name="cadFile" class="form-control" accept=".json" disabled />
+                        <div class="form-text">Chưa có file? <a href="/samples/bai-do-cad-mau.json" download>Tải file bản đồ CAD mẫu (.json)</a></div>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6"><label class="form-label small fw-semibold">Đơn giá (đ)</label><input type="number" name="pricePerUnit" min="0" class="form-control" value="25000" step="1" required /></div>
+                        <div class="col-6"><label class="form-label small fw-semibold">Đơn vị (phút)</label><input type="number" name="unitMinutes" min="1" class="form-control" value="60" required /></div>
+                        <div class="col-4"><label class="form-label small fw-semibold">Miễn phí (phút)</label><input type="number" name="graceMinutes" min="0" class="form-control" value="15" required /></div>
+                        <div class="col-4"><label class="form-label small fw-semibold">Hạn ra (phút)</label><input type="number" name="exitWindowMinutes" min="1" class="form-control" value="15" required /></div>
+                        <div class="col-4"><label class="form-label small fw-semibold">Trần 24h (đ)</label><input type="number" name="maxDailyPrice" min="1" class="form-control" value="200000" step="1" /></div>
+                    </div>
+                </div>
+                <div class="modal-footer"><button type="submit" class="btn btn-primary">Gửi yêu cầu duyệt</button></div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Import CAD -->
+<div class="modal fade" id="importCadModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <form asp-action="ImportCadMap" method="post" enctype="multipart/form-data">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Import Bản đồ CAD: <span id="cadLotName" class="text-primary"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" name="parkingLotId" id="cadLotId" />
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Chọn file sơ đồ CAD (.json)</label>
+                        <input type="file" name="cadFile" class="form-control" accept=".json" required />
+                        <div class="form-text">Tải mẫu: <a href="/samples/bai-do-cad-mau.json" download>bai-do-cad-mau.json</a></div>
+                    </div>
+                </div>
+                <div class="modal-footer"><button type="submit" class="btn btn-primary">Tải lên & Cập nhật</button></div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Sửa bãi & Bảng giá -->
+<div class="modal fade" id="editLotModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <form asp-action="UpdateLot" method="post">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Cập nhật bãi đỗ & Bảng giá</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" name="id" id="editLotId" />
+                    <div class="mb-3"><label class="form-label fw-semibold">Tên bãi đỗ</label><input type="text" name="name" id="editLotName" class="form-control" required /></div>
+                    <div class="mb-3"><label class="form-label fw-semibold">Địa chỉ</label><input type="text" name="address" id="editLotAddress" class="form-control" required /></div>
+                    <partial name="_LotHours" />
+                    <div class="row g-2">
+                        <div class="col-6"><label class="form-label small fw-semibold">Đơn giá (đ)</label><input type="number" name="pricePerUnit" min="0" id="editLotPrice" class="form-control" step="1" required /></div>
+                        <div class="col-6"><label class="form-label small fw-semibold">Đơn vị (phút)</label><input type="number" name="unitMinutes" min="1" id="editLotUnit" class="form-control" required /></div>
+                        <div class="col-4"><label class="form-label small fw-semibold">Miễn phí (phút)</label><input type="number" name="graceMinutes" min="0" id="editLotGrace" class="form-control" required /></div>
+                        <div class="col-4"><label class="form-label small fw-semibold">Hạn ra (phút)</label><input type="number" name="exitWindowMinutes" min="1" id="editLotExit" class="form-control" required /></div>
+                        <div class="col-4"><label class="form-label small fw-semibold">Trần 24h (đ)</label><input type="number" name="maxDailyPrice" min="1" id="editLotMaxDaily" class="form-control" step="1" /></div>
+                    </div>
+                </div>
+                <div class="modal-footer"><button type="submit" class="btn btn-primary">Lưu thay đổi</button></div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="/js/lot-terms.js" asp-append-version="true"></script>
+    <script>
+        const lotMode=document.getElementById('lotMode');
+        lotMode.onchange=()=>{
+            const mapped=lotMode.value==='true';
+            const upload=document.getElementById('mapUpload');
+            upload.hidden=!mapped;
+            upload.querySelector('input').disabled=!mapped;
+            upload.querySelector('input').required=mapped;
+            document.getElementById('lotCapacity').disabled=mapped;
+        };
+        const importCadModal = new bootstrap.Modal(document.getElementById('importCadModal'));
+        function openImportCadModal(lotId, lotName) {
+            document.getElementById('cadLotId').value = lotId;
+            document.getElementById('cadLotName').textContent = lotName;
+            importCadModal.show();
+        }
+        const editLotModal = new bootstrap.Modal(document.getElementById('editLotModal'));
+        function openEditLotModal(id, name, address, hours, price, grace, unit, maxDaily, exitWin) {
+            document.getElementById('editLotId').value = id;
+            document.getElementById('editLotName').value = name;
+            document.getElementById('editLotAddress').value = address;
+            setLotHours(document.querySelector('#editLotModal form'),hours);
+            document.getElementById('editLotPrice').value = price;
+            document.getElementById('editLotGrace').value = grace;
+            document.getElementById('editLotUnit').value = unit;
+            document.getElementById('editLotMaxDaily').value = maxDaily;
+            document.getElementById('editLotExit').value = exitWin;
+            editLotModal.show();
+        }
+    </script>
+}

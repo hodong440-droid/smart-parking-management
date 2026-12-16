@@ -1,0 +1,72 @@
+@model IEnumerable<SmartParking.Models.ParkingLot>
+@{
+    ViewData["Title"] = "Bảng giá & Danh sách bãi đỗ ô tô";
+    var availability = ViewBag.PublicLots as Dictionary<int, SmartParking.Controllers.HomeController.PublicLot>;
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        <h3 class="fw-bold mb-1"><i class="bi bi-cash-coin text-warning me-2"></i>Bảng giá & Danh sách bãi đỗ ô tô</h3>
+        <p class="text-muted small mb-0">Thông tin giá gửi xe theo giờ, thời gian miễn phí và quy định ra cổng tại từng bãi</p>
+    </div>
+    <a asp-action="Index" class="btn btn-primary">
+        <i class="bi bi-search me-1"></i>Tìm và giữ chỗ
+    </a>
+</div>
+
+<div class="row g-3">
+    @foreach (var lot in Model)
+    {
+        <div class="col-md-6">
+            <div class="card h-100 border-0 shadow-sm rounded-4">
+                <div class="card-body p-4 d-flex flex-column">
+                    @{
+                        var state = availability![lot.Id];
+                    }
+                    <div class="d-flex justify-content-between align-items-start mb-1">
+                        <h5 class="fw-bold mb-0">@lot.Name</h5>
+                        <span data-live-lot="@lot.Id" class="badge @(state.Accepting ? "bg-success" : "bg-danger")">@state.Label</span>
+                    </div>
+                    <p class="text-muted small mb-3">
+                        <i class="bi bi-pin-map me-1"></i>@lot.Address &bull;
+                        <i class="bi bi-clock me-1"></i>Giờ mở cửa: @lot.OpenHours<br />
+                        <i class="bi bi-person-badge"></i> Liên hệ nhân viên tại cổng
+                    </p>
+
+                    <ul class="list-group list-group-flush small mb-3">
+                        <li class="list-group-item d-flex justify-content-between px-0">
+                            <span class="text-muted">Đơn giá gửi Ô tô:</span>
+                            <strong class="text-primary fs-6">@lot.PricePerUnit.ToString("N0")đ / @lot.UnitMinutes phút</strong>
+                        </li>
+                        <li class="list-group-item d-flex justify-content-between px-0">
+                            <span class="text-muted">Miễn phí ban đầu:</span>
+                            <strong class="text-success">@lot.GraceMinutes phút đầu</strong>
+                        </li>
+                        <li class="list-group-item d-flex justify-content-between px-0">
+                            <span class="text-muted">Giá trần tối đa (24 giờ):</span>
+                            <strong>@(lot.MaxDailyPrice.HasValue ? lot.MaxDailyPrice.Value.ToString("N0") + "đ" : "Không giới hạn")</strong>
+                        </li>
+                        <li class="list-group-item d-flex justify-content-between px-0">
+                            <span class="text-muted">Thời gian ra cổng sau khi thanh toán:</span>
+                            <strong>@lot.ExitWindowMinutes phút</strong>
+                        </li>
+                    </ul>
+
+                    <div class="mt-auto d-flex gap-2">
+                        <a asp-action="Map" asp-route-lotId="@lot.Id" class="btn btn-outline-success flex-fill rounded-3">
+                            <i class="bi bi-sign-turn-right me-1"></i>Xem bản đồ
+                        </a>
+                        @if (lot.UsesMap && lot.MapRows > 0)
+                        {
+                            <a asp-action="IndoorMap" asp-route-id="@lot.Id" class="btn btn-primary flex-fill rounded-3">
+                                <i class="bi bi-diagram-3 me-1"></i>Sơ đồ CAD trong bãi
+                            </a>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<partial name="_LiveCatalog" />

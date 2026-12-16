@@ -1,0 +1,152 @@
+/* Public pages only. The preview shares the same breakpoints as a real phone. */
+.public-site{--accent:#155de2;--ink:#102642;--nav-height:74px;container:public / inline-size;margin:auto;background:#f6f8fc}
+@media(min-width:701px){.public-site.phone-preview{max-width:414px;box-shadow:0 0 0 100vmax #ced7e4}}
+.public-nav,.public-content,.wrap{width:min(90%,1280px);margin-inline:auto}
+.public-header{position:relative;z-index:1050}
+.public-nav{gap:12px;padding:0;flex-wrap:nowrap}
+.public-links{gap:clamp(16px,2cqw,36px);font-size:.94rem}
+.public-links a{color:#354b63}
+.nav-actions,.hero-actions,.search-box,.section-title{display:flex;align-items:center;gap:12px}
+.nav-actions button,.hero-actions button,#view-map{background:none;border:0;color:inherit;font-weight:600}
+.nav-actions button{font-size:.92rem;min-height:44px}
+.nav-actions i,.hero-actions i,.sp-tools i{font-size:1.14em}
+.nav-actions .entry{background:var(--accent);color:white;padding:11px 17px}
+.nav-actions .entry:hover,#parking .btn-primary:hover{background:#104abb}
+#menu-toggle,#view-map{display:none}
+#phone-view:hover,#view-map{color:var(--accent)}
+#parking{padding:0;--ink:#102642;overflow-wrap:anywhere}
+#parking .welcome{background:linear-gradient(90deg,#061935 3%,#081f40f2 24%,#0a2249ba 44%,#13274a30 79%),url(/images/parking-aerial.jpg) center 47%/cover;color:white}
+.welcome .wrap{position:relative;padding:52px 0 90px}
+.eyebrow,.kicker{display:block;font-size:.8rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
+.eyebrow{color:#bcd5ff;margin-bottom:15px}
+.eyebrow i{color:#56e5cc;margin-right:5px}
+#parking h1,.about-sp h1{font-size:clamp(3rem,4.8cqw,4.5rem);font-weight:800;line-height:1.08;letter-spacing:-.042em;margin:0}
+.welcome em{font-style:normal;color:#6cead7}
+#parking .welcome p{color:#ebf2ff;font-size:1.06rem;margin:18px 0 23px}
+.welcome svg{position:absolute;right:0;bottom:17%;width:44%;max-height:65%;overflow:visible;filter:drop-shadow(0 3px 6px #09234a66)}
+.hero-actions{flex-wrap:wrap}
+.hero-actions button{padding:11px 17px;border:1px solid #ffffff66;border-radius:11px;background:#10274670}
+.hero-actions i{margin-right:5px}
+.hero-actions button:first-child,.hero-actions button:hover{background:white;color:#103158}
+.hero-actions button:first-child:hover{background:#d9ecff}
+#parking .sp-tools{position:relative;display:flex;margin:-40px auto 36px;padding:15px;gap:12px;border:1px solid #e7eaf2;box-shadow:0 9px 26px #0e335113}
+.search-box{flex:1 1 230px;min-width:0;padding-left:12px;color:#49729c;gap:0}
+#parking .search-box input{border:0;width:100%;min-width:0;color:#163557}
+#parking .sp-tools .btn,#parking .sp-tools select{min-height:49px}
+#parking .sp-tools select{width:auto;font-weight:500;color:#32485f;border-color:#dbe3ed;padding-right:36px}
+#parking .btn-primary{background-color:var(--accent);border-color:var(--accent)}
+#parking .btn-outline-primary{color:#1657be;border-color:#c2d5f1}
+#parking .btn-outline-primary:hover{background:#edf4ff}
+.result-head{margin:0 0 19px}
+#parking h2,.about-sp h2{font-weight:740;font-size:clamp(1.45rem,2cqw,1.95rem);letter-spacing:-.035em}
+#resultCount{vertical-align:middle;letter-spacing:0}
+#parking #source{font-size:.88rem;color:#496079}
+#parking .sp-work{grid-template-columns:minmax(0,1fr) minmax(0,1.04fr);gap:24px}
+.sp-lot{grid-template-columns:112px minmax(0,1fr);gap:12px 16px;padding:18px}
+.sp-lot>*:not(.lot-info,.lot-photo){grid-column:1/-1}
+.lot-info{display:grid;gap:7px;align-content:center}
+#parking .lot-info h2{font-size:1.16rem;letter-spacing:-.02em}
+.lot-photo,.help figure{position:relative;margin:0;overflow:hidden;border-radius:12px;min-height:105px}
+.lot-photo img,.help img{position:absolute;width:100%;height:100%;object-fit:cover}
+.lot-photo figcaption,.help figcaption{position:absolute;left:6px;bottom:6px;background:#0c1a30b8;color:white;padding:2px 6px;font-size:.7rem;border-radius:5px}
+.sp-lot a{color:#1256bc}
+.sp-line{padding:10px 12px}
+.sp-geo #parking-map{height:clamp(400px,66vh,720px)}
+.home-section{margin-block:72px}
+.kicker{color:#165bc5;margin-bottom:8px}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin-top:24px}
+.steps article,.rate-list,.about-sp{background:white;border:1px solid #dce5f0;border-radius:18px;padding:24px}
+.steps i{color:var(--accent);font-size:1.7rem}
+.steps h3{font-size:1.12rem;font-weight:700;margin:18px 0 10px}
+.section-title{justify-content:space-between;flex-wrap:wrap}
+.rate-list{padding:0 24px;margin:20px 0 12px}
+.rate-list article{display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr;gap:16px;align-items:center;padding:20px 0;font-size:.94rem}
+.rate-list b{color:#154fb4}
+.rate-list article+article,details+details{border-top:1px solid #dce4ef}
+.help,.about-sp,#lien-he .wrap{display:grid;grid-template-columns:1fr 1.2fr;gap:6%;align-items:center}
+.help figure{height:100%;min-height:285px}
+.help h2{padding-bottom:16px}
+details{padding:17px 0}
+summary{font-weight:650}
+#parking details p{margin-top:12px}
+#lien-he{background:#091e38;color:white;padding:48px 0}
+#lien-he a{color:#b8d7ff;text-decoration:none}
+#lien-he a:hover{text-decoration:underline}
+#lien-he .sp-brand{color:white;margin-bottom:25px}
+#parking #lien-he p{color:#d3dfef;margin:12px 0}
+.location{display:grid;gap:5px;padding:14px 0}
+.location+.location{border-top:1px solid #ffffff25}
+.location strong{color:white}
+.location span,figcaption{font-size:.9rem}
+.about-sp{padding:4%;grid-template-columns:1.2fr 1fr}
+.about-sp h1{font-size:clamp(2rem,3.4cqw,3rem);margin:16px 0}
+.about-sp h2{font-size:1.3rem}
+.about-sp img{width:100%;border-radius:16px;margin-bottom:10px}
+@container public (max-width:1100px){
+ .public-header .public-links{display:none;position:absolute;top:100%;inset-inline:0;width:auto;padding:12px 5%;background:white;box-shadow:0 18px 25px #17294324}
+ .public-header .public-links.expanded{display:grid;gap:3px}
+ #menu-toggle{display:block;font-size:1.45rem;padding:0 4px}
+ .steps{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #parking .sp-tools{display:grid;grid-template-columns:1fr auto auto}
+ .sp-tools .search-box{grid-column:1/-1;border-bottom:1px solid #dde6ef}
+ .sp-lot{grid-template-columns:82px minmax(0,1fr);gap:10px}
+}
+@container public (max-width:900px){
+ #parking .sp-work,.help,.about-sp,#lien-he .wrap{grid-template-columns:minmax(0,1fr);gap:24px}
+ .sp-geo{position:static;grid-row:1;display:none}
+ .sp-geo.show-map,#view-map{display:block}
+ .sp-geo #parking-map{height:330px}
+ #view-map{padding:10px 0;font-size:.95rem}
+ #source{order:3;width:100%}
+ .welcome svg{width:30%;bottom:32%}
+ .rate-list article{grid-template-columns:1fr 1fr;gap:10px}
+ #parking .welcome p{max-width:68%}
+}
+@container public (max-width:700px){
+ .public-nav,.wrap{width:92%}
+ .public-nav{min-height:64px;gap:6px}
+ .nav-actions{gap:6px}
+ .public-nav .sp-brand{font-size:1.08rem;gap:6px}
+ .public-nav .sp-brand span{width:30px;height:31px;font-size:22px}
+ .nav-actions .entry{font-size:.85rem;padding:8px 10px}
+ .nav-actions .entry i{display:none}
+ #phone-view span{display:none}
+ #phone-view{font-size:1.3rem}
+ .welcome .wrap{padding:34px 0 68px}
+ #parking h1{font-size:clamp(2.15rem,9cqw,3rem)}
+ #parking .welcome p{font-size:.94rem;max-width:100%}
+ #parking .welcome{background-image:linear-gradient(80deg,#061932fa,#0a203fd1 50%,#0a203f60),url(/images/parking-aerial.jpg)}
+ .welcome svg{width:27%;bottom:55%}
+ .eyebrow,.kicker{font-size:.72rem}
+ .hero-actions{gap:7px}
+ .hero-actions button{font-size:.82rem;min-height:44px;padding:8px 10px}
+ .hero-actions i{margin-right:1px}
+ #parking .sp-tools{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:21px;padding:10px}
+ #parking .sp-tools select{grid-column:1/-1;width:100%;min-height:42px}
+ #parking .sp-tools .btn{min-height:44px;font-size:.84rem;padding:8px 3px}
+ #parking input,#parking select{font-size:16px}
+ #parking #action-panel{width:min(94cqw,420px);padding:16px}
+ .sp-lot{padding:14px}
+ .lot-info .facts{gap:4px}
+ .lot-info small{font-size:.76rem}
+ #parking .lot-info h2{font-size:1.04rem}
+ .sp-lot .facts,.sp-line{gap:7px;font-size:.83rem}
+ #parking .sp-lot .btn{font-size:.85rem;padding:8px 10px}
+ .home-section{margin-block:42px}
+ .steps{gap:12px;grid-template-columns:1fr}
+ .steps article{padding:18px}
+ .steps i{float:left;margin-right:10px;font-size:1.25rem}
+ .steps h3{margin:3px 0 10px}
+ .rate-list{padding:0 15px}
+ .rate-list article{grid-template-columns:1fr;gap:4px}
+ .help figure{min-height:195px}
+ .help{gap:18px}
+ #lien-he{padding:30px 0}
+}
+@media(max-width:700px){.public-site{--nav-height:65px}#phone-view{display:none}}
+@container public (max-width:365px){
+ .public-nav .sp-brand{font-size:.96rem}
+ .hero-actions i,.sp-tools .btn i{display:none}
+ #parking .sp-tools .btn{font-size:.8rem}
+ .sp-lot{grid-template-columns:66px minmax(0,1fr)}
+}

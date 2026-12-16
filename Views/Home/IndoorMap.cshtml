@@ -1,0 +1,935 @@
+@model SmartParking.Models.ParkingLot
+@using SmartParking.Models
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Sơ đồ 2D/3D & Chỉ dẫn trong bãi - " + Model.Name;
+    var cellsJson = Model.MapCells.Select(c => new
+    {
+        id = c.Id,
+        floor = c.Floor,
+        row = c.Row,
+        col = c.Col,
+        cellType = c.CellType,
+        slotCode = c.SlotCode,
+        zone = c.Zone,
+        status = c.Status
+    }).ToList();
+}
+
+@section Styles {
+    <style>
+        .cad-board-wrap {
+            background: #141a23;
+            border-radius: 16px;
+            padding: 20px;
+            overflow-x: auto;
+            box-shadow: inset 0 0 30px rgba(0,0,0,0.4);
+        }
+        .cad-stage {
+            position: relative;
+            display: inline-block;
+            margin: 0 auto;
+        }
+        .cad-grid {
+            display: grid;
+            grid-template-columns: repeat(@Model.MapCols, 54px);
+            grid-template-rows: repeat(@Model.MapRows, 54px);
+            gap: 4px;
+        }
+        .cad-cell {
+            border-radius: 6px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 10px;
+            font-weight: 700;
+            position: relative;
+            user-select: none;
+            transition: transform 0.12s ease;
+        }
+        .cad-WALL { background: #2b3442; border: 1px solid #3c4758; color: #6c7a8e; }
+        .cad-ROAD { background: #1e2733; border: 1px dashed #2e3b4e; cursor: pointer; }
+        .cad-ROAD:hover { background: #263344; }
+        .cad-ENTRANCE { background: #0d6efd; color: #fff; box-shadow: 0 0 12px rgba(13,110,253,0.6); cursor: pointer; }
+        .cad-EXIT { background: #6f42c1; color: #fff; }
+        .cad-RAMP_UP { background: #fd7e14; color: #fff; box-shadow: 0 0 12px rgba(253,126,20,0.6); cursor: pointer; }
+        .cad-RAMP_DOWN { background: #20c997; color: #000; box-shadow: 0 0 12px rgba(32,201,151,0.6); cursor: pointer; }
+        .cad-SLOT.status-AVAILABLE { background: #198754; color: #fff; border: 2px solid #75b798; cursor: pointer; }
+        .cad-SLOT.status-AVAILABLE:hover { transform: scale(1.06); }
+        .cad-SLOT.status-OCCUPIED { background: #dc3545; color: #fff; border: 2px solid #ea868f; opacity: 0.85; }
+        .cad-SLOT.status-MAINTENANCE { background: #6c757d; color: #fff; opacity: 0.6; }
+        .cad-SLOT.target-slot {
+            outline: 3px solid #ffc107;
+            box-shadow: 0 0 16px rgba(255, 193, 7, 0.9);
+            transform: scale(1.06);
+            z-index: 3;
+        }
+        #cadSvgOverlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 2;
+        }
+        .route-line {
+            fill: none;
+            stroke: #00e676;
+            stroke-width: 5;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            stroke-dasharray: 10 6;
+            animation: dashMove 1s linear infinite;
+        }
+        @@keyframes dashMove {
+            to { stroke-dashoffset: -16; }
+        }
+        .car-gps-dot {
+            width: 24px;
+            height: 24px;
+            background: #0dcaf0;
+            border: 3px solid #fff;
+            border-radius: 50%;
+            box-shadow: 0 0 0 6px rgba(13, 202, 240, 0.35), 0 0 14px #0dcaf0;
+            position: absolute;
+            transform: translate(-50%, -50%);
+            z-index: 4;
+            transition: left 0.35s ease, top 0.35s ease;
+            pointer-events: none;
+        }
+        #threeContainer {
+            width: 100%;
+            height: 540px;
+            background: #e5e7eb;
+            border-radius: 16px;
+            overflow: hidden;
+            position: relative;
+            border: 1px solid #cbd5e1;
+        }
+        .three-hint {
+            position: absolute;
+            bottom: 12px;
+            left: 14px;
+            background: rgba(255, 255, 255, 0.9);
+            color: #334155;
+            font-size: 12px;
+            padding: 5px 12px;
+            border-radius: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            pointer-events: none;
+        }
+    </style>
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <div>
+        <a asp-action="Map" class="text-decoration-none small"><i class="bi bi-arrow-left me-1"></i>Quay lại Bản đồ</a>
+        <h3 class="fw-bold mb-0 mt-1"><i class="bi bi-box-seam-fill text-primary me-2"></i>@Model.Name</h3>
+        <small class="text-muted"><i class="bi bi-geo-alt me-1"></i>@Model.Address &bull; Mặt bằng @Model.MapRows x @Model.MapCols (2D / 3D Real-time)</small>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+        <div class="btn-group shadow-sm" role="group">
+            <button type="button" id="btnMode3D" class="btn btn-primary fw-semibold" onclick="setViewMode('3D')">
+                <i class="bi bi-badge-3d-fill me-1"></i>Bản đồ 3D
+            </button>
+            <button type="button" id="btnMode2D" class="btn btn-outline-primary bg-white fw-semibold" onclick="setViewMode('2D')">
+                <i class="bi bi-grid-3x3 me-1"></i>Sơ đồ 2D
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Thanh chọn Tầng & Chú thích -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <div id="floorTabsContainer" class="d-flex flex-wrap gap-2"></div>
+    <div id="threeFloorToggleWrap" class="form-check form-switch">
+        <input class="form-check-input" type="checkbox" id="showAllFloors3D" onchange="rebuild3DScene()">
+        <label class="form-check-label small fw-semibold" for="showAllFloors3D">Xem toàn bộ các tầng (3D)</label>
+    </div>
+</div>
+<div class="d-flex flex-wrap align-items-center gap-2 small mb-3">
+    <span class="badge bg-success">Ô trống</span>
+    <span class="badge bg-danger">Có xe / Đã gán</span>
+    <span class="badge bg-secondary">Bảo trì / Ngoài tuyến</span>
+    <span class="badge bg-warning text-dark">Ô đích dẫn đường</span>
+    <span class="badge bg-primary">Cổng VÀO</span>
+    <span class="badge bg-info text-dark">Chế độ mô phỏng lối đi</span>
+    <span id="webglFallbackNotice" class="text-warning-emphasis fw-semibold d-none">· Thiết bị thiếu WebGL, tự động chuyển sang Sơ đồ 2D</span>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-9">
+        <!-- Khung 3D Three.js -->
+        <div id="threeWrapper">
+            <div id="threeContainer">
+                <div class="three-hint">
+                    <i class="bi bi-camera-video me-1"></i>Góc nhìn thứ 3 bám theo xe &bull; Cuộn: Zoom &bull; Click ô có chấm xanh để dẫn đường
+                </div>
+            </div>
+        </div>
+
+        <!-- Khung 2D CAD -->
+        <div id="twoDWrapper" class="cad-board-wrap text-center d-none">
+            <div class="cad-stage">
+                <div id="cadGrid" class="cad-grid"></div>
+                <svg id="cadSvgOverlay"></svg>
+                <div id="carGpsDot" class="car-gps-dot d-none" title="Vị trí hiện tại của xe"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-3">
+        <div class="card border-0 shadow-sm rounded-4 h-100">
+            <div class="card-body p-4">
+                <h5 class="fw-bold mb-3"><i class="bi bi-sign-turn-right-fill text-success me-2"></i>Chỉ dẫn vào ô đỗ</h5>
+                <div id="indoorGuidePanel">
+                    <p class="text-muted small">Đang tìm ô trống gần cổng vào nhất...</p>
+                </div>
+                <hr />
+                <div class="d-grid gap-2">
+                    <button type="button" id="btnSimulateDrive" class="btn btn-primary btn-sm" onclick="toggleDriveSimulation()">
+                        <i class="bi bi-navigation-fill me-1"></i>Bắt đầu dẫn đường (Mô phỏng)
+                    </button>
+                    <button type="button" class="btn btn-outline-info btn-sm text-dark" id="indoorGps" onclick="enableRealGpsWatch()">
+                        <i class="bi bi-crosshair me-1"></i>Ước lượng từ GPS · Thử nghiệm
+                    </button>
+                    <button type="button" class="btn btn-outline-success btn-sm" onclick="findNearestSlot()">
+                        <i class="bi bi-magic me-1"></i>Tự động chọn ô trống gần nhất
+                    </button>
+                </div>
+                <div class="mt-3 p-2 bg-light rounded border text-center">
+                    <div class="small text-muted mb-1">Di chuyển vị trí xe (2D/3D):</div>
+                    <div class="d-flex justify-content-center gap-1">
+                        <button type="button" class="btn btn-xs btn-outline-dark px-2" onclick="moveCarStep(-1, 0)">&uarr;</button>
+                        <button type="button" class="btn btn-xs btn-outline-dark px-2" onclick="moveCarStep(1, 0)">&darr;</button>
+                        <button type="button" class="btn btn-xs btn-outline-dark px-2" onclick="moveCarStep(0, -1)">&larr;</button>
+                        <button type="button" class="btn btn-xs btn-outline-dark px-2" onclick="moveCarStep(0, 1)">&rarr;</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="/lib/three/build/three.min.js"></script>
+    <script src="/lib/three/examples/js/controls/OrbitControls.js"></script>
+    <script>
+        let cells = @Html.Raw(JsonSerializer.Serialize(cellsJson));
+        function safeText(text) {
+            const span = document.createElement('span');
+            span.textContent = text || '';
+            return span.innerHTML;
+        }
+        const assignedSlot = Number(new URLSearchParams(location.search).get('slot'));
+        const rows = @Model.MapRows;
+        const cols = @Model.MapCols;
+        const cellSize = 54;
+        const gap = 4;
+
+        let viewMode = '3D';
+        let threeReady = false;
+        let currentFloor = 1;
+        let selectedSlotId = null;
+        let carPos = null;
+        let driveTimer = null;
+        let gpsWatchId = null;
+        let currentPath = null;
+
+        function setViewMode(mode) {
+            if (mode === '3D' && !threeReady) mode = '2D';
+            viewMode = mode;
+            const w3d = document.getElementById('threeWrapper');
+            const w2d = document.getElementById('twoDWrapper');
+            const b3d = document.getElementById('btnMode3D');
+            const b2d = document.getElementById('btnMode2D');
+            const fToggle = document.getElementById('threeFloorToggleWrap');
+
+            if (mode === '3D') {
+                w3d.classList.remove('d-none');
+                w2d.classList.add('d-none');
+                fToggle.classList.remove('d-none');
+                b3d.className = 'btn btn-primary fw-semibold';
+                b2d.className = 'btn btn-outline-primary bg-white fw-semibold';
+                onThreeResize();
+                rebuild3DScene();
+            } else {
+                w3d.classList.add('d-none');
+                w2d.classList.remove('d-none');
+                fToggle.classList.add('d-none');
+                b2d.className = 'btn btn-primary fw-semibold';
+                b3d.className = 'btn btn-outline-primary bg-white fw-semibold';
+                renderGrid();
+                updateCarDot();
+                if (currentPath) drawRoute(currentPath);
+            }
+        }
+
+        function getCell(f, r, c) {
+            return cells.find(x => x.floor === f && x.row === r && x.col === c);
+        }
+
+        function getFloors() {
+            return [...new Set(cells.map(c => c.floor))].sort((a, b) => a - b);
+        }
+
+        function renderFloorTabs() {
+            const container = document.getElementById('floorTabsContainer');
+            const floors = getFloors();
+            container.innerHTML = floors.map(f => {
+                const avail = cells.filter(c => c.floor === f && c.cellType === 'SLOT' && c.status === 'AVAILABLE').length;
+                const total = cells.filter(c => c.floor === f && c.cellType === 'SLOT').length;
+                const active = f === currentFloor;
+                const hasCar = carPos && carPos.floor === f;
+                return `
+                    <button type="button" class="btn ${active ? 'btn-dark' : 'btn-outline-dark bg-white'} rounded-pill px-3 btn-sm" onclick="switchFloor(${f})">
+                        <i class="bi bi-layers me-1"></i><strong>Tầng ${f}</strong>
+                        <span class="badge ${avail > 0 ? 'bg-success' : 'bg-danger'} ms-1">${avail}/${total} trống</span>
+                        ${hasCar ? '<span class="badge bg-info text-dark ms-1">Xe ở đây</span>' : ''}
+                    </button>`;
+            }).join('');
+        }
+
+        function switchFloor(f) {
+            currentFloor = f;
+            renderFloorTabs();
+            renderGrid();
+            updateCarDot();
+            if (currentPath) drawRoute(currentPath);
+            if (viewMode === '3D') rebuild3DScene();
+        }
+
+        function updateCarDot() {
+            const dot = document.getElementById('carGpsDot');
+            if (!carPos || carPos.floor !== currentFloor) {
+                dot.classList.add('d-none');
+                return;
+            }
+            dot.classList.remove('d-none');
+            dot.style.left = (carPos.col * (cellSize + gap) + cellSize / 2) + 'px';
+            dot.style.top = (carPos.row * (cellSize + gap) + cellSize / 2) + 'px';
+        }
+
+        function setCarPosition(f, r, c) {
+            const cell = getCell(f, r, c);
+            if (!cell) return;
+            carPos = { floor: f, row: r, col: c };
+            if (currentFloor !== f) currentFloor = f;
+            renderFloorTabs();
+            updateCarDot();
+            if (selectedSlotId) selectSlot(selectedSlotId, false);
+        }
+
+        function moveCarStep(dr, dc) {
+            if (!carPos) {
+                const entrance = cells.find(c => c.cellType === 'ENTRANCE');
+                if (entrance) carPos = { floor: entrance.floor, row: entrance.row, col: entrance.col };
+            }
+            if (!carPos) return;
+            const nr = carPos.row + dr;
+            const nc = carPos.col + dc;
+            const next = getCell(carPos.floor, nr, nc);
+            if (!next) return;
+
+            if (next.cellType === 'RAMP_UP') {
+                const upperRamp = cells.find(x => x.floor === carPos.floor + 1 && x.row === nr && x.col === nc);
+                if (upperRamp) { setCarPosition(upperRamp.floor, upperRamp.row, upperRamp.col); return; }
+            }
+            if (next.cellType === 'RAMP_DOWN') {
+                const lowerRamp = cells.find(x => x.floor === carPos.floor - 1 && x.row === nr && x.col === nc);
+                if (lowerRamp) { setCarPosition(lowerRamp.floor, lowerRamp.row, lowerRamp.col); return; }
+            }
+
+            if (next.cellType === 'ROAD' || next.cellType === 'ENTRANCE' || (next.cellType === 'SLOT' && next.id === selectedSlotId)) {
+                setCarPosition(carPos.floor, nr, nc);
+            }
+        }
+
+        function renderGrid() {
+            const grid = document.getElementById('cadGrid');
+            let html = '';
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const cell = getCell(currentFloor, r, c) || { cellType: 'WALL', status: 'AVAILABLE' };
+                    const isTarget = cell.id && cell.id === selectedSlotId;
+                    let content = '';
+                    if (cell.cellType === 'ENTRANCE') content = `<i class="bi bi-box-arrow-in-right fs-5"></i><span>VÀO</span>`;
+                    else if (cell.cellType === 'EXIT') content = `<i class="bi bi-box-arrow-left fs-5"></i><span>RA</span>`;
+                    else if (cell.cellType === 'RAMP_UP') content = `<i class="bi bi-arrow-up-circle-fill fs-5"></i><span>LÊN T${currentFloor + 1}</span>`;
+                    else if (cell.cellType === 'RAMP_DOWN') content = `<i class="bi bi-arrow-down-circle-fill fs-5"></i><span>XUỐNG T${currentFloor - 1}</span>`;
+                    else if (cell.cellType === 'SLOT') content = `<i class="bi bi-car-front-fill"></i><span>${safeText(cell.slotCode)}</span>`;
+                    else if (cell.cellType === 'WALL') content = `<i class="bi bi-bricks opacity-25"></i>`;
+
+                    let clickAttr = '';
+                    if (cell.cellType === 'SLOT' && cell.status === 'AVAILABLE') {
+                        clickAttr = `onclick="selectSlot(${cell.id}, true)"`;
+                    } else if (cell.cellType === 'ROAD' || cell.cellType === 'ENTRANCE' || cell.cellType === 'RAMP_UP' || cell.cellType === 'RAMP_DOWN') {
+                        clickAttr = `onclick="setCarPosition(${currentFloor}, ${r}, ${c})" title="Đặt vị trí xe tại đây"`;
+                    }
+
+                    html += `<div class="cad-cell cad-${cell.cellType} status-${cell.status} ${isTarget ? 'target-slot' : ''}" ${clickAttr}>${content}</div>`;
+                }
+            }
+            grid.innerHTML = html;
+        }
+
+        function bfsPath3D(startCell, targetCell) {
+            const queue = [[startCell]];
+            const visited = new Set([`${startCell.floor},${startCell.row},${startCell.col}`]);
+            const dirs = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+
+            while (queue.length > 0) {
+                const path = queue.shift();
+                const curr = path[path.length - 1];
+                if (curr.floor === targetCell.floor && curr.row === targetCell.row && curr.col === targetCell.col) {
+                    return path;
+                }
+                if (curr.cellType !== 'ROAD' && curr.cellType !== 'ENTRANCE' && curr.cellType !== 'RAMP_UP' && curr.cellType !== 'RAMP_DOWN') {
+                    continue;
+                }
+
+                for (const [dr, dc] of dirs) {
+                    const nr = curr.row + dr;
+                    const nc = curr.col + dc;
+                    const key = `${curr.floor},${nr},${nc}`;
+                    if (nr < 0 || nr >= rows || nc < 0 || nc >= cols || visited.has(key)) continue;
+
+                    const next = getCell(curr.floor, nr, nc);
+                    if (!next) continue;
+
+                    const isGoal = (curr.floor === targetCell.floor && nr === targetCell.row && nc === targetCell.col);
+                    if (next.cellType === 'ROAD' || next.cellType === 'ENTRANCE' || next.cellType === 'RAMP_UP' || next.cellType === 'RAMP_DOWN' || isGoal) {
+                        visited.add(key);
+                        queue.push([...path, next]);
+                    }
+                }
+
+                if (curr.cellType === 'RAMP_UP') {
+                    const upper = getCell(curr.floor + 1, curr.row, curr.col);
+                    const key = `${curr.floor + 1},${curr.row},${curr.col}`;
+                    if (upper?.cellType === 'RAMP_DOWN' && !visited.has(key)) { visited.add(key); queue.push([...path, upper]); }
+                } else if (curr.cellType === 'RAMP_DOWN') {
+                    const lower = getCell(curr.floor - 1, curr.row, curr.col);
+                    const key = `${curr.floor - 1},${curr.row},${curr.col}`;
+                    if (lower?.cellType === 'RAMP_UP' && !visited.has(key)) { visited.add(key); queue.push([...path, lower]); }
+                }
+            }
+            return null;
+        }
+
+        function drawRoute(path) {
+            const svg = document.getElementById('cadSvgOverlay');
+            if (!path || path.length < 2) { svg.innerHTML = ''; return; }
+            const floorPoints = path.filter(p => p.floor === currentFloor);
+            if (floorPoints.length < 2) { svg.innerHTML = ''; return; }
+            const points = floorPoints.map(p => `${p.col * (cellSize + gap) + cellSize / 2},${p.row * (cellSize + gap) + cellSize / 2}`).join(' ');
+            svg.innerHTML = `<polyline class="route-line" points="${points}" />`;
+        }
+
+        function describePath(path, startCell, targetCell) {
+            const panel = document.getElementById('indoorGuidePanel');
+            if (!path) {
+                panel.innerHTML = `<div class="alert alert-warning small">Không tìm thấy lối đi tới ô ${safeText(targetCell.slotCode)}.</div>`;
+                return;
+            }
+            const meters = (path.length - 1) * 5;
+            const arrived = meters === 0;
+            const multiFloor = startCell.floor !== targetCell.floor;
+
+            let guideHtml = '';
+            if (arrived) {
+                guideHtml = 'Bạn đã tới đúng ô đỗ. Vui lòng đỗ xe gọn trong vạch kẻ.';
+            } else if (multiFloor) {
+                guideHtml = `
+                    <strong>Chặng 1 (Tầng ${startCell.floor}):</strong> Đi theo đường xanh tới dốc <strong>LÊN T${targetCell.floor}</strong>.<br/>
+                    <strong>Chặng 2 (Tầng ${targetCell.floor}):</strong> Lên dốc và rẽ vào ô <strong>${safeText(targetCell.slotCode)}</strong>.`;
+            } else {
+                guideHtml = `
+                    1. Đi theo đường dẫn màu xanh trên <strong>Tầng ${targetCell.floor}</strong>.<br/>
+                    2. Đỗ vào ô <strong>${safeText(targetCell.slotCode)}</strong> (viền vàng).`;
+            }
+
+            const isAssignedTarget = assignedSlot && targetCell.id === assignedSlot;
+            const routePurpose = isAssignedTarget
+                ? `Tầng ${targetCell.floor} &bull; Tuyến đến ô đã gán`
+                : `Tầng ${targetCell.floor} &bull; Tuyến gợi ý ô trống gần cổng`;
+            panel.innerHTML = `
+                <div class="p-3 ${arrived ? 'bg-primary text-white' : 'bg-success-subtle text-success-emphasis border border-success'} rounded-3 mb-3 text-center">
+                    <div class="small">${arrived ? 'Đã đến vị trí đỗ!' : routePurpose}</div>
+                    <div class="display-6 fw-bold">${safeText(targetCell.slotCode)}</div>
+                    <div class="small">${safeText(targetCell.zone || 'Khu đỗ xe')}</div>
+                </div>
+                <div class="small mb-2"><strong>Khoảng cách mô phỏng:</strong> ~${meters} mét</div>
+                <div class="small text-muted">${guideHtml}</div>`;
+        }
+
+        function selectSlot(slotId, allowSwitchToTargetFloor = false) {
+            selectedSlotId = slotId;
+            const entrance = cells.find(c => c.cellType === 'ENTRANCE');
+            if (!carPos && entrance) carPos = { floor: entrance.floor, row: entrance.row, col: entrance.col };
+            const startCell = carPos ? (getCell(carPos.floor, carPos.row, carPos.col) || entrance) : entrance;
+            const target = cells.find(c => c.id === slotId);
+            if (allowSwitchToTargetFloor && target && !driveTimer) currentFloor = target.floor;
+
+            renderFloorTabs();
+            renderGrid();
+            updateCarDot();
+            if (startCell && target) {
+                currentPath = bfsPath3D(startCell, target);
+                drawRoute(currentPath);
+                describePath(currentPath, startCell, target);
+            }
+            if (viewMode === '3D') rebuild3DScene();
+        }
+
+        function findNearestSlot() {
+            const entrance = cells.find(c => c.cellType === 'ENTRANCE');
+            const startCell = carPos ? (getCell(carPos.floor, carPos.row, carPos.col) || entrance) : entrance;
+            if (!startCell) return;
+            const available = cells.filter(c => c.cellType === 'SLOT' && c.status === 'AVAILABLE');
+            if (available.length === 0) {
+                document.getElementById('indoorGuidePanel').innerHTML = `<div class="alert alert-danger small">Tất cả các tầng đều đã hết chỗ trống!</div>`;
+                currentPath = null;
+                selectedSlotId = null;
+                renderFloorTabs();
+                renderGrid();
+                if (viewMode === '3D') rebuild3DScene();
+                return;
+            }
+
+            let bestSlot = null, bestLen = Infinity;
+            for (const s of available) {
+                const path = bfsPath3D(startCell, s);
+                if (path && path.length < bestLen) { bestLen = path.length; bestSlot = s; }
+            }
+            if (bestSlot) selectSlot(bestSlot.id, false);
+            else document.getElementById('indoorGuidePanel').textContent='Không tìm được đường. Hãy liên hệ nhân viên.';
+        }
+
+        function toggleDriveSimulation() {
+            const btn = document.getElementById('btnSimulateDrive');
+            if (driveTimer) {
+                clearInterval(driveTimer);
+                driveTimer = null;
+                btn.innerHTML = `<i class="bi bi-navigation-fill me-1"></i>Bắt đầu dẫn đường (Mô phỏng)`;
+                btn.classList.replace('btn-danger', 'btn-primary');
+                return;
+            }
+
+            if (!selectedSlotId) findNearestSlot();
+            const entrance = cells.find(c => c.cellType === 'ENTRANCE');
+            if (!carPos && entrance) carPos = { floor: entrance.floor, row: entrance.row, col: entrance.col };
+            followCarCamera = true;
+            focusCameraOnCar(true);
+
+            btn.innerHTML = `<i class="bi bi-stop-circle me-1"></i>Dừng dẫn đường`;
+            btn.classList.replace('btn-primary', 'btn-danger');
+
+            driveTimer = setInterval(() => {
+                const startCell = getCell(carPos.floor, carPos.row, carPos.col);
+                const target = cells.find(c => c.id === selectedSlotId);
+                if (!startCell || !target) return;
+                const path = bfsPath3D(startCell, target);
+                if (!path || path.length <= 1) { toggleDriveSimulation(); return; }
+                setCarPosition(path[1].floor, path[1].row, path[1].col);
+            }, 600);
+        }
+
+        function enableRealGpsWatch() {
+            if (!navigator.geolocation) { alert('Trình duyệt không hỗ trợ GPS.'); return; }
+            const control = document.getElementById('indoorGps');
+            if (gpsWatchId !== null) {
+                navigator.geolocation.clearWatch(gpsWatchId);
+                gpsWatchId = null;
+                control.textContent='Ước lượng từ GPS · Thử nghiệm';
+                return;
+            }
+            control.textContent='Dừng ước lượng GPS';
+
+            let originLat = null, originLng = null;
+            gpsWatchId = navigator.geolocation.watchPosition(pos => {
+                if (originLat === null) { originLat = pos.coords.latitude; originLng = pos.coords.longitude; }
+                const dRow = Math.round((originLat - pos.coords.latitude) * 18000);
+                const dCol = Math.round((pos.coords.longitude - originLng) * 18000);
+                const entrance = cells.find(c => c.cellType === 'ENTRANCE') || { floor: 1, row: 3, col: 0 };
+                const r = Math.max(0, Math.min(rows - 1, entrance.row + dRow));
+                const c = Math.max(0, Math.min(cols - 1, entrance.col + dCol));
+                const candidate = getCell(currentFloor, r, c);
+                if (candidate && (candidate.cellType === 'ROAD' || candidate.cellType === 'ENTRANCE' || candidate.cellType === 'RAMP_UP' || candidate.cellType === 'RAMP_DOWN')) {
+                    setCarPosition(currentFloor, r, c);
+                }
+            }, () => {
+                if(gpsWatchId!==null) enableRealGpsWatch();
+                alert('Không bắt được tín hiệu GPS (hoặc bạn đang ở trong nhà/hầm). Hãy dùng nút "Bắt đầu dẫn đường" để mô phỏng.');
+            }, { enableHighAccuracy: true, maximumAge: 1000 });
+        }
+
+        // ==================== THREE.JS 3D RENDERER (TỰ ĐỘNG CHUYỂN 2D KHI THIẾU WEBGL) ====================
+        const container3D = document.getElementById('threeContainer');
+        let scene = null, camera = null, renderer = null, controls = null, worldGroup = null;
+        let desiredCamTarget = null, desiredCamPos = null;
+        let followCarCamera = true;
+
+        const cellUnit = 1.25;
+        const floorHeight = 4.2;
+        const clickableMeshes = [];
+
+        function cellToWorld(floor, row, col) {
+            const x = (col - (cols - 1) / 2) * cellUnit;
+            const z = (row - (rows - 1) / 2) * cellUnit;
+            const y = (floor - 1) * floorHeight;
+            return { x, y, z };
+        }
+
+        function focusCameraOnCar(animate = true) {
+            if (!threeReady || !carPos || !desiredCamTarget || !desiredCamPos) return;
+            const cw = cellToWorld(carPos.floor, carPos.row, carPos.col);
+            desiredCamTarget.set(cw.x, cw.y, cw.z);
+            desiredCamPos.set(cw.x - 3.8, cw.y + 8.5, cw.z + 5.2);
+            if (!animate && controls && camera) {
+                controls.target.copy(desiredCamTarget);
+                camera.position.copy(desiredCamPos);
+            }
+        }
+
+        try {
+            if (!window.THREE) throw new Error('Missing THREE');
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xe5e7eb);
+
+            camera = new THREE.PerspectiveCamera(45, (container3D.clientWidth || 800) / 540, 0.1, 200);
+            camera.position.set(0, 9.5, 6.5);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(container3D.clientWidth || 800, 540);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            container3D.appendChild(renderer.domElement);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.08;
+            controls.maxPolarAngle = Math.PI / 2.2;
+            controls.minDistance = 4;
+            controls.maxDistance = 26;
+
+            desiredCamTarget = new THREE.Vector3(0, 0, 0);
+            desiredCamPos = new THREE.Vector3(0, 9.5, 6.5);
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
+            scene.add(ambientLight);
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.55);
+            dirLight.position.set(12, 24, 14);
+            scene.add(dirLight);
+
+            worldGroup = new THREE.Group();
+            scene.add(worldGroup);
+            threeReady = true;
+        } catch (webglErr) {
+            threeReady = false;
+            const btn3D = document.getElementById('btnMode3D');
+            if (btn3D) {
+                btn3D.disabled = true;
+                btn3D.title = 'Trình duyệt hoặc thiết bị không hỗ trợ WebGL 3D';
+            }
+            document.getElementById('webglFallbackNotice')?.classList.remove('d-none');
+        }
+
+        function createCarMesh(colorHex) {
+            const g = new THREE.Group();
+            // Thân xe thon dài
+            const body = new THREE.Mesh(
+                new THREE.BoxGeometry(0.92, 0.24, 0.48),
+                new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35 })
+            );
+            body.position.y = 0.16;
+            // Kính & nóc xe
+            const cabin = new THREE.Mesh(
+                new THREE.BoxGeometry(0.48, 0.18, 0.42),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.2 })
+            );
+            cabin.position.set(-0.04, 0.35, 0);
+            // 4 bánh xe
+            const wheelGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.06, 10);
+            wheelGeo.rotateX(Math.PI / 2);
+            const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a });
+            [[-0.28, 0.24], [0.28, 0.24], [-0.28, -0.24], [0.28, -0.24]].forEach(([wx, wz]) => {
+                const w = new THREE.Mesh(wheelGeo, wheelMat);
+                w.position.set(wx, 0.09, wz);
+                g.add(w);
+            });
+            g.add(body, cabin);
+            return g;
+        }
+
+        function createGateAssembly(isEntrance) {
+            const g = new THREE.Group();
+            const booth = new THREE.Mesh(
+                new THREE.BoxGeometry(0.28, 0.55, 0.36),
+                new THREE.MeshStandardMaterial({ color: isEntrance ? 0x1d4ed8 : 0x475569 })
+            );
+            booth.position.set(0, 0.28, -0.45);
+            g.add(booth);
+
+            const post = new THREE.Mesh(
+                new THREE.BoxGeometry(0.08, 0.42, 0.08),
+                new THREE.MeshStandardMaterial({ color: 0xdc2626 })
+            );
+            post.position.set(0.16, 0.21, -0.25);
+            const arm = new THREE.Mesh(
+                new THREE.BoxGeometry(0.05, 0.05, 0.85),
+                new THREE.MeshStandardMaterial({ color: 0xfacc15 })
+            );
+            arm.position.set(0.16, 0.36, 0.15);
+            g.add(post, arm);
+
+            const loopGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(0.7, 0.01, 0.45));
+            const loopLine = new THREE.LineSegments(loopGeo, new THREE.LineBasicMaterial({ color: 0x1e293b }));
+            loopLine.position.set(0, 0.02, 0.12);
+            g.add(loopLine);
+
+            const camPole = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.02, 0.02, 0.85, 8),
+                new THREE.MeshStandardMaterial({ color: 0x64748b })
+            );
+            camPole.position.set(-0.20, 0.42, -0.20);
+            const camHead = new THREE.Mesh(
+                new THREE.BoxGeometry(0.12, 0.07, 0.07),
+                new THREE.MeshStandardMaterial({ color: 0xffffff })
+            );
+            camHead.position.set(-0.16, 0.84, -0.16);
+            g.add(camPole, camHead);
+            return g;
+        }
+
+        function createOverheadCamera() {
+            const g = new THREE.Group();
+            const pole = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.02, 0.02, 0.85, 8),
+                new THREE.MeshStandardMaterial({ color: 0x94a3b8 })
+            );
+            pole.position.y = 0.42;
+            const head = new THREE.Mesh(
+                new THREE.BoxGeometry(0.11, 0.06, 0.06),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b })
+            );
+            head.position.set(0.05, 0.84, 0);
+            const led = new THREE.Mesh(
+                new THREE.SphereGeometry(0.022, 8, 8),
+                new THREE.MeshBasicMaterial({ color: 0x22c55e })
+            );
+            led.position.set(0.11, 0.84, 0);
+            g.add(pole, head, led);
+            return g;
+        }
+
+        function rebuild3DScene() {
+            if (!threeReady || !worldGroup) return;
+            while (worldGroup.children.length > 0) worldGroup.remove(worldGroup.children[0]);
+            clickableMeshes.length = 0;
+
+            const showAll = document.getElementById('showAllFloors3D').checked;
+            const visibleCells = showAll ? cells : cells.filter(c => c.floor === currentFloor);
+            const floorsToDraw = showAll ? getFloors() : [currentFloor];
+
+            floorsToDraw.forEach(f => {
+                const slabGeo = new THREE.BoxGeometry(cols * cellUnit + 0.4, 0.10, rows * cellUnit + 0.4);
+                const floorSlab = new THREE.Mesh(
+                    slabGeo,
+                    new THREE.MeshStandardMaterial({
+                        color: 0xd1d5db,
+                        transparent: showAll && f > 1,
+                        opacity: showAll && f > 1 ? 0.35 : 1.0
+                    })
+                );
+                floorSlab.position.set(0, (f - 1) * floorHeight - 0.06, 0);
+                worldGroup.add(floorSlab);
+
+                const slabBorder = new THREE.LineSegments(
+                    new THREE.EdgesGeometry(slabGeo),
+                    new THREE.LineBasicMaterial({ color: 0x94a3b8 })
+                );
+                slabBorder.position.copy(floorSlab.position);
+                worldGroup.add(slabBorder);
+            });
+
+            visibleCells.forEach(c => {
+                const pos = cellToWorld(c.floor, c.row, c.col);
+
+                if (c.cellType === 'WALL') {
+                    const isPerimeter = (c.row === 0 || c.row === rows - 1 || c.col === 0 || c.col === cols - 1);
+                    if (isPerimeter) {
+                        // Tường bao là gờ vỉa thấp mảnh để không che khuất tầm nhìn
+                        const curbGeo = new THREE.BoxGeometry(cellUnit * 0.96, 0.14, cellUnit * 0.96);
+                        const curb = new THREE.Mesh(curbGeo, new THREE.MeshStandardMaterial({ color: 0xb0b8c4 }));
+                        curb.position.set(pos.x, pos.y + 0.07, pos.z);
+                        const curbEdge = new THREE.LineSegments(
+                            new THREE.EdgesGeometry(curbGeo),
+                            new THREE.LineBasicMaterial({ color: 0x64748b })
+                        );
+                        curbEdge.position.copy(curb.position);
+                        worldGroup.add(curb, curbEdge);
+                    } else {
+                        // Cột trụ bên trong bãi thon gọn, thoáng tầm nhìn
+                        const pillarGeo = new THREE.BoxGeometry(0.28, 0.85, 0.28);
+                        const pillar = new THREE.Mesh(pillarGeo, new THREE.MeshStandardMaterial({ color: 0x94a3b8 }));
+                        pillar.position.set(pos.x, pos.y + 0.42, pos.z);
+                        const pillarEdge = new THREE.LineSegments(
+                            new THREE.EdgesGeometry(pillarGeo),
+                            new THREE.LineBasicMaterial({ color: 0x475569 })
+                        );
+                        pillarEdge.position.copy(pillar.position);
+                        worldGroup.add(pillar, pillarEdge);
+
+                        if (c.row === 4 && (c.col === 3 || c.col === 10)) {
+                            const cam = createOverheadCamera();
+                            cam.position.set(pos.x, pos.y + 0.85, pos.z);
+                            worldGroup.add(cam);
+                        }
+                    }
+                } else if (c.cellType === 'ENTRANCE' || c.cellType === 'EXIT') {
+                    const gate = createGateAssembly(c.cellType === 'ENTRANCE');
+                    gate.position.set(pos.x, pos.y, pos.z);
+                    worldGroup.add(gate);
+                } else if (c.cellType === 'RAMP_UP') {
+                    const rampGeo = new THREE.BoxGeometry(cellUnit * 0.92, 0.08, cellUnit * 1.10);
+                    const ramp = new THREE.Mesh(rampGeo, new THREE.MeshStandardMaterial({ color: 0x94a3b8 }));
+                    ramp.position.set(pos.x, pos.y + 0.35, pos.z);
+                    ramp.rotation.x = Math.PI / 6;
+                    const rampEdge = new THREE.LineSegments(
+                        new THREE.EdgesGeometry(rampGeo),
+                        new THREE.LineBasicMaterial({ color: 0xf97316 })
+                    );
+                    rampEdge.position.copy(ramp.position);
+                    rampEdge.rotation.copy(ramp.rotation);
+                    worldGroup.add(ramp, rampEdge);
+                } else if (c.cellType === 'SLOT') {
+                    const isTarget = c.id === selectedSlotId;
+                    const lineColor = isTarget ? 0xeab308 : 0xffffff;
+                    const slotOutline = new THREE.LineSegments(
+                        new THREE.EdgesGeometry(new THREE.BoxGeometry(cellUnit * 0.88, 0.01, cellUnit * 0.88)),
+                        new THREE.LineBasicMaterial({ color: lineColor })
+                    );
+                    slotOutline.position.set(pos.x, pos.y + 0.015, pos.z);
+                    worldGroup.add(slotOutline);
+
+                    if (c.status === 'AVAILABLE') {
+                        const hitPad = new THREE.Mesh(
+                            new THREE.PlaneGeometry(cellUnit * 0.88, cellUnit * 0.88),
+                            new THREE.MeshBasicMaterial({ visible: false })
+                        );
+                        hitPad.rotation.x = -Math.PI / 2;
+                        hitPad.position.set(pos.x, pos.y + 0.02, pos.z);
+                        hitPad.userData = { slotId: c.id };
+                        clickableMeshes.push(hitPad);
+                        worldGroup.add(hitPad);
+                    }
+
+                    const sensorColor = isTarget ? 0xeab308 : (c.status === 'OCCUPIED' ? 0xef4444 : 0x22c55e);
+                    const sensorDot = new THREE.Mesh(
+                        new THREE.SphereGeometry(0.075, 12, 12),
+                        new THREE.MeshBasicMaterial({ color: sensorColor })
+                    );
+                    sensorDot.position.set(pos.x, pos.y + 0.05, pos.z - cellUnit * 0.30);
+                    worldGroup.add(sensorDot);
+
+                    if (c.status === 'OCCUPIED') {
+                        const parkedCar = createCarMesh(0x991b1b);
+                        parkedCar.position.set(pos.x, pos.y + 0.02, pos.z);
+                        worldGroup.add(parkedCar);
+                    }
+                }
+            });
+
+            // Đường dẫn 3D chỉ vẽ đoạn thuộc tầng đang hiển thị (nếu tắt chế độ 2 tầng)
+            if (currentPath && currentPath.length >= 2) {
+                const pathPts = showAll ? currentPath : currentPath.filter(p => p.floor === currentFloor);
+                if (pathPts.length >= 2) {
+                    const pts = pathPts.map(p => {
+                        const w = cellToWorld(p.floor, p.row, p.col);
+                        return new THREE.Vector3(w.x, w.y + 0.07, w.z);
+                    });
+                    const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.05);
+                    const tubeGeo = new THREE.TubeGeometry(curve, pts.length * 6, 0.055, 8, false);
+                    const tubeMat = new THREE.MeshBasicMaterial({ color: 0x2563eb });
+                    worldGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
+                }
+            }
+
+            if (carPos && (showAll || carPos.floor === currentFloor)) {
+                const cw = cellToWorld(carPos.floor, carPos.row, carPos.col);
+                const myCar = createCarMesh(0x0284c7);
+                myCar.position.set(cw.x, cw.y + 0.02, cw.z);
+                worldGroup.add(myCar);
+                if (followCarCamera && !showAll) {
+                    focusCameraOnCar(true);
+                }
+            }
+        }
+
+        function onThreeResize() {
+            if (!threeReady || !renderer || !camera) return;
+            const w = container3D.clientWidth;
+            if (w > 0) {
+                camera.aspect = w / 540;
+                camera.updateProjectionMatrix();
+                renderer.setSize(w, 540);
+            }
+        }
+        window.addEventListener('resize', onThreeResize);
+
+        if (threeReady && renderer && controls) {
+            const raycaster = new THREE.Raycaster();
+            const mouse = new THREE.Vector2();
+            renderer.domElement.addEventListener('click', (event) => {
+                const rect = renderer.domElement.getBoundingClientRect();
+                mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+                mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+                raycaster.setFromCamera(mouse, camera);
+                const hits = raycaster.intersectObjects(clickableMeshes);
+                if (hits.length > 0 && hits[0].object.userData.slotId) {
+                    selectSlot(hits[0].object.userData.slotId, true);
+                }
+            });
+
+            function animate3D() {
+                requestAnimationFrame(animate3D);
+                if (followCarCamera && !document.getElementById('showAllFloors3D').checked) {
+                    controls.target.lerp(desiredCamTarget, 0.08);
+                    camera.position.lerp(desiredCamPos, 0.08);
+                }
+                controls.update();
+                renderer.render(scene, camera);
+            }
+            animate3D();
+            controls.addEventListener('start', () => { followCarCamera = false; });
+        }
+
+        // Khởi tạo lưới 2D và tuyến dẫn đường độc lập hoàn toàn với WebGL
+        renderFloorTabs();
+        renderGrid();
+        if (assignedSlot && cells.some(c=>c.id===assignedSlot && c.cellType==='SLOT' && c.status==='OCCUPIED'))
+            selectSlot(assignedSlot, true);
+        else findNearestSlot();
+        if (!threeReady) setViewMode('2D');
+        else { focusCameraOnCar(false); rebuild3DScene(); }
+
+        setInterval(async () => {
+            try {
+                const res = await fetch('/Home/GetIndoorMapState/@Model.Id');
+                if (!res.ok) return;
+                cells = await res.json();
+                const current = cells.find(c => c.id === selectedSlotId);
+                if (!current || (current.status !== 'AVAILABLE' && !(current.id===assignedSlot && current.status==='OCCUPIED'))) {
+                    findNearestSlot();
+                } else {
+                    renderFloorTabs();
+                    renderGrid();
+                    if (viewMode === '3D') rebuild3DScene();
+                }
+            } catch (e) { }
+        }, 3000);
+    </script>
+}

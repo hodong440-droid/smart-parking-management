@@ -1,0 +1,25 @@
+@{
+    var active = ViewContext.RouteData.Values["action"]?.ToString();
+    var logged = User.Identity?.IsAuthenticated == true;
+}
+<header class="public-header">
+    <nav class="public-nav" aria-label="Dành cho khách">
+        <partial name="_Brand" />
+        <div class="public-links" id="site-links">
+            <a href="/" aria-current="@(active=="Index"?"page":null)">Trang chủ</a>
+            <a href="/Home/Map" aria-current="@(active=="Map"?"page":null)">Bản đồ</a>
+            <a href="/Home/Pricing" aria-current="@(active=="Pricing"?"page":null)">Bảng giá</a>
+            <a href="/#huong-dan">Hướng dẫn</a>
+            <a href="/Home/About" aria-current="@(active=="About"?"page":null)">Giới thiệu</a>
+            <a href="/#lien-he">Liên hệ</a>
+        </div>
+        <div class="nav-actions">
+            @if(active=="Index"){
+                <button id="phone-view" aria-pressed="false" title="Giao diện điện thoại"><i class="bi bi-phone"></i> <span>Điện thoại</span></button>
+            }
+            <a class="entry" href="/Account/Login"><i class="bi @(logged?"bi-grid":"bi-person-circle")"></i> @(logged?"Dashboard":"Đăng nhập")</a>
+            <button id="menu-toggle" aria-label="Menu" aria-controls="site-links" aria-expanded="false"><i class="bi bi-list"></i></button>
+        </div>
+    </nav>
+</header>
+<script src="/js/public-nav.js" asp-append-version="true" defer></script>

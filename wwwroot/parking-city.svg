@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 260" fill="none">
+<defs>
+ <pattern id="windows" width="18" height="17" patternUnits="userSpaceOnUse"><rect width="10" height="9" rx="1" fill="#fafefd" opacity=".7"/></pattern>
+ <linearGradient id="paint" x2="0" y2="1"><stop stop-color="white"/><stop offset=".6" stop-color="#ecf8ff"/><stop offset=".62" stop-color="#c2dbf1"/><stop offset="1" stop-color="#94b6da"/></linearGradient>
+ <g id="wheel"><circle r="34" fill="#0b223f"/><circle r="23" fill="#8daacb"/><circle r="17" fill="#233f62"/><path d="M0 -16V16M-16 0H16M-11 -11L11 11M11 -11L-11 11" stroke="#c9dff0" stroke-width="5"/><circle r="6" fill="#456583"/></g>
+ <g id="tree"><path d="M0 0V-60" stroke="#23576b" stroke-width="7"/><path d="M-31 -57Q-15 -133 0 -133T31 -57C40 -8 -40 -8 -31 -57" fill="#16b797"/><path d="M0 -102V-18L18 -45" stroke="#0b826d" stroke-width="4"/></g>
+</defs>
+<circle cx="350" cy="151" r="140" fill="#9bebdf" opacity=".55"/>
+<circle cx="187" cy="77" r="36" fill="#ffda81"/>
+<path d="M49 223V137H115V104H183V65H239V129H269V30H335V106H404V86H480V130H550V223" fill="#90cbe0"/>
+<path d="M49 223V137H115V104H183V65H239V129H269V30H335V106H404V86H480V130H550V223" fill="url(#windows)"/>
+<path d="M2 227Q60 156 165 190T404 170Q535 102 600 216V229Z" fill="#56c8b8"/>
+<use href="#tree" x="115" y="226"/><use href="#tree" x="535" y="227"/>
+<path d="M0 228H600L550 248H60Z" fill="#80acbe"/>
+<path d="M466 224V88" stroke="#234365" stroke-width="10"/>
+<rect x="418" y="23" width="96" height="96" rx="18" fill="#1754da" stroke="white" stroke-width="6"/>
+<path d="M453 96V48H471A15 15 0 0 1 471 78H454" stroke="white" stroke-width="12" stroke-linecap="round"/>
+<ellipse cx="292" cy="230" rx="201" ry="10" fill="#0e3154" opacity=".55"/>
+<path d="M142 204L156 156L413 147L447 211Z" fill="#0b223f"/>
+<use href="#wheel" x="195" y="198"/><use href="#wheel" x="392" y="198"/>
+<path d="M130 203L127 170Q128 156 168 149L215 108Q227 98 252 98H317Q337 99 354 115L388 145L437 156Q458 162 457 181L453 205H432C437 141 348 141 352 205H235C238 142 152 141 155 205Z" fill="url(#paint)" stroke="#42698d" stroke-width="2"/>
+<path d="M187 147L223 115Q234 106 253 106H275V147ZM285 106H316Q331 106 344 118L375 147H285Z" fill="#143854"/>
+<path d="M218 143L250 110H266L234 143ZM309 111H320L351 143H340Z" fill="#295b80"/>
+<path d="M279 151V196H344M239 196H279M326 157H340M254 157H266" stroke="#779bbb" stroke-width="3"/>
+<path d="M132 165H164L152 178H128Z" fill="#ff7659"/><path d="M419 163H447L454 175H432Z" fill="#ffda81"/>
+<rect x="353" y="137" width="22" height="12" rx="6" fill="#3381f8"/>
+</svg>

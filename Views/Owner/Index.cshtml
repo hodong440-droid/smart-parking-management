@@ -1,0 +1,171 @@
+@model IEnumerable<SmartParking.Models.ParkingLot>
+@using SmartParking.Models
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Tổng quan & Doanh thu";
+    var todayRevenue = (decimal)(ViewBag.TodayRevenue ?? 0m);
+    var monthRevenue = (decimal)(ViewBag.MonthRevenue ?? 0m);
+    var totalSessions = (int)(ViewBag.TotalSessions ?? 0);
+    var activeCars = (int)(ViewBag.ActiveCars ?? 0);
+    var morningRev = (decimal)(ViewBag.MorningRev ?? 0m);
+    var afternoonRev = (decimal)(ViewBag.AfternoonRev ?? 0m);
+    var nightRev = (decimal)(ViewBag.NightRev ?? 0m);
+    var chartLabels = ViewBag.ChartLabels as List<string> ?? new List<string>();
+    var chartValues = ViewBag.ChartValues as List<decimal> ?? new List<decimal>();
+    var chartCounts = ViewBag.ChartCounts as List<int> ?? new List<int>();
+    var states = (Dictionary<int, SmartParking.Services.Availability>)ViewBag.Capacities;
+    var selectedLotId = ViewBag.SelectedLotId as int?;
+    var parkingOnly = (int)(ViewBag.ParkingOnlyCount ?? 0);
+    var paidWaiting = (int)(ViewBag.PaidWaitingCount ?? 0);
+}
+
+<header class="desk-heading">
+    <div>
+        <h1>Doanh thu và hoạt động</h1>
+        <p>Theo dõi lượt xe, doanh thu phí gửi xe theo chứng từ giao dịch và sức chứa từng bãi.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+        <form method="get" asp-action="Index" class="d-flex gap-1">
+            <select name="lotId" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="">Tất cả bãi sở hữu (@Model.Count())</option>
+                @foreach (var l in Model)
+                {
+                    <option value="@l.Id" selected="@(selectedLotId == l.Id)">@l.Name</option>
+                }
+            </select>
+        </form>
+        <a asp-action="Infrastructure" class="btn btn-outline-primary rounded-3"><i class="bi bi-hdd-rack me-1"></i>Hạ tầng</a>
+        <a asp-action="Staff" class="btn btn-outline-dark rounded-3"><i class="bi bi-people me-1"></i>Ca trực</a>
+        <a asp-action="Billing" class="btn btn-primary rounded-3"><i class="bi bi-credit-card me-1"></i>Thanh toán</a>
+    </div>
+</header>
+
+<!-- 4 KPI Cards -->
+<div class="row g-3 mb-4 metrics">
+    <div class="col-md-3">
+        <div class="card border-0 rounded-4 p-3 h-100 border-start border-4 border-success">
+            <i class="metric-icon bi bi-wallet2"></i><div class="metric-title small text-muted">Doanh thu hôm nay</div>
+            <div class="fs-3 fw-bold text-success">@todayRevenue.ToString("N0")đ</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-0 rounded-4 p-3 h-100 border-start border-4 border-primary">
+            <i class="metric-icon bi bi-calendar3"></i><div class="metric-title small text-muted">Doanh thu tháng này</div>
+            <div class="fs-3 fw-bold text-primary">@monthRevenue.ToString("N0")đ</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-0 rounded-4 p-3 h-100 border-start border-4 border-info">
+            <i class="metric-icon bi bi-car-front"></i><div class="metric-title small text-muted">Xe đang đỗ trong bãi</div>
+            <div class="fs-3 fw-bold text-info">@activeCars xe</div>
+            <div class="small text-muted">Đang gửi: @parkingOnly · PAID chờ ra: @paidWaiting</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-0 rounded-4 p-3 h-100 border-start border-4 border-dark">
+            <i class="metric-icon bi bi-arrow-left-right"></i><div class="metric-title small text-muted">Tổng lượt xe vào/ra</div>
+            <div class="fs-3 fw-bold">@totalSessions lượt</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <!-- Biểu đồ doanh thu & lưu lượng 7 ngày -->
+    <div class="col-lg-8">
+        <div class="card border-0 rounded-4 h-100">
+            <div class="card-header bg-white border-0 pt-3 px-4">
+                <h5 class="fw-bold mb-0"><i class="bi bi-bar-chart-line text-primary me-2"></i>Doanh thu & Lưu lượng xe 7 ngày gần nhất</h5>
+            </div>
+            <div class="card-body px-4 pb-4">
+                <canvas id="revenueChart" height="110"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Doanh thu theo ca trực -->
+    <div class="col-lg-4">
+        <div class="card border-0 rounded-4 h-100">
+            <div class="card-header bg-white border-0 pt-3 px-4">
+                <h5 class="fw-bold mb-0"><i class="bi bi-clock-history text-warning me-2"></i>Doanh thu theo ca trực</h5>
+            </div>
+            <div class="card-body p-4 d-flex flex-column justify-content-center gap-3">
+                <div class="p-3 bg-light rounded-3 border d-flex justify-content-between align-items-center">
+                    <div><div class="fw-bold">Ca Sáng</div><small class="text-muted">06:00 - 14:00</small></div>
+                    <strong class="text-primary fs-5">@morningRev.ToString("N0")đ</strong>
+                </div>
+                <div class="p-3 bg-light rounded-3 border d-flex justify-content-between align-items-center">
+                    <div><div class="fw-bold">Ca Chiều</div><small class="text-muted">14:00 - 22:00</small></div>
+                    <strong class="text-success fs-5">@afternoonRev.ToString("N0")đ</strong>
+                </div>
+                <div class="p-3 bg-light rounded-3 border d-flex justify-content-between align-items-center">
+                    <div><div class="fw-bold">Ca Tối / Đêm</div><small class="text-muted">22:00 - 06:00</small></div>
+                    <strong class="text-dark fs-5">@nightRev.ToString("N0")đ</strong>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Trạng thái lấp đầy real-time từng bãi -->
+<div class="card border-0 rounded-4">
+    <div class="card-header bg-white border-0 pt-3 px-4">
+        <h5 class="fw-bold mb-0"><i class="bi bi-diagram-3-fill text-success me-2"></i>Tình trạng bãi khi tải trang</h5>
+    </div>
+    <div class="card-body p-4">
+        <div class="row g-3">
+            @foreach (var lot in Model)
+            {
+                var state=states[lot.Id]; var tot=state.Total; var occ=tot-state.Free;
+                var pct = tot > 0 ? Math.Round(occ * 100.0 / tot, 1) : 0;
+                <div class="col-md-4">
+                    <div class="p-3 rounded-4 border bg-white h-100 d-flex flex-column">
+                        <div class="d-flex justify-content-between align-items-start mb-1">
+                            <h6 class="fw-bold mb-0">@lot.Name</h6>
+                            <span class="badge @(lot.Status == ParkingLotStatuses.Approved ? "bg-success" : "bg-warning text-dark")">@lot.Status</span>
+                        </div>
+                        <small class="text-muted mb-3">@lot.Address</small>
+                        <div class="d-flex justify-content-between small mb-1">
+                            <span><strong>@state.Label</strong> · @state.Inside xe · giữ @state.Held · ngoài tuyến @state.Unreachable</span>
+                            <strong>@pct%</strong>
+                        </div>
+                        <div class="progress mb-3" style="height: 10px;">
+                            <div class="progress-bar bg-primary" style="width: @pct%;"></div>
+                        </div>
+                        <div class="mt-auto d-flex gap-2">
+                            @if (lot.UsesMap && lot.MapRows > 0 && lot.Status == ParkingLotStatuses.Approved)
+                            {
+                                <a asp-controller="Home" asp-action="IndoorMap" asp-route-id="@lot.Id" target="_blank" class="btn btn-sm btn-outline-primary flex-fill">
+                                    <i class="bi bi-box-seam me-1"></i>Xem sơ đồ 2D/3D
+                                </a>
+                            }
+                            <a asp-action="Infrastructure" asp-route-lotId="@lot.Id" class="btn btn-sm btn-outline-dark flex-fill">Cấu hình</a>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="/lib/chart.js/dist/chart.umd.js"></script>
+    <script>
+        new Chart(document.getElementById('revenueChart'), {
+            type: 'bar',
+            data: {
+                labels: @Html.Raw(JsonSerializer.Serialize(chartLabels)),
+                datasets: [
+                    { label: 'Doanh thu (VNĐ)', data: @Html.Raw(JsonSerializer.Serialize(chartValues)), backgroundColor: 'rgba(37, 99, 235, 0.75)', borderRadius: 6, yAxisID: 'y' },
+                    { label: 'Lượt xe vào', data: @Html.Raw(JsonSerializer.Serialize(chartCounts)), type: 'line', borderColor: '#16a34a', tension: 0.3, yAxisID: 'y1' }
+                ]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    y: { beginAtZero: true, position: 'left' },
+                    y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false } }
+                }
+            }
+        });
+    </script>
+}

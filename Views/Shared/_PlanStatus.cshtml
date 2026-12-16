@@ -1,0 +1,15 @@
+@model SmartParking.Services.PlanLedgerStatus
+@{
+    var (label, icon, tone) = Model.State switch {
+        "MATCHED" => ("Khớp sổ", "check-circle", "success"),
+        "MISMATCH" => ("Cần đối chiếu", "exclamation-triangle", "danger"),
+        _ => ("Số dư đầu kỳ", "journal", "secondary")
+    };
+}
+<div class="ledger-state" data-state="@Model.State">
+    <div><strong>@Model.LotName</strong><div class="text-secondary">Hạn @Model.CurrentExpiresAt.ToString("dd/MM/yyyy")</div></div>
+    <div>
+        <strong class="text-@tone"><i class="bi bi-@icon" aria-hidden="true"></i> @label</strong>
+        <div>@Model.Explanation</div>
+    </div>
+</div>

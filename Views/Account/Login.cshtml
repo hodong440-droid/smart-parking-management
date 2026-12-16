@@ -1,0 +1,44 @@
+@model SmartParking.Models.ViewModels.LoginViewModel
+@{ ViewData["Title"] = "Đăng nhập nội bộ"; }
+<div class="login-grid">
+    <section class="login-art">
+        <partial name="_Brand" />
+        <div>
+            <p>SMARTPARKING</p>
+            <h2>Quản lý bãi đỗ.<br/>Điều hành từng cổng.</h2>
+        </div>
+        <img src="/parking-city.svg" alt="" />
+    </section>
+    <section class="login-body">
+        <a href="/" class="back-home"><i class="bi bi-arrow-left"></i> Về trang tìm bãi</a>
+        <form asp-action="Login" method="post">
+            <div class="login-icon"><i class="bi bi-shield-lock"></i></div>
+            <h1>Đăng nhập nội bộ</h1>
+            <p>Dành cho chủ bãi, nhân viên cổng và quản trị viên.</p>
+            <input type="hidden" asp-for="ReturnUrl" />
+            <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
+            <label for="loginEmail">Email</label>
+            <input asp-for="Email" id="loginEmail" autocomplete="username" class="form-control" placeholder="ten@smartparking.vn" required />
+            <span asp-validation-for="Email" class="text-danger small"></span>
+            <label for="loginPassword">Mật khẩu</label>
+            <div class="position-relative">
+                <input asp-for="Password" type="password" id="loginPassword" autocomplete="current-password" class="form-control pe-5" placeholder="Nhập mật khẩu" required />
+                <button type="button" class="btn" id="reveal" aria-label="Hiện mật khẩu"><i class="bi bi-eye"></i></button>
+            </div>
+            <span asp-validation-for="Password" class="text-danger small"></span>
+            <button type="submit" class="btn btn-primary w-100 mt-4">Đăng nhập <i class="bi bi-arrow-right ms-2"></i></button>
+            <div class="guest-note">Bạn cần chỗ đỗ xe? <a href="/">Tìm bãi không cần tài khoản</a></div>
+        </form>
+    </section>
+</div>
+@section Scripts {
+<script>
+document.querySelector('#reveal').onclick = function(){
+    const field = document.querySelector('#loginPassword');
+    const show = field.type === 'password';
+    field.type = show ? 'text' : 'password';
+    this.setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+    this.firstElementChild.className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
+};
+</script>
+}
