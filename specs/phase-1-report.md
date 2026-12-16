@@ -1,6 +1,6 @@
 # Giai đoạn 1 · Phân quyền và nhật ký
 
-Ngày 15/12/2026 · [Kế hoạch](completion-plan.md) · [003](003-access-control/tasks.md) · [011](011-admin-audit/tasks.md)
+Ngày 15/12/2026 · [Kế hoạch](../PROJECT_PLAN.md) · [003](003-access-control/tasks.md) · [011](011-admin-audit/tasks.md)
 
 Đã thực hiện 8 công việc của hai tính năng. Build thành công với 0 lỗi, 0 cảnh báo. 22 kiểm thử Rules đạt. EF không phát hiện thay đổi mô hình chưa có migration.
 

@@ -1,6 +1,6 @@
 # Bộ kiểm thử nghiệm thu SmartParking
 
-[Mục lục](README.md) · [Kết quả đã có của 001–002](tasks.md) · [Ma trận quyền](permissions.md)
+[Mục lục](README.md) · [Kết quả đã có của 001–002](acceptance-register.md) · [Ma trận quyền](permissions.md)
 
 **48 ca theo tính năng và 5 kịch bản xuyên suốt**. Đối chiếu [kết quả bản demo](acceptance-register.md). D01 áp dụng cho lượt mới.
 

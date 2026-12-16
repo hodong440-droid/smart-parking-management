@@ -1,6 +1,6 @@
 # Giai đoạn 2, 3 & 4 (Phần mã nguồn) · Vận hành bãi, Ca trực, Sự cố, Giá D01, Hai sổ đối soát và Sơ đồ/Cổng
 
-Ngày 15/12/2026 · [Kế hoạch](completion-plan.md) · [Quyết định nghiệp vụ](decisions.md) · [Bộ thử GĐ 2–3](../tests/PhaseTwoThree/verify-p2-p3.cjs) · [Bộ thử GĐ 4](../tests/PhaseFour/verify-p4.cjs)
+Ngày 15/12/2026 · [Kế hoạch](../PROJECT_PLAN.md) · [Quyết định nghiệp vụ](decisions.md) · [Bộ thử GĐ 2–3](../tests/PhaseTwoThree/verify-p2-p3.cjs) · [Bộ thử GĐ 4](../tests/PhaseFour/verify-p4.cjs)
 
 Đã hoàn thành và kiểm chứng tự động toàn bộ **26 công việc của Giai đoạn 2 & 3** (`004`, `005`, `008`, `009`, `010`, `012`, `002-T006`, `002-T011`) cùng **8 công việc mã nguồn & đồng thời của Giai đoạn 4** (`001-T008`, `006-T001`, `006-T003`, `006-T004`, `007-T001..T004`). Tổng cộng **55/59 task** toàn dự án đã hoàn tất có bằng chứng.
 

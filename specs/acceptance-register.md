@@ -1,6 +1,6 @@
 # SmartParking · Bảng theo dõi nghiệm thu bản bàn giao
 
-[Kế hoạch hoàn thiện](completion-plan.md) · [Đầu vào và kết quả mong đợi](testing.md) · [Bằng chứng lần rà soát trước](review-2026-12-15.md)
+[Kế hoạch hoàn thiện](../PROJECT_PLAN.md) · [Đầu vào và kết quả mong đợi](testing.md) · [Bằng chứng lần rà soát trước](https://github.com/hodong440-droid/smart-parking-management/blob/60179f6e55e26a7105a33986cc3024e69a744d90/specs/review-2026-12-15.md)
 
 Lũy kế đến 16/12/2026 · 50/53 đạt · [GĐ B](phase-b.md) · Bản gốc d2065c5 · [Điều kiện chạy và giới hạn](release-check.md). Đạt là đạt hành vi demo với dữ liệu giả tương đương. Một phần là đã thử thành phần, còn thiếu điều kiện hoặc chuỗi thao tác đầy đủ.
 

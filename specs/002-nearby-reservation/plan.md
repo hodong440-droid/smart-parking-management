@@ -1,6 +1,6 @@
 # 002 · Giữ suất gần cổng và nhận xe
 
-[Đặc tả](spec.md) · [Công việc](tasks.md) · [Kế hoạch chung](../plan.md)
+[Đặc tả](spec.md) · [Công việc](tasks.md) · [Kế hoạch chung](../../PROJECT_PLAN.md)
 
 ## Mục tiêu và phụ thuộc
 
@@ -18,4 +18,4 @@ Dùng giao dịch và chỉ mục duy nhất để bảo vệ suất cuối. H�
 
 ## Nghiệm thu
 
-Chạy `dotnet run --project tests/Rules` và kiểm thử trên SQL Server riêng cho trường hợp gửi lặp, đặt đồng thời, đổi ô và hủy. Kiểm thử GPS, webcam với dữ liệu thực được theo dõi riêng trong [nhật ký chung](../tasks.md).
+Chạy `dotnet run --project tests/Rules` và kiểm thử trên SQL Server riêng cho trường hợp gửi lặp, đặt đồng thời, đổi ô và hủy. Kiểm thử GPS, webcam với dữ liệu thực được theo dõi riêng trong [nhật ký chung](../acceptance-register.md).

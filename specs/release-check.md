@@ -25,4 +25,4 @@ Mỗi nhóm tích hợp dùng một database thử mới, cấu hình DefaultCon
 2. Cổng 5177, SmartParking_Test_P23_ với 8 ký tự hex viết hoa. Chạy tests/PhaseTwoThree/verify-p2-p3.cjs rồi tests/PhaseFour/verify-p4.cjs.
 3. Dựng lại bộ P23 mới, đặt SP_TEST_URL là http://localhost:5177 và SP_CAMERA_ONCE=no. Chạy tests/Acceptance/boundaries.cjs rồi tests/Acceptance/screens.cjs. Không tự động mở camera khi kiểm thử lại.
 
-Để phục hồi demo, dừng máy chủ thử, trỏ đến một database thử mới, áp migration và seed lại. Giữ nguyên database làm việc. Nếu triển khai thật, xem [kế hoạch sao lưu](completion-plan.md).
+Để phục hồi demo, dừng máy chủ thử, trỏ đến một database thử mới, áp migration và seed lại. Giữ nguyên database làm việc. Nếu triển khai thật, xem [kế hoạch sao lưu](https://github.com/hodong440-droid/smart-parking-management/blob/60179f6e55e26a7105a33986cc3024e69a744d90/specs/completion-plan.md).

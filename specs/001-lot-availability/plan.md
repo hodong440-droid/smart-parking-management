@@ -1,6 +1,6 @@
 # 001 · Bản đồ và sức chứa
 
-[Đặc tả](spec.md) · [Công việc](tasks.md) · [Kế hoạch chung](../plan.md)
+[Đặc tả](spec.md) · [Công việc](tasks.md) · [Kế hoạch chung](../../PROJECT_PLAN.md)
 
 ## Mục tiêu
 
@@ -18,7 +18,7 @@ Dùng Services/Availability.cs cho cả khách, chủ bãi, quản trị và nh�
 
 ## Nghiệm thu
 
-Chạy `dotnet run --project tests/Rules`. So sánh giao diện và API với bãi thường, bãi có sơ đồ và bãi chưa duyệt. Kiểm tra từ chối GPS và tình huống số liệu chưa xác minh. Kết quả chi tiết ở [nhật ký chung](../tasks.md).
+Chạy `dotnet run --project tests/Rules`. So sánh giao diện và API với bãi thường, bãi có sơ đồ và bãi chưa duyệt. Kiểm tra từ chối GPS và tình huống số liệu chưa xác minh. Kết quả chi tiết ở [nhật ký chung](../acceptance-register.md).
 
 ## Giao diện khách
 

@@ -1,6 +1,6 @@
 # 002 · Giữ một suất khi ô tô gần đến bãi
 
-**Đang nghiệm thu bản demo 15/12/2026** · [Kết quả kiểm tra](../tasks.md) · Phụ thuộc [001 · Bản đồ và sức chứa](../001-lot-availability/spec.md).
+**Đang nghiệm thu bản demo 15/12/2026** · [Kết quả kiểm tra](../acceptance-register.md) · Phụ thuộc [001 · Bản đồ và sức chứa](../001-lot-availability/spec.md).
 
 **Đã chốt.** Khách đi ô tô không cần tài khoản. Gợi ý bãi và thời hạn theo hành trình. Xác minh số điện thoại qua OTP mô phỏng, chuẩn bị để thay bằng SMS thật. Khách giữ một suất chung cho bãi. Khi xe đến, bãi có sơ đồ mới gợi ý vị trí.
 

@@ -1,6 +1,6 @@
 # 001 · Tìm bãi và xem số chỗ có thể nhận thêm
 
-**Đang nghiệm thu bản demo** · 15/12/2026 · [Kết quả kiểm tra](../tasks.md)
+**Đang nghiệm thu bản demo** · 15/12/2026 · [Kết quả kiểm tra](../acceptance-register.md)
 
 **Mục tiêu** — Khách chưa đăng nhập có thể tìm đúng bãi và biết bãi có thể nhận thêm xe hay không. Chủ bãi có thể vận hành bãi thường mà không phải tự tạo sơ đồ giả.
 

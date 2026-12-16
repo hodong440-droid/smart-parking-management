@@ -1,6 +1,6 @@
 # Giai đoạn B · 16/12/2026
 
-[Theo dõi nghiệm thu](acceptance-register.md) · [Kế hoạch](completion-plan.md) · [Biên bản thực địa](field-check.md)
+[Theo dõi nghiệm thu](acceptance-register.md) · [Kế hoạch](../PROJECT_PLAN.md) · [Biên bản thực địa](field-check.md)
 
 **Lũy kế 50/53 ca đạt trong phạm vi demo.** Ba ca còn một phần là TC-002-5, TC-006-1 và TC-006-2. Số liệu này gồm bằng chứng trước đây và ba ca vừa hoàn tất, chưa chạy lại toàn bộ 53 ca trên cùng bản. Giữ 55/59 task gốc. Bốn task 001-T003, 002-T002, 002-T010 và 006-T002 chờ đo cổng, đường đi, ảnh và webcam. Các phần mềm khác tiếp tục phát triển với mẫu thay thế.
 

@@ -1,6 +1,6 @@
 # Giai đoạn A · Kiểm tra trước demo
 
-Ngày 16/12/2026 · [Báo cáo ban đầu](bao-cao-tong-the-ef5e22f.md) · [Quyết định nghiệp vụ](decisions.md) · [Nghiệm thu tổng thể](acceptance-register.md)
+Ngày 16/12/2026 · [Báo cáo ban đầu](https://github.com/hodong440-droid/smart-parking-management/blob/60179f6e55e26a7105a33986cc3024e69a744d90/specs/bao-cao-tong-the-ef5e22f.md) · [Quyết định nghiệp vụ](decisions.md) · [Nghiệm thu tổng thể](acceptance-register.md)
 
 ## Kết quả theo đầu việc
 
