@@ -163,6 +163,12 @@
                                 <td>@inc.Summary</td>
                                 <td><span class="badge @(inc.Status == IncidentStatuses.InProgress ? "bg-info text-dark" : "bg-warning text-dark")">@inc.Status</span></td>
                                 <td>
+                                    @if (inc.TargetType == "Reservation" && inc.Resolution == IncidentResolutions.EscalateOwner)
+                                    {
+                                        <span>Chờ chủ bãi đối chiếu</span>
+                                    }
+                                    else
+                                    {
                                     <form method="post" asp-action="ResolveIncident" class="d-flex flex-wrap gap-1">
                                         <input type="hidden" name="expectedLotId" value="@lot.Id" />
                                         <input type="hidden" name="incidentId" value="@inc.Id" />
@@ -191,6 +197,7 @@
                                         <input type="text" name="conclusion" class="form-control form-control-sm" style="width: 180px;" minlength="3" maxlength="200" placeholder="Kết luận / lý do" required />
                                         <button type="submit" class="btn btn-sm btn-primary">Lưu</button>
                                     </form>
+                                    }
                                 </td>
                             </tr>
                         }

@@ -160,3 +160,11 @@ var handover = ShiftSchedule.Handovers(ShiftSchedule.At(at22), [
 ]);
 Check(handover[0].Cars.Select(c=>c.Id).SequenceEqual(new long[]{1,4}), "22 giờ chỉ bàn giao xe vào trước mốc, chưa ra tại mốc");
 Check(handover.Count==3 && handover[1].At.Hour==14 && handover[2].At.Hour==6, "Đúng ba mốc bàn giao liên tiếp");
+
+revised.Status = ParkingLotStatuses.Approved;
+revised.OpenHours = "24/7";
+Check(Availability.CanAdmit(revised, booked, booked.ExpiresUtc.AddSeconds(-1)), "24/7 nhận trước hạn một giây");
+Check(!Availability.CanAdmit(revised, booked, booked.ExpiresUtc), "24/7 chặn đúng hạn");
+Check(!Availability.CanAdmit(revised, booked, booked.ExpiresUtc.AddSeconds(1)), "24/7 chặn sau hạn");
+revised.OpenHours = "06:00 - 22:00";
+Check(!Availability.CanAdmit(revised, booked, closeAt.AddHours(9)), "Mở lại vẫn cần đối chiếu");

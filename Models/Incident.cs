@@ -22,6 +22,7 @@ public static class IncidentResolutions
 {
     public const string CancelHold = "CANCEL_HOLD";
     public const string ExpiredBeforeAction = "EXPIRED_BEFORE_ACTION";
+    public const string ConfirmEntered = "CONFIRM_ENTERED";
     public const string ConfirmNotEntered = "CONFIRM_NOT_ENTERED";
     public const string EscalateOwner = "ESCALATE_OWNER";
     public const string VerifiedStillParked = "VERIFIED_STILL_PARKED";
