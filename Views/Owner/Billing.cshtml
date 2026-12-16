@@ -7,7 +7,7 @@
     var servicePackages = ViewBag.ServicePackages as List<ServicePackage> ?? new List<ServicePackage>();
     var ledger = ViewBag.Ledger as SmartParking.Services.BillingLedger;
     var planNow = SmartParking.Services.PlanExpiry.Now;
-    var primaryLot = Model.FirstOrDefault();
+    var onlyLot = Model.Count() == 1 ? Model.First().Id : (int?)null;
 }
 
 <div class="mb-4">
@@ -103,22 +103,28 @@
     </div>
     <div class="card-body p-4">
         <div class="row g-3">
+            <div class="col-12">
+                <label class="form-label fw-semibold" for="renewLot">Bãi cần gia hạn hoặc đổi gói</label>
+                <select class="form-select" id="renewLot">
+                    <option value="">Chọn bãi để so sánh và gia hạn</option>
+                    @foreach (var candidate in Model)
+                    {
+                        <option value="@candidate.Id" data-current="@candidate.ServicePackageId" selected="@(candidate.Id == onlyLot)">@candidate.Name · @candidate.Address</option>
+                    }
+                </select>
+            </div>
             @foreach (var pkg in servicePackages)
             {
-                var isCurrent = primaryLot != null && primaryLot.ServicePackageId == pkg.PackageId;
                 var isPro = pkg.PackageName.Contains("Pro");
                 var isEnt = pkg.PackageName.Contains("Enterprise");
                 <div class="col-md-4">
-                    <div class="border rounded-4 p-3 h-100 d-flex flex-column @(isCurrent ? "border-primary border-2 bg-primary-subtle bg-opacity-10" : "bg-light bg-opacity-50")">
+                    <div class="border rounded-4 p-3 h-100 d-flex flex-column bg-light bg-opacity-50">
                         <div class="d-flex justify-content-between align-items-start mb-2">
                             <h6 class="fw-bold mb-0 @(isEnt ? "text-warning-emphasis" : isPro ? "text-primary" : "text-dark")">@pkg.PackageName</h6>
-                            @if (isCurrent)
-                            {
-                                <span class="badge bg-primary">Đang sử dụng</span>
-                            }
+                            <span class="badge bg-primary" data-active-plan="@pkg.PackageId" hidden>Đang sử dụng</span>
                         </div>
                         <div class="fs-4 fw-bold text-success mb-1">
-                            @pkg.Price.ToString("N0")đ <small class="fs-6 fw-normal text-muted">/ @pkg.DurationDays ngày</small>
+                            @pkg.Price.ToString("N0")đ <small class="fs-6 fw-normal text-muted">/ @(pkg.DurationDays == 30 ? "tháng" : $"{pkg.DurationDays} ngày")</small>
                         </div>
                         <p class="small text-muted mb-3">@pkg.Description</p>
 
@@ -138,15 +144,8 @@
                             </li>
                         </ul>
 
-                        @if (primaryLot != null)
-                        {
-                            <button type="button"
-                                    class="btn btn-sm @(isCurrent ? "btn-primary" : "btn-outline-primary") w-100 fw-semibold"
-                                    onclick='openRenewModal(@primaryLot.Id, @Html.Raw(System.Text.Json.JsonSerializer.Serialize(primaryLot.Name)), @pkg.PackageId)'>
-                                <i class="bi @(isCurrent ? "bi-arrow-repeat" : "bi-arrow-up-circle") me-1"></i>
-                                @(isCurrent ? "Gia hạn gói này" : "Nâng cấp / Chọn gói này")
-                            </button>
-                        }
+                        <button type="button" disabled data-renew-plan="@pkg.PackageId"
+                                class="btn btn-sm btn-outline-primary w-100 fw-semibold">Chọn gói này</button>
                     </div>
                 </div>
             }
@@ -379,27 +378,27 @@
             <form asp-action="RenewPlan" method="post">
                 <div class="modal-header">
                     <h5 class="modal-title fw-bold">Gia hạn gói dịch vụ: <span id="rpLotName" class="text-primary"></span></h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                 </div>
                 <div class="modal-body">
                     <input type="hidden" name="parkingLotId" id="rpLotId" />
                     <input type="hidden" name="requestId" id="rpRequestId" />
                     <input type="hidden" name="expectedUnitPrice" id="rpExpectedPrice" />
+                    <p id="rpPreview" role="status"></p>
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">Chọn gói dịch vụ nền tảng</label>
+                        <label for="rpPackageId" class="form-label fw-semibold">Chọn gói dịch vụ nền tảng</label>
                         <select name="packageId" id="rpPackageId" class="form-select" onchange="updateModalPkgDetails()">
                             @foreach (var pkg in servicePackages)
                             {
                                 <option value="@pkg.PackageId"
-                                        data-price="@pkg.Price"
-                                        data-desc="@pkg.Description"
+                                        data-duration="@pkg.DurationDays"
                                         data-slots="@(pkg.MaxSlotsPerLot?.ToString() ?? "Không giới hạn")"
                                         data-lanes="@(pkg.MaxLanes?.ToString() ?? "Không giới hạn")"
                                         data-staff="@(pkg.MaxStaff?.ToString() ?? "Không giới hạn")"
                                         data-barrier="@(pkg.AllowAutoBarrier ? "Có" : "Không")"
                                         data-sensor="@(pkg.AllowSlotSensor ? "Có" : "Không")"
                                         data-export="@(pkg.AllowExportReport ? "Có" : "Không")">
-                                    @pkg.PackageName &mdash; @pkg.Price.ToString("N0")đ / @pkg.DurationDays ngày
+                                    @pkg.PackageName &mdash; @pkg.Price.ToString("N0")đ / @(pkg.DurationDays == 30 ? "tháng" : $"{pkg.DurationDays} ngày")
                                 </option>
                             }
                         </select>
@@ -409,7 +408,7 @@
                         <div id="rpPkgSpecs" class="text-dark"></div>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">Thời hạn gia hạn</label>
+                        <label for="rpMonths" class="form-label fw-semibold">Số kỳ gia hạn</label>
                         <select name="months" id="rpMonths" class="form-select" onchange="updateModalPkgDetails()">
                             <option value="1">1 tháng</option>
                             <option value="3">3 tháng</option>
@@ -427,7 +426,7 @@
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="submit" class="btn btn-success fw-semibold">Xác nhận đã thanh toán & Gia hạn</button>
+                    <button type="submit" id="rpConfirm" disabled class="btn btn-success fw-semibold">Xác nhận gia hạn mô phỏng</button>
                 </div>
             </form>
         </div>
@@ -437,26 +436,60 @@
 @section Scripts {
     <script>
         const renewModal = new bootstrap.Modal(document.getElementById('renewPlanModal'));
-        function updateModalPkgDetails() {
-            const sel = document.getElementById('rpPackageId');
-            const opt = sel.options[sel.selectedIndex];
+        const picker = document.getElementById('renewLot');
+        const confirmRenewal = document.getElementById('rpConfirm');
+        const packages = document.getElementById('rpPackageId');
+        const periods = document.getElementById('rpMonths');
+        let previewVersion = 0;
+        function selectRenewalLot() {
+            const selected = picker.selectedOptions[0];
+            document.querySelectorAll('[data-active-plan]').forEach(el =>
+                el.hidden = el.dataset.activePlan !== selected.dataset.current);
+            document.querySelectorAll('[data-renew-plan]').forEach(button => {
+                button.disabled = !picker.value;
+                button.textContent = button.dataset.renewPlan === selected.dataset.current ? 'Gia hạn gói này' : 'Chọn gói này';
+                button.onclick = () => openRenewModal(picker.value, selected.text, button.dataset.renewPlan);
+            });
+        }
+        picker.addEventListener('change', selectRenewalLot);
+        selectRenewalLot();
+
+        async function updateModalPkgDetails() {
+            const version = ++previewVersion;
+            const opt = packages.selectedOptions[0];
+            const info = document.getElementById('rpPreview');
+            confirmRenewal.disabled = true;
+            document.getElementById('rpTotalAmount').textContent = '—';
+            info.textContent = opt ? 'Đang kiểm tra thông tin gói…' : 'Chưa có gói đang mở.';
             if (!opt) return;
-            const price = parseFloat(opt.dataset.price || '0');
-            document.getElementById('rpExpectedPrice').value = opt.dataset.price || '0';
-            const months = parseInt(document.getElementById('rpMonths').value || '1', 10);
-            const total = price * months;
-            document.getElementById('rpTotalAmount').textContent = total.toLocaleString('vi-VN') + 'đ';
+            for (const item of periods.options)
+                item.textContent = item.value + (opt.dataset.duration === '30' ? ' tháng' : ' kỳ × ' + opt.dataset.duration + ' ngày');
             document.getElementById('rpPkgSpecs').innerHTML =
                 `Ô đỗ/bãi: <b>${opt.dataset.slots}</b> &bull; Làn Cam: <b>${opt.dataset.lanes}</b> &bull; Nhân viên: <b>${opt.dataset.staff}</b><br/>` +
                 `Barie tự động: <b>${opt.dataset.barrier}</b> &bull; Cảm biến ô: <b>${opt.dataset.sensor}</b> &bull; Xuất Excel/PDF: <b>${opt.dataset.export}</b>`;
+            const query = new URLSearchParams({
+                lotId: document.getElementById('rpLotId').value, packageId: opt.value, periods: periods.value
+            });
+            try {
+                const response = await fetch('@Url.Action("RenewalPreview", "Owner")?' + query, {cache:'no-store'});
+                if (!response.ok) throw new Error();
+                const quote = await response.json();
+                if (version !== previewVersion) return;
+                document.getElementById('rpLotName').textContent = quote.name;
+                info.textContent = quote.address + ' · ' + (quote.current || 'Chưa có gói') + ' → ' + quote.next + ' · Hạn dự kiến ' + quote.until;
+                document.getElementById('rpExpectedPrice').value = quote.price;
+                document.getElementById('rpTotalAmount').textContent = quote.total.toLocaleString('vi-VN') + 'đ';
+                confirmRenewal.disabled = false;
+            } catch {
+                if (version === previewVersion) info.textContent = 'Chưa lấy được báo giá. Hãy chọn lại gói hoặc tải lại trang.';
+            }
         }
         function openRenewModal(lotId, lotName, pkgId) {
             document.getElementById('rpLotId').value = lotId;
             document.getElementById('rpLotName').textContent = lotName;
             document.getElementById('rpRequestId').value = crypto.randomUUID();
-            if (pkgId > 0) {
-                document.getElementById('rpPackageId').value = pkgId;
-            }
+            packages.value = pkgId;
+            if (packages.selectedIndex < 0) packages.selectedIndex = 0;
             updateModalPkgDetails();
             renewModal.show();
         }
