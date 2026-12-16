@@ -10,7 +10,7 @@
     int floorsCount = (int)(ViewBag.FloorsCount ?? 1);
     string coordText = ViewBag.CoordText as string ?? "";
     string planName = ViewBag.ServicePlanName as string ?? "Gói Tiêu chuẩn";
-    DateTime planExpiry = (DateTime)(ViewBag.ServicePlanExpiry ?? DateTime.Now.AddYears(1));
+    DateTime planExpiry = (DateTime)(ViewBag.ServicePlanExpiry ?? SmartParking.Services.PlanExpiry.Now.AddYears(1));
     var incidents = ViewBag.IncidentLogs as List<ParkingSession> ?? new List<ParkingSession>();
 
     var stBadge = Model.Status switch
@@ -203,9 +203,9 @@
                 <div class="card border-0 rounded-4 h-100">
                     <div class="card-body p-4">
                         @{
-                            var planDaysLeft = (int)Math.Ceiling((planExpiry - DateTime.Now).TotalDays);
-                            var planExpired = planExpiry <= DateTime.Now;
-                            var planSoon = !planExpired && planDaysLeft <= 7;
+                            var expiryState = SmartParking.Services.PlanExpiry.At(planExpiry, SmartParking.Services.PlanExpiry.Now);
+                            var planExpired = expiryState.Expired;
+                            var planSoon = expiryState.Soon;
                         }
                         <div class="d-flex justify-content-between align-items-center mb-3">
                             <h5 class="fw-bold mb-0">Theo dõi Gói dịch vụ</h5>
@@ -222,8 +222,8 @@
                             <li class="list-group-item d-flex justify-content-between px-0">
                                 <span class="text-muted">Hạn sử dụng:</span>
                                 <strong class="@(planExpired ? "text-danger" : planSoon ? "text-warning" : "text-success")">
-                                    @planExpiry.ToString("dd/MM/yyyy")
-                                    @(planExpired ? "(Đã hết hạn)" : planSoon ? $"(Sắp hết hạn - còn {planDaysLeft} ngày)" : $"(Còn {planDaysLeft} ngày)")
+                                    @planExpiry.ToString("dd/MM/yyyy HH:mm")
+                                    (@expiryState.Label)
                                 </strong>
                             </li>
                         </ul>

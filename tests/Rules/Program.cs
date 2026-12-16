@@ -168,3 +168,11 @@ Check(!Availability.CanAdmit(revised, booked, booked.ExpiresUtc), "24/7 chặn �
 Check(!Availability.CanAdmit(revised, booked, booked.ExpiresUtc.AddSeconds(1)), "24/7 chặn sau hạn");
 revised.OpenHours = "06:00 - 22:00";
 Check(!Availability.CanAdmit(revised, booked, closeAt.AddHours(9)), "Mở lại vẫn cần đối chiếu");
+var instant = new DateTimeOffset(2026,12,16,18,0,0,TimeSpan.Zero);
+var vn = PlanExpiry.VietnamTime(instant);
+Check(vn == new DateTime(2026,12,17,1,0,0) && vn == PlanExpiry.VietnamTime(instant.ToOffset(TimeSpan.FromHours(7))), "Cùng giờ Việt Nam từ UTC và UTC+7");
+Check(PlanExpiry.At(vn.AddDays(1),vn).Label == "Còn 1 ngày", "Còn 24 giờ");
+Check(PlanExpiry.At(vn.AddHours(12),vn).Label == "Còn 12 giờ 0 phút", "Còn nửa ngày");
+Check(PlanExpiry.At(vn.AddMinutes(1),vn).Label == "Còn 1 phút", "Còn một phút");
+Check(!PlanExpiry.At(vn.AddSeconds(1),vn).Expired, "Chưa hết hạn khi còn một giây");
+Check(PlanExpiry.At(vn,vn).Expired && PlanExpiry.At(vn.AddSeconds(-1),vn).Expired, "Đúng và sau hạn");

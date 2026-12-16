@@ -6,6 +6,7 @@
     var transactions = ViewBag.Transactions as List<PaymentTransaction> ?? new List<PaymentTransaction>();
     var servicePackages = ViewBag.ServicePackages as List<ServicePackage> ?? new List<ServicePackage>();
     var ledger = ViewBag.Ledger as SmartParking.Services.BillingLedger;
+    var planNow = SmartParking.Services.PlanExpiry.Now;
     var primaryLot = Model.FirstOrDefault();
 }
 
@@ -18,7 +19,7 @@
 <div class="row g-3 mb-4">
     @foreach (var lot in Model)
     {
-        var daysLeft = (int)(lot.ServicePlanExpiresAt - DateTime.Now).TotalDays;
+        var expiry = SmartParking.Services.PlanExpiry.At(lot.ServicePlanExpiresAt, planNow);
         <div class="col-lg-6">
             <div class="card border-0 rounded-4 h-100">
                 <div class="card-body p-4">
@@ -27,8 +28,8 @@
                             <h5 class="fw-bold mb-0">@lot.Name</h5>
                             <small class="text-muted">@lot.Address</small>
                         </div>
-                        <span class="badge @(daysLeft > 7 ? "bg-success" : "bg-danger")">
-                            @(daysLeft > 0 ? $"Còn {daysLeft} ngày" : "Hết hạn")
+                        <span class="badge @(expiry.Expired ? "bg-danger" : expiry.Soon ? "bg-warning text-dark" : "bg-success")">
+                            @expiry.Label
                         </span>
                     </div>
 
@@ -39,7 +40,7 @@
                         </div>
                         <div class="d-flex justify-content-between mb-2">
                             <span class="text-muted">Ngày hết hạn:</span>
-                            <strong>@lot.ServicePlanExpiresAt.ToString("dd/MM/yyyy")</strong>
+                            <strong>@lot.ServicePlanExpiresAt.ToString("dd/MM/yyyy HH:mm")</strong>
                         </div>
                         @if (lot.ServicePackage != null)
                         {

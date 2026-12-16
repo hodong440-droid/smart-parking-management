@@ -588,7 +588,7 @@ public class ParkingOperations(AppDbContext db, PricingService pricing, GuestAcc
             throw new ParkingRule($"Giá gói '{pkg.PackageName}' đã thay đổi thành {pkg.Price:N0}đ. Vui lòng kiểm tra và xác nhận lại.");
 
         var periods = Math.Clamp(months, 1, 24);
-        var now = DateTime.Now;
+        var now = PlanExpiry.Now;
         var prevExpiry = lot.ServicePlanExpiresAt;
         var newExpiry = PricingService.CalculateRenewedExpiry(prevExpiry, now, pkg.DurationDays, periods);
 
@@ -638,7 +638,7 @@ public class ParkingOperations(AppDbContext db, PricingService pricing, GuestAcc
             pkg = lot.ServicePackage;
         }
 
-        var now = DateTime.Now;
+        var now = PlanExpiry.Now;
         var prevExpiry = lot.ServicePlanExpiresAt;
         DateTime newExpiry = prevExpiry;
         int periods = 0;

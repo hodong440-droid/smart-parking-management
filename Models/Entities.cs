@@ -147,7 +147,7 @@ public class ParkingLot
 
     [MaxLength(100)]
     public string ServicePlanName { get; set; } = "Gói Tiêu chuẩn (Pro)";
-    public DateTime ServicePlanExpiresAt { get; set; } = DateTime.Now.AddYears(1);
+    public DateTime ServicePlanExpiresAt { get; set; } = SmartParking.Services.PlanExpiry.Now.AddYears(1);
 
     [MaxLength(80)]
     public string? BankName { get; set; } = "MBBank";

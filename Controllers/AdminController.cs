@@ -285,7 +285,8 @@ public class AdminController : Controller
             .OrderBy(sp => sp.Price)
             .ToListAsync();
 
-        var now = DateTime.Now;
+        var now = SmartParking.Services.PlanExpiry.Now;
+        ViewBag.PlanNow = now;
         var soonThreshold = now.AddDays(7);
 
         ViewBag.TotalCount = allLots.Count;
