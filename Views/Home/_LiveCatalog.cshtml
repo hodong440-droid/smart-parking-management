@@ -1,0 +1,5 @@
+@{
+    var data = (Dictionary<int,SmartParking.Controllers.HomeController.PublicLot>)ViewBag.PublicLots;
+}
+<script id="initial-capacity" type="application/json">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(data.Values, System.Text.Json.JsonSerializerOptions.Web))</script>
+<script src="/js/live-catalog.js" asp-append-version="true" defer></script>

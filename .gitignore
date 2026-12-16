@@ -147,3 +147,29 @@ vite.config.ts.timestamp-*
 
 # Turbo Repo
 .turbo
+
+# ASP.NET Core / SQL Server / local media
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.db
+*.db-shm
+*.db-wal
+*.mdf
+*.ldf
+*.bak
+*.pfx
+*.pem
+*.key
+appsettings.*.json
+!appsettings.Example.json
+.env*
+!/.env.example
+**/uploads/
+**/App_Data/
+**/TestResults/
+**/playwright-report/
+**/test-results/
+.specify/feature.json

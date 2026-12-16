@@ -1,0 +1,431 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using SmartParking.Data;
+using SmartParking.Helpers;
+using SmartParking.Models;
+using SmartParking.Services;
+
+namespace SmartParking.Controllers;
+
+[Authorize(Roles = UserRoles.Admin)]
+public class AdminController : Controller
+{
+    private readonly AppDbContext _context;
+    private readonly ParkingOperations _ops;
+    private readonly ReportingService _reports;
+
+    public AdminController(AppDbContext context, ParkingOperations ops, ReportingService reports)
+    {
+        _context = context;
+        _ops = ops;
+        _reports = reports;
+    }
+
+    private int CurrentUserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+
+    [HttpGet]
+    public async Task<IActionResult> Index()
+    {
+        var allLotIds = await _context.ParkingLots.AsNoTracking().Select(l => l.Id).ToListAsync();
+        var rev = await _reports.GetParkingRevenueAsync(allLotIds, DateTime.Now);
+
+        ViewBag.TotalLots = allLotIds.Count;
+        ViewBag.PendingLotsCount = await _context.ParkingLots.CountAsync(l => l.Status == ParkingLotStatuses.Pending);
+        ViewBag.TotalUsers = await _context.Users.CountAsync();
+        ViewBag.TotalSessions = await _context.ParkingSessions.CountAsync();
+        ViewBag.ActiveParkingCount = await _context.ParkingSessions
+            .CountAsync(s => s.Status == SessionStatuses.Parking || s.Status == SessionStatuses.Paid);
+        ViewBag.TodayRevenue = rev.TodayRevenue;
+        ViewBag.TotalRevenue = rev.TotalVerifiedRevenue;
+        ViewBag.SimulatedPlanRevenue = await _context.ServiceRenewals.AsNoTracking()
+            .Where(r => r.Source == RenewalSources.DemoRenewal)
+            .SumAsync(r => (decimal?)r.Amount) ?? 0m;
+        ViewBag.ChartLabels = rev.ChartLabels;
+        ViewBag.ChartValues = rev.ChartValues;
+
+        return View();
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Lots(string? lotStatus = null)
+    {
+        var query = _context.ParkingLots
+            .Include(p => p.Owner)
+            .WithCapacity()
+            .AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(lotStatus))
+        {
+            query = query.Where(l => l.Status == lotStatus);
+        }
+
+        var lots = await query
+            .OrderByDescending(p => p.Status == ParkingLotStatuses.Pending)
+            .ThenByDescending(p => p.CreatedAt)
+            .ToListAsync();
+
+        ViewBag.SelectedLotStatus = lotStatus;
+        return View(lots);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Users()
+    {
+        var users = await _context.Users
+            .Include(u => u.AssignedParkingLot)
+            .OrderBy(u => u.Role)
+            .ThenBy(u => u.Id)
+            .ToListAsync();
+
+        return View(users);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CreateOwner(string fullName, string email, string phone, string password)
+    {
+        if (!PasswordHelper.IsValidNew(password))
+        {
+            TempData["Error"] = PasswordHelper.PolicyMessage;
+            return RedirectToAction(nameof(Users));
+        }
+        if (string.IsNullOrWhiteSpace(fullName) || string.IsNullOrWhiteSpace(email) ||
+            fullName.Trim().Length > 120 || email.Trim().Length > 150 || phone?.Trim().Length > 20 ||
+            !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(email.Trim()))
+        {
+            TempData["Error"] = "Kiểm tra họ tên, email và số điện thoại.";
+            return RedirectToAction(nameof(Users));
+        }
+        var cleanEmail = email.Trim().ToLower();
+        if (await _context.Users.AnyAsync(u => u.Email.ToLower() == cleanEmail))
+        {
+            TempData["Error"] = "Email này đã tồn tại trong hệ thống.";
+            return RedirectToAction(nameof(Users));
+        }
+
+        _context.Users.Add(new User
+        {
+            FullName = fullName.Trim(),
+            Email = cleanEmail,
+            Phone = phone?.Trim() ?? string.Empty,
+            PasswordHash = PasswordHelper.HashPassword(password),
+            Role = UserRoles.Owner,
+            IsActive = true
+        });
+        await _context.SaveChangesAsync();
+
+        TempData["Success"] = $"Đã tạo tài khoản Chủ bãi (Owner): {fullName} ({cleanEmail}).";
+        return RedirectToAction(nameof(Users));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ApproveLot(int id)
+    {
+        var lot = await _ops.ChangeLotStatus(id, "APPROVE");
+        TempData["Success"] = $"Đã duyệt bãi đỗ '{lot.Name}'.";
+        return RedirectToAction(nameof(Lots));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RejectLot(int id, string? reason = null)
+    {
+        var lot = await _ops.ChangeLotStatus(id, "REJECT", string.IsNullOrWhiteSpace(reason) ? "Hồ sơ bãi chưa đạt yêu cầu xét duyệt" : reason);
+        TempData["Success"] = $"Đã từ chối bãi đỗ '{lot.Name}'.";
+        return RedirectToAction(nameof(Lots));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> LotDetails(int id)
+    {
+        var lot = await _context.ParkingLots
+            .Include(p => p.Owner)
+            .Include(p => p.StaffMembers)
+            .WithCapacity()
+            .Include(p => p.ServicePackage)
+            .FirstOrDefaultAsync(p => p.Id == id);
+
+        if (lot == null) return NotFound();
+
+        var sessions = await _context.ParkingSessions
+            .Where(s => s.ParkingLotId == id)
+            .OrderByDescending(s => s.UpdatedAt)
+            .Take(50)
+            .ToListAsync();
+
+        var state=Availability.For(lot,DateTime.UtcNow);
+        ViewBag.TotalSlots = state.Total;
+        ViewBag.OccupiedSlots = state.Inside;
+        ViewBag.AvailableSlots = state.Free;
+        ViewBag.StateLabel=state.Label;
+        ViewBag.OccupancyPercent = state.Total>0 ? Math.Round((state.Total-state.Free)*100.0/state.Total,1) : 0;
+        ViewBag.Zones = lot.UsesMap ? lot.MapCells.Select(c => c.Zone).OfType<string>().Distinct().ToList() : new List<string>();
+        ViewBag.FloorsCount = lot.UsesMap ? lot.MapCells.Select(c => c.Floor).Distinct().Count() : 0;
+        ViewBag.CoordText = lot.GateLatitude==null ? "Chưa xác minh" : $"{lot.GateLatitude:F5}, {lot.GateLongitude:F5}"+(lot.DemoLocation?" (mẫu)":"");
+
+        ViewBag.ServicePlanName = lot.ServicePackage?.PackageName ?? lot.ServicePlanName;
+        ViewBag.ServicePlanExpiry = lot.ServicePlanExpiresAt;
+        ViewBag.ServicePackages = await _context.ServicePackages
+            .Where(sp => sp.IsActive)
+            .OrderBy(sp => sp.Price)
+            .ToListAsync();
+
+        // Lịch sử sự cố & thao tác thủ công của bãi
+        ViewBag.IncidentLogs = sessions
+            .Where(s => s.Status == SessionStatuses.Expired || !string.IsNullOrWhiteSpace(s.Note))
+            .OrderByDescending(s => s.UpdatedAt)
+            .ToList();
+        ViewBag.LotIncidents = await _context.Incidents.AsNoTracking()
+            .Where(i => i.ParkingLotId == id)
+            .OrderBy(i => i.Status == IncidentStatuses.Resolved)
+            .ThenByDescending(i => i.CreatedUtc)
+            .Take(40)
+            .ToListAsync();
+
+        return View(lot);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SuspendLot(int id, string? reason = null)
+    {
+        var current = await _context.ParkingLots.AsNoTracking()
+            .Where(p => p.Id == id)
+            .Select(p => p.Status)
+            .SingleOrDefaultAsync();
+        if (current == null) return NotFound();
+        if (current != ParkingLotStatuses.Approved && current != ParkingLotStatuses.Suspended)
+            throw new ParkingRule("Chỉ có thể tạm khóa bãi đã duyệt hoặc mở lại bãi đang tạm khóa.");
+
+        var targetAction = current == ParkingLotStatuses.Suspended ? "REOPEN" : "SUSPEND";
+        var lot = await _ops.ChangeLotStatus(id, targetAction, reason);
+
+        TempData["Success"] = lot.Status == ParkingLotStatuses.Suspended
+            ? $"Đã tạm khóa hoạt động bãi '{lot.Name}'."
+            : $"Đã mở lại hoạt động bãi '{lot.Name}'.";
+        return RedirectToAction(nameof(LotDetails), new { id });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ResetOwnerPassword(int userId, int lotId, string? newPassword)
+    {
+        var owner = await _context.Users.SingleOrDefaultAsync(u => u.Id == userId &&
+            u.Role == UserRoles.Owner && u.OwnedParkingLots.Any(p => p.Id == lotId));
+        if (owner == null) return NotFound();
+        _context.AuditLotId = lotId;
+
+        if (!PasswordHelper.IsValidNew(newPassword))
+        {
+            TempData["Error"] = PasswordHelper.PolicyMessage;
+            return RedirectToAction(nameof(LotDetails), new { id = lotId });
+        }
+        owner.PasswordHash = PasswordHelper.HashPassword(newPassword!);
+        await _context.SaveChangesAsync();
+        TempData["Success"] = "Đã cấp lại mật khẩu và thu hồi các phiên đăng nhập cũ.";
+        return RedirectToAction(nameof(LotDetails), new { id = lotId });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ToggleUserFromLot(int userId, int lotId)
+    {
+        if (userId == CurrentUserId)
+        {
+            TempData["Error"] = "Không thể tự khóa tài khoản Quản trị viên.";
+            return RedirectToAction(nameof(LotDetails), new { id = lotId });
+        }
+
+        var user = await _context.Users.SingleOrDefaultAsync(u => u.Id == userId &&
+            ((u.Role == UserRoles.Owner && u.OwnedParkingLots.Any(p => p.Id == lotId)) ||
+             (u.Role == UserRoles.Staff && u.ParkingLotId == lotId)));
+        if (user == null) return NotFound();
+        _context.AuditLotId = lotId;
+
+        user.IsActive = !user.IsActive;
+        await _context.SaveChangesAsync();
+
+        TempData["Success"] = $"Đã {(user.IsActive ? "mở khóa" : "khóa")} tài khoản {user.FullName} ({user.Role}).";
+        return RedirectToAction(nameof(LotDetails), new { id = lotId });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ToggleUserActive(int id)
+    {
+        if (id == CurrentUserId)
+        {
+            TempData["Error"] = "Không thể tự khóa tài khoản Quản trị viên đang đăng nhập.";
+            return RedirectToAction(nameof(Users));
+        }
+
+        var user = await _context.Users.SingleOrDefaultAsync(u => u.Id == id &&
+            (u.Role == UserRoles.Owner || u.Role == UserRoles.Staff));
+        if (user == null) return NotFound();
+
+        user.IsActive = !user.IsActive;
+        await _context.SaveChangesAsync();
+        TempData["Success"] = $"Đã {(user.IsActive ? "mở khóa" : "khóa")} tài khoản {user.Email}.";
+        return RedirectToAction(nameof(Users));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> ServicePlans(string? status = null, string? q = null)
+    {
+        var allLots = await _context.ParkingLots
+            .Include(p => p.Owner)
+            .Include(p => p.ServicePackage)
+            .OrderBy(p => p.ServicePlanExpiresAt)
+            .ToListAsync();
+
+        var packages = await _context.ServicePackages
+            .OrderBy(sp => sp.Price)
+            .ToListAsync();
+
+        var now = DateTime.Now;
+        var soonThreshold = now.AddDays(7);
+
+        ViewBag.TotalCount = allLots.Count;
+        ViewBag.ActiveCount = allLots.Count(l => l.ServicePlanExpiresAt > soonThreshold);
+        ViewBag.ExpiringSoonCount = allLots.Count(l => l.ServicePlanExpiresAt > now && l.ServicePlanExpiresAt <= soonThreshold);
+        ViewBag.ExpiredCount = allLots.Count(l => l.ServicePlanExpiresAt <= now);
+        ViewBag.SelectedStatus = status;
+        ViewBag.SearchQuery = q;
+        ViewBag.Packages = packages;
+        ViewBag.PlanLedger = await _reports.GetBillingLedgerAsync(allLots);
+
+        IEnumerable<ParkingLot> filtered = allLots;
+
+        if (status == "active")
+            filtered = filtered.Where(l => l.ServicePlanExpiresAt > soonThreshold);
+        else if (status == "expiring")
+            filtered = filtered.Where(l => l.ServicePlanExpiresAt > now && l.ServicePlanExpiresAt <= soonThreshold);
+        else if (status == "expired")
+            filtered = filtered.Where(l => l.ServicePlanExpiresAt <= now);
+
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var term = q.Trim().ToLowerInvariant();
+            filtered = filtered.Where(l =>
+                l.Name.ToLowerInvariant().Contains(term) ||
+                (l.Owner != null && (l.Owner.FullName.ToLowerInvariant().Contains(term) || l.Owner.Email.ToLowerInvariant().Contains(term))));
+        }
+
+        return View(filtered.ToList());
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> UpdateServicePlan(int parkingLotId, int packageId, int addMonths = 0, DateTime? customExpiryDate = null, string? reason = null, string? returnTo = null)
+    {
+        var exists = await _context.ParkingLots.AsNoTracking().AnyAsync(p => p.Id == parkingLotId);
+        if (!exists) return NotFound();
+
+        var adj = await _ops.AdjustServicePlan(parkingLotId, CurrentUserId, packageId, addMonths, customExpiryDate, expireNow: false, reason);
+        TempData["Success"] = $"Đã ghi điều chỉnh quản trị #{adj.Id} cho '{adj.PackageName}' (Hạn: {adj.PreviousExpiresAt:dd/MM/yyyy} → {adj.NewExpiresAt:dd/MM/yyyy} · Không ghi doanh thu).";
+
+        if (returnTo == "LotDetails")
+            return RedirectToAction(nameof(LotDetails), new { id = parkingLotId });
+
+        return RedirectToAction(nameof(ServicePlans));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SavePackage(
+        int packageId,
+        string packageName,
+        string? description,
+        decimal price,
+        int durationDays,
+        int? maxParkingLots,
+        int? maxSlotsPerLot,
+        int? maxLanes,
+        int? maxStaff,
+        bool allowAutoBarrier,
+        bool allowSlotSensor,
+        bool allowExportReport,
+        bool isActive)
+    {
+        if (string.IsNullOrWhiteSpace(packageName))
+        {
+            TempData["Error"] = "Tên gói dịch vụ không được để trống.";
+            return RedirectToAction(nameof(ServicePlans));
+        }
+
+        ServicePackage? pkg;
+        if (packageId > 0)
+        {
+            pkg = await _context.ServicePackages.FindAsync(packageId);
+            if (pkg == null) return NotFound();
+        }
+        else
+        {
+            pkg = new ServicePackage();
+            _context.ServicePackages.Add(pkg);
+        }
+
+        pkg.PackageName = packageName.Trim();
+        pkg.Description = description?.Trim() ?? string.Empty;
+        pkg.Price = Math.Max(0, price);
+        pkg.DurationDays = Math.Clamp(durationDays, 1, 3650);
+        pkg.MaxParkingLots = maxParkingLots > 0 ? maxParkingLots : null;
+        pkg.MaxSlotsPerLot = maxSlotsPerLot > 0 ? maxSlotsPerLot : null;
+        pkg.MaxLanes = maxLanes > 0 ? maxLanes : null;
+        pkg.MaxStaff = maxStaff > 0 ? maxStaff : null;
+        pkg.AllowAutoBarrier = allowAutoBarrier;
+        pkg.AllowSlotSensor = allowSlotSensor;
+        pkg.AllowExportReport = allowExportReport;
+        pkg.IsActive = isActive;
+
+        await _context.SaveChangesAsync();
+
+        // Đồng bộ tên gói cho các bãi đang gán gói này
+        if (packageId > 0)
+        {
+            var linkedLots = await _context.ParkingLots.Where(p => p.ServicePackageId == pkg.PackageId).ToListAsync();
+            foreach (var l in linkedLots)
+            {
+                l.ServicePlanName = pkg.PackageName;
+            }
+            await _context.SaveChangesAsync();
+        }
+
+        TempData["Success"] = $"Đã lưu cấu hình gói '{pkg.PackageName}'.";
+        return RedirectToAction(nameof(ServicePlans));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> TogglePackageActive(int packageId)
+    {
+        var pkg = await _context.ServicePackages.FindAsync(packageId);
+        if (pkg == null) return NotFound();
+
+        pkg.IsActive = !pkg.IsActive;
+        await _context.SaveChangesAsync();
+        TempData["Success"] = $"Đã {(pkg.IsActive ? "kích hoạt" : "tạm ẩn")} gói '{pkg.PackageName}'.";
+        return RedirectToAction(nameof(ServicePlans));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ExpireServicePlan(int parkingLotId, string? reason = null, string? returnTo = null)
+    {
+        var exists = await _context.ParkingLots.AsNoTracking().AnyAsync(p => p.Id == parkingLotId);
+        if (!exists) return NotFound();
+
+        var adj = await _ops.AdjustServicePlan(
+            parkingLotId, CurrentUserId, null, 0, null, expireNow: true,
+            string.IsNullOrWhiteSpace(reason) ? "Quản trị chuyển trạng thái gói sang hết hạn" : reason);
+        TempData["Success"] = $"Đã ghi điều chỉnh #{adj.Id} chuyển gói sang Hết hạn (không tính doanh thu).";
+
+        if (returnTo == "LotDetails")
+            return RedirectToAction(nameof(LotDetails), new { id = parkingLotId });
+
+        return RedirectToAction(nameof(ServicePlans));
+    }
+}

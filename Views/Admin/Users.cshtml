@@ -1,0 +1,113 @@
+@model IEnumerable<SmartParking.Models.User>
+@using SmartParking.Models
+@{
+    ViewData["Title"] = "Quản lý tài khoản nội bộ";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-3 py-1 mb-1 fw-semibold">Quản trị viên (Admin)</span>
+        <h3 class="fw-bold mb-0"><i class="bi bi-people-fill text-dark me-2"></i>Tài khoản nội bộ (Admin / Owner / Staff)</h3>
+    </div>
+    <button class="btn btn-primary rounded-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#createOwnerModal">
+        <i class="bi bi-person-plus-fill me-1"></i>Cấp tài khoản Chủ bãi (Owner)
+    </button>
+</div>
+
+<div class="card border-0 rounded-4">
+    <div class="card-header bg-white border-0 pt-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="text-muted small">Tổng số: <strong>@Model.Count()</strong> tài khoản</span>
+        <input type="text" id="userSearchInput" class="form-control form-control-sm" style="max-width: 280px;"
+               placeholder="Tìm theo tên, email, vai trò..." oninput="filterUsers()" />
+    </div>
+    <div class="card-body p-4">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle" id="usersTable">
+                <thead class="table-light">
+                    <tr>
+                        <th>ID</th>
+                        <th>Họ tên</th>
+                        <th>Email / SĐT</th>
+                        <th>Vai trò & Bãi phân công</th>
+                        <th>Trạng thái</th>
+                        <th class="text-end">Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var u in Model)
+                    {
+                        var roleBadge = u.Role switch
+                        {
+                            UserRoles.Admin => "bg-danger",
+                            UserRoles.Owner => "bg-warning text-dark",
+                            _ => "bg-success"
+                        };
+                        <tr>
+                            <td>#@u.Id</td>
+                            <td class="fw-semibold">@u.FullName</td>
+                            <td class="small">@u.Email<br /><span class="text-muted">@u.Phone</span></td>
+                            <td class="small">
+                                <span class="badge @roleBadge">@u.Role</span>
+                                @if (u.AssignedParkingLot != null)
+                                {
+                                    <div class="text-muted mt-1">@u.AssignedParkingLot.Name</div>
+                                }
+                            </td>
+                            <td>
+                                <span class="badge @(u.IsActive ? "bg-success" : "bg-secondary")">
+                                    @(u.IsActive ? "Hoạt động" : "Đã khóa")
+                                </span>
+                            </td>
+                            <td class="text-end">
+                                @if (u.Role != UserRoles.Admin)
+                                {
+                                    <form asp-action="ToggleUserActive" method="post" class="d-inline">
+                                        <input type="hidden" name="id" value="@u.Id" />
+                                        <button type="submit" class="btn btn-sm @(u.IsActive ? "btn-outline-danger" : "btn-outline-success")">
+                                            @(u.IsActive ? "Khóa tài khoản" : "Mở khóa")
+                                        </button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Cấp tài khoản Chủ bãi (Owner) -->
+<div class="modal fade" id="createOwnerModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <form asp-action="CreateOwner" method="post">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Cấp tài khoản Chủ bãi (Owner)</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3"><label class="form-label fw-semibold">Họ và tên</label><input type="text" name="fullName" class="form-control" required /></div>
+                    <div class="mb-3"><label class="form-label fw-semibold">Email đăng nhập</label><input type="email" name="email" class="form-control" required /></div>
+                    <div class="mb-3"><label class="form-label fw-semibold">Số điện thoại (Hotline bãi)</label><input type="text" name="phone" class="form-control" placeholder="090..." required /></div>
+                    <div class="mb-3"><label class="form-label fw-semibold">Mật khẩu mới (8–128 ký tự)</label><input type="password" name="password" minlength="8" maxlength="128" autocomplete="new-password" class="form-control" placeholder="8–128 ký tự" required /></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-primary">Tạo tài khoản Owner</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function filterUsers() {
+            const term = document.getElementById('userSearchInput').value.toLowerCase();
+            const rows = document.querySelectorAll('#usersTable tbody tr');
+            rows.forEach(r => {
+                r.style.display = r.textContent.toLowerCase().includes(term) ? '' : 'none';
+            });
+        }
+    </script>
+}

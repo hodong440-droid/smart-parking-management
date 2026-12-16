@@ -1,0 +1,12 @@
+<fieldset class="mb-3 lot-hours">
+    <legend class="fs-6 fw-semibold">Giờ hoạt động</legend>
+    <input type="hidden" name="openHours" value="06:00 - 23:00">
+    <label><input type="checkbox" class="all-day"> Mở cửa 24/7</label>
+    <div class="d-flex gap-3 my-2">
+        <label>Mở cửa<input type="time" class="form-control from" value="06:00" required></label>
+        <label>Đóng cửa<input type="time" class="form-control to" value="23:00" required></label>
+    </div>
+    <div class="form-text">Giờ đóng sớm hơn giờ mở được tính sang ngày hôm sau. Để trống trần 24 giờ nếu không giới hạn.</div>
+    <label class="mt-2" hidden><input type="checkbox" name="confirmFree" value="true"> Tôi xác nhận bãi miễn phí.</label>
+    <div class="text-danger mt-2" role="alert"></div>
+</fieldset>

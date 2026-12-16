@@ -1,0 +1,133 @@
+@using SmartParking.Models
+@{
+    var lot = ViewBag.Lot as ParkingLot ?? new ParkingLot();
+    ViewData["Title"] = "Giám sát Camera - " + lot.Name;
+    var cameras = ViewBag.Cameras as List<ParkingDevice> ?? new List<ParkingDevice>();
+    var otherDevices = ViewBag.OtherDevices as List<ParkingDevice> ?? new List<ParkingDevice>();
+    var recentSessions = ViewBag.RecentSessions as List<ParkingSession> ?? new List<ParkingSession>();
+    var zoneFilter = ViewBag.ZoneFilter as string;
+
+    ViewData["Cameras"] = cameras;
+    ViewData["LatestInPlate"] = recentSessions.FirstOrDefault(s => s.Status == SessionStatuses.Parking)?.LicensePlateNormalized ?? "37A12345";
+    ViewData["LatestOutPlate"] = recentSessions.FirstOrDefault(s => s.Status == SessionStatuses.Completed || s.Status == SessionStatuses.Paid)?.LicensePlateNormalized ?? "37A56789";
+    ViewData["ReturnTo"] = "Cameras";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <span class="badge bg-success mb-1">Nhân viên vận hành (Staff)</span>
+        <h3 class="fw-bold mb-0"><i class="bi bi-camera-video text-primary me-2"></i>Hệ thống Giám sát &amp; Kết nối Camera</h3>
+        <div class="text-muted small">@lot.Name &bull; @lot.Address</div>
+    </div>
+    <a asp-action="Index" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i>Về bảng Vận hành Cổng
+    </a>
+</div>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div class="btn-group btn-group-sm">
+        <a asp-action="Cameras" class="btn @(string.IsNullOrEmpty(zoneFilter) ? "btn-dark" : "btn-outline-dark")">
+            Tất cả Camera (@cameras.Count)
+        </a>
+        <a asp-action="Cameras" asp-route-zone="gate" class="btn @(zoneFilter == "gate" ? "btn-primary" : "btn-outline-primary")">
+            Cổng Vào / Ra
+        </a>
+        <a asp-action="Cameras" asp-route-zone="indoor" class="btn @(zoneFilter == "indoor" ? "btn-info text-white" : "btn-outline-info")">
+            Camera Trong bãi
+        </a>
+    </div>
+
+    <div class="btn-group btn-group-sm" role="group">
+        <button type="button" class="btn btn-outline-secondary active" id="grid2Btn" onclick="setGridCols(2)">
+            <i class="bi bi-grid me-1"></i>2 cột
+        </button>
+        <button type="button" class="btn btn-outline-secondary" id="grid3Btn" onclick="setGridCols(3)">
+            <i class="bi bi-grid-3x3-gap me-1"></i>3 cột
+        </button>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        @await Html.PartialAsync("_CameraGridPartial")
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card border-0 rounded-4 mb-3">
+            <div class="card-header bg-white border-0 pt-3 px-4">
+                <h6 class="fw-bold mb-0"><i class="bi bi-upc-scan text-success me-2"></i>Lượt xe cập nhật gần đây</h6>
+            </div>
+            <div class="card-body p-3">
+                @if (!recentSessions.Any())
+                {
+                    <p class="text-muted small mb-0">Chưa có lượt xe nào được ghi nhận.</p>
+                }
+                else
+                {
+                    <div class="list-group list-group-flush small">
+                        @foreach (var s in recentSessions.Take(7))
+                        {
+                            <div class="list-group-item px-1 py-2 d-flex justify-content-between align-items-center">
+                                <div>
+                                    <span class="fw-bold text-dark">@s.LicensePlateNormalized</span>
+                                    <div class="text-muted" style="font-size: 0.75rem;">
+                                        Vào: @s.CheckInAt.ToString("HH:mm dd/MM")
+                                        @(s.CheckOutAt.HasValue ? $" • Ra: {s.CheckOutAt.Value:HH:mm}" : "")
+                                    </div>
+                                </div>
+                                <span class="badge @(s.Status == SessionStatuses.Parking ? "bg-primary" : s.Status == SessionStatuses.Paid ? "bg-warning text-dark" : "bg-success")">
+                                    @s.Status
+                                </span>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="card border-0 rounded-4">
+            <div class="card-header bg-white border-0 pt-3 px-4 d-flex justify-content-between align-items-center">
+                <h6 class="fw-bold mb-0"><i class="bi bi-hdd-network text-primary me-2"></i>Barie &amp; Cảm biến trong bãi</h6>
+                @if (lot.UsesMap && lot.MapRows > 0)
+                {
+                    <a asp-controller="Home" asp-action="IndoorMap" asp-route-id="@lot.Id" target="_blank" class="small text-decoration-none">Xem 3D &rarr;</a>
+                }
+            </div>
+            <div class="card-body p-3">
+                @if (!otherDevices.Any())
+                {
+                    <p class="text-muted small mb-0">Chưa có thiết bị barie/cảm biến.</p>
+                }
+                else
+                {
+                    <ul class="list-group list-group-flush small">
+                        @foreach (var dev in otherDevices)
+                        {
+                            <li class="list-group-item px-1 py-2 d-flex justify-content-between align-items-center">
+                                <div>
+                                    <div class="fw-semibold">@dev.Name</div>
+                                    <div class="text-muted" style="font-size: 0.75rem;">@dev.Location</div>
+                                </div>
+                                <span class="badge @(dev.Status == DeviceStatuses.Online ? "bg-success-subtle text-success" : "bg-danger-subtle text-danger")">
+                                    @dev.Status
+                                </span>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function setGridCols(cols) {
+            document.querySelectorAll('.cam-col').forEach(col => {
+                col.className = cols === 3 ? 'col-md-4 cam-col' : 'col-md-6 cam-col';
+            });
+            document.getElementById('grid2Btn').classList.toggle('active', cols === 2);
+            document.getElementById('grid3Btn').classList.toggle('active', cols === 3);
+        }
+    </script>
+}

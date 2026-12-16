@@ -1,0 +1,32 @@
+#parking{--ink:#102e47;color:var(--ink);padding:12px 0 28px}
+.sp-head,.sp-tools{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.sp-tag{color:#2563b9;font-weight:750;font-size:.75rem;letter-spacing:.14em;margin-bottom:7px}
+#parking h1{font-size:clamp(1.8rem,4vw,2.55rem);letter-spacing:-.04em;font-weight:780;margin-bottom:6px}
+#parking h2{font-size:1.26rem;line-height:1.4;font-weight:720;margin:0}
+#parking p,.sp-geo{font-size:.91rem;color:#51667a;margin:0;line-height:1.55}
+.sp-tools{margin-top:22px;padding:12px;background:white;border-radius:16px;border:1px solid #dbe4ef;gap:9px}
+.sp-tools input{flex:1 1 230px}.sp-tools select{width:auto;flex:0 1 auto}
+#parking .btn,#parking input,#parking select{border-radius:10px;padding:.62rem .9rem;font-size:.92rem}
+#parking .btn{font-weight:600}
+#parking #source{margin:12px 2px 16px;color:#42576b}
+.sp-work{display:grid;grid-template-columns:minmax(340px, 44%) 1fr;gap:18px;align-items:start}
+.sp-geo,.sp-lot{background:white;border-radius:18px;overflow:hidden;border:1px solid #dbe4ef;box-shadow:0 4px 12px #18365306}
+.sp-geo{position:sticky;top:14px}
+#parking-map{height:clamp(400px,60vh,680px);background:#e7eff4}
+.sp-lot{padding:20px;display:grid;gap:10px;scroll-margin-top:20px}
+.sp-lot.active{border-color:#3272cf;box-shadow:0 0 0 2px #3272cf20}
+.sp-lot h2 button{color:inherit;text-align:left;font:inherit;background:none;border:0;padding:0}
+.sp-lot .facts,.sp-line{display:flex;align-items:center;flex-wrap:wrap;gap:10px;justify-content:space-between;font-size:.87rem}
+.sp-lot strong{font-size:1rem}.sp-line{background:#f0f5fa;border-radius:11px;padding:12px}
+.sp-lot small{color:#57677e}.sp-status{font-size:.8rem;border-radius:8px;background:#dcf6ed;color:#07624b;padding:5px 9px;font-weight:700}
+.sp-status.muted{background:#f1f2f4;color:#596373}
+.sp-lot a{font-size:.87rem;text-decoration:none;font-weight:600}
+.sp-pin{border-radius:12px;background:#163e64;padding:6px 10px;color:white;white-space:nowrap;width:max-content;font-weight:bold;box-shadow:0 3px 8px #13283b33}
+.sp-user-pin{background:#0b7a5c;border:2px solid #fff}
+#action-panel{color:var(--ink);width:min(460px,94vw);max-height:90vh;padding:24px;border:none;border-radius:18px;box-shadow:0 30px 110px #1424393b}
+#action-panel::backdrop{background:#0b223c85;backdrop-filter:blur(3px)}
+#panel-content{display:grid;gap:13px}
+#panel-content input{margin-top:5px}
+.sp-ticket{border:1px solid #dae3f1;border-radius:14px;padding:16px;text-align:center;display:grid;gap:10px;justify-items:center}
+.sp-ticket code{word-break:break-all;color:#164b89}
+@media(max-width:850px){.sp-work{grid-template-columns:1fr}.sp-geo{position:static;grid-row:1}#parking-map{height:255px}.sp-tools select{flex:1 1 145px}.sp-lot{padding:16px}.sp-head{align-items:start}#parking{padding-top:0}}

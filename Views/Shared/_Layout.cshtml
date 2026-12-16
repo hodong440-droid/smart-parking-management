@@ -1,0 +1,49 @@
+@{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+    var action = ViewContext.RouteData.Values["action"]?.ToString();
+    var login = controller == "Account" && action == "Login";
+    var dashboard = controller is "Admin" or "Owner" or "Staff" or "Audit"
+        || (controller == "Account" && action == "Profile");
+    var role = User.IsInRole(UserRoles.Admin) ? "Admin" : User.IsInRole(UserRoles.Owner) ? "Owner" : "Staff";
+    var shell = login ? "signin" : dashboard ? "workspace " + role : "public-site";
+}
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] · SmartParking</title>
+    <link href="/lib/bootstrap/dist/css/bootstrap.min.css" rel="stylesheet" />
+    <link href="/lib/bootstrap-icons/font/bootstrap-icons.min.css" rel="stylesheet" />
+    @await RenderSectionAsync("Styles", required: false)
+    <link href="/css/interface.css" rel="stylesheet" asp-append-version="true" />
+    @if(!dashboard && !login){
+        <link href="/css/public.css" rel="stylesheet" asp-append-version="true" />
+    }
+</head>
+<body class="@shell">
+    <a class="skip-main" href="#main-content">Đến nội dung chính</a>
+    @if (dashboard)
+    {
+        <partial name="_DashboardNav" />
+    }
+    else if (!login)
+    {
+        <partial name="_PublicNav" />
+    }
+    <main id="main-content" tabindex="-1" class="@(dashboard ? "desk" : login || ViewData["FullWidth"] as bool? == true ? "" : "public-content")">
+        @foreach (var key in new[] {"Success","Error"})
+        {
+            if (TempData[key] is string message)
+            {
+                <div class="alert @(key=="Success"?"alert-success":"alert-danger") alert-dismissible" role="alert">
+                    @message <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+                </div>
+            }
+        }
+        @RenderBody()
+    </main>
+    <script src="/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

@@ -1,0 +1,340 @@
+@model IEnumerable<SmartParking.Models.ParkingSession>
+@using SmartParking.Models
+@using SmartParking.Services
+@{
+    var lot = ViewBag.Lot as ParkingLot ?? new ParkingLot();
+    ViewData["Title"] = "Vận hành Cổng - " + lot.Name;
+    var selectedStatus = ViewBag.SelectedStatus as string;
+    var dues = ViewBag.CalculatedDues as Dictionary<long, decimal> ?? new Dictionary<long, decimal>();
+    var cameras = ViewBag.Cameras as List<ParkingDevice> ?? new List<ParkingDevice>();
+    var currentShift = ViewBag.CurrentShift as ShiftWindow ?? ShiftSchedule.At(DateTime.Now);
+    var staffShift = ViewBag.StaffShift as string ?? ShiftSchedule.MorningLabel;
+    var openIncidents = ViewBag.OpenIncidents as List<Incident> ?? new List<Incident>();
+    var holds = ViewBag.Holds as List<Reservation> ?? new List<Reservation>();
+    var reconcileTerm = ViewBag.ReconcileTerm as string;
+    var reconcileNotes = ViewBag.ReconcileResults as List<string> ?? new List<string>();
+    ViewData["Cameras"] = cameras;
+    ViewData["LatestInPlate"] = ViewBag.LatestInPlate as string ?? "37A12345";
+    ViewData["LatestOutPlate"] = ViewBag.LatestOutPlate as string ?? "37A56789";
+    ViewData["ReturnTo"] = "Index";
+}
+
+<header class="desk-heading">
+    <div>
+        <h1>@lot.Name</h1>
+        <p><i class="bi bi-geo-alt"></i> @lot.Address · @lot.PricePerUnit.ToString("N0")đ / @lot.UnitMinutes phút</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-primary" href="#gate">Tiếp nhận xe</a>
+        <a class="btn btn-outline-secondary" href="#sessions">Lượt gửi</a>
+        <a asp-action="Cameras" class="btn btn-outline-primary">
+            <i class="bi bi-camera-video me-1"></i>Mở camera
+        </a>
+    </div>
+</header>
+
+<div class="row g-3 mb-4 metrics">
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm rounded-4 p-3">
+            <i class="metric-icon bi bi-car-front"></i><div class="metric-title small text-muted">Xe đang đỗ · chưa thanh toán</div>
+            <div class="fs-3 fw-bold text-primary">@ViewBag.ParkingCount xe</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm rounded-4 p-3">
+            <i class="metric-icon bi bi-check-circle"></i><div class="metric-title small text-muted">Đã thanh toán, chờ ra cổng</div>
+            <div class="fs-3 fw-bold text-warning">@ViewBag.PaidCount xe</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm rounded-4 p-3">
+            <i class="metric-icon bi bi-wallet2"></i><div class="metric-title small text-muted">Doanh thu hôm nay</div>
+            <div class="fs-3 fw-bold text-success">@(((decimal)ViewBag.TodayRevenue).ToString("N0"))đ</div>
+        </div>
+    </div>
+</div>
+
+@await Html.PartialAsync("_Gate")
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-4 h-100">
+            <div class="card-body p-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <h5 class="fw-bold mb-0"><i class="bi bi-arrow-repeat text-primary me-1"></i>Bàn giao giữa các ca trực</h5>
+                    <span class="badge bg-info-subtle text-info-emphasis border">Ca phân công: @staffShift</span>
+                </div>
+                <div class="small text-muted mb-2">
+                    Khung ca hiện tại: <strong>@currentShift.Label</strong>
+                    (@currentShift.Start.ToString("dd/MM HH:mm") – @currentShift.End.ToString("dd/MM HH:mm"))
+                </div>
+                <div class="row g-2 small mb-3">
+                    <div class="col-6"><div class="p-2 bg-light rounded-3 border">Đang đỗ: <strong>@ViewBag.ParkingCount xe</strong></div></div>
+                    <div class="col-6"><div class="p-2 bg-light rounded-3 border">PAID chờ ra: <strong>@ViewBag.PaidCount xe</strong></div></div>
+                    <div class="col-6"><div class="p-2 bg-light rounded-3 border">Suất giữ / Đã đến: <strong>@holds.Count suất</strong></div></div>
+                    <div class="col-6"><div class="p-2 bg-light rounded-3 border">Sự cố / Xe ở lâu: <strong>@openIncidents.Count sự cố · @(ViewBag.ReviewCount ?? 0) lượt</strong></div></div>
+                </div>
+                <details class="small mb-3" id="shift-history">
+                    <summary class="fw-semibold">Bàn giao 3 ca gần nhất · @(ViewBag.CarryOverCount ?? 0) xe từ ca trước vẫn trong bãi</summary>
+                    <p class="my-2">Tính cả xe đã trả phí đang chờ ra. Danh sách tại thời điểm đổi ca được dựng từ giờ vào và giờ ra.</p>
+                    @foreach (var batch in (List<Handover>)ViewBag.Handovers)
+                    {
+                        <details class="border-top py-2" data-shift="@batch.At.ToString("yyyy-MM-ddTHH:mm")">
+                            <summary>@batch.At.ToString("dd/MM HH:mm") · @batch.Cars.Count xe chuyển ca</summary>
+                            <div class="overflow-auto" style="max-height: 14rem">
+                                @foreach (var car in batch.Cars)
+                                {
+                                    <div class="py-1" data-handover-id="@car.Id">#@car.Id · <b>@car.Plate</b> · Vào @car.Entry.ToString("dd/MM HH:mm")</div>
+                                }
+                            </div>
+                        </details>
+                    }
+                </details>
+                <div class="d-flex flex-wrap justify-content-between small border-top pt-2 gap-2">
+                    <span>Sáng (06–14h): <strong>@(((decimal)(ViewBag.ShiftMorningRev ?? 0m)).ToString("N0"))đ</strong></span>
+                    <span>Chiều (14–22h): <strong>@(((decimal)(ViewBag.ShiftAfternoonRev ?? 0m)).ToString("N0"))đ</strong></span>
+                    <span>Đêm (22–06h): <strong>@(((decimal)(ViewBag.ShiftNightRev ?? 0m)).ToString("N0"))đ</strong></span>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-4 h-100">
+            <div class="card-body p-3">
+                <h5 class="fw-bold mb-2"><i class="bi bi-search text-success me-1"></i>Đối chiếu sau mất kết nối &amp; Báo sự cố</h5>
+                <form method="get" asp-action="Index" class="d-flex gap-1 mb-2">
+                    <input type="text" name="reconcile" value="@reconcileTerm" class="form-control form-control-sm" placeholder="Nhập biển số, mã đặt chỗ, RequestId hoặc PaymentRef" />
+                    <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">Đối chiếu</button>
+                </form>
+                @if (!string.IsNullOrWhiteSpace(reconcileTerm))
+                {
+                    <div class="alert alert-light border py-2 px-3 small mb-2">
+                        @if (!reconcileNotes.Any())
+                        {
+                            <span>Không tìm thấy bản ghi đã ghi nhận cho <code>@reconcileTerm</code> tại bãi này.</span>
+                        }
+                        else
+                        {
+                            @foreach (var line in reconcileNotes)
+                            {
+                                <div>&bull; @line</div>
+                            }
+                        }
+                    </div>
+                }
+                <form method="post" asp-action="ReportIncident" class="d-flex flex-wrap gap-1">
+                    <input type="hidden" name="expectedLotId" value="@lot.Id" />
+                    <select name="kind" class="form-select form-select-sm" style="width: auto;">
+                        <option value="@IncidentKinds.GateDispute">Sự cố tại cổng</option>
+                        <option value="@IncidentKinds.CapacityMismatch">Chênh lệch ô / sức chứa</option>
+                    </select>
+                    <input type="text" name="summary" class="form-control form-control-sm flex-fill" minlength="5" maxlength="200" placeholder="Mô tả ngắn sự cố cần theo dõi (không ghi SĐT/OTP)" required />
+                    <button type="submit" class="btn btn-sm btn-outline-danger text-nowrap">Ghi sự cố</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (openIncidents.Any())
+{
+    <div class="card border-0 shadow-sm rounded-4 mb-4">
+        <div class="card-header bg-white border-0 pt-3 px-4">
+            <h5 class="fw-bold mb-0"><i class="bi bi-exclamation-triangle text-warning me-2"></i>Hàng đợi ngoại lệ &amp; sự cố đang mở (@openIncidents.Count)</h5>
+        </div>
+        <div class="card-body p-3">
+            <div class="table-responsive">
+                <table class="table table-sm align-middle small mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Mã</th>
+                            <th>Loại</th>
+                            <th>Nội dung</th>
+                            <th>Trạng thái</th>
+                            <th>Xử lý (một kết luận hiệu lực)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var inc in openIncidents)
+                        {
+                            <tr>
+                                <td><code>#@inc.Id</code></td>
+                                <td><span class="badge bg-light text-dark border">@inc.Kind</span></td>
+                                <td>@inc.Summary</td>
+                                <td><span class="badge @(inc.Status == IncidentStatuses.InProgress ? "bg-info text-dark" : "bg-warning text-dark")">@inc.Status</span></td>
+                                <td>
+                                    <form method="post" asp-action="ResolveIncident" class="d-flex flex-wrap gap-1">
+                                        <input type="hidden" name="expectedLotId" value="@lot.Id" />
+                                        <input type="hidden" name="incidentId" value="@inc.Id" />
+                                        <input type="hidden" name="version" value="@inc.Version" />
+                                        <select name="resolution" class="form-select form-select-sm" style="width: auto;">
+                                            @if (inc.Kind == IncidentKinds.HoldSuspended)
+                                            {
+                                                <option value="@IncidentResolutions.CancelHold">Không tiếp nhận · Hủy suất</option>
+                                            }
+                                            else if (inc.Kind == IncidentKinds.ArrivedOverdue)
+                                            {
+                                                <option value="@IncidentResolutions.ConfirmNotEntered">Đã kiểm tra chưa vào · Trả suất</option>
+                                                <option value="@IncidentResolutions.EscalateOwner">Giữ suất · Báo chủ bãi</option>
+                                            }
+                                            else if (inc.Kind == IncidentKinds.StaleSession)
+                                            {
+                                                <option value="@IncidentResolutions.VerifiedStillParked">Xe vẫn đỗ hợp lệ</option>
+                                                <option value="@IncidentResolutions.EscalateOwner">Chuyển chủ bãi đối chiếu</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="@IncidentResolutions.Reconciled">Đã đối chiếu xong</option>
+                                                <option value="@IncidentResolutions.EscalateOwner">Chuyển chủ bãi</option>
+                                            }
+                                        </select>
+                                        <input type="text" name="conclusion" class="form-control form-control-sm" style="width: 180px;" minlength="3" maxlength="200" placeholder="Kết luận / lý do" required />
+                                        <button type="submit" class="btn btn-sm btn-primary">Lưu</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+}
+
+@if (lot.UsesMap && lot.MapRows > 0 && lot.MapCells.Any(c => c.CellType == MapCellTypes.Slot))
+{
+    var assignedIds = lot.Sessions.Where(s => s.SlotId.HasValue && (s.Status is SessionStatuses.Parking or SessionStatuses.Paid))
+        .Select(s=>s.SlotId!.Value).ToHashSet();
+    var independent = lot.MapCells.Where(c=>c.CellType==MapCellTypes.Slot && c.Status==SlotStatuses.Occupied && !assignedIds.Contains(c.Id)).ToList();
+    @if (independent.Count > 0)
+    {
+        <details class="alert alert-warning">
+            <summary>@independent.Count ô báo bận chưa gắn lượt · @assignedIds.Count ô đã gắn xe</summary>
+            <p class="mb-0">Kiểm tra thực tế trước khi trả ô. Các ô báo bận độc lập không được tính vào lượt xe.</p>
+            @string.Join(", ", independent.OrderBy(c=>c.Floor).ThenBy(c=>c.SlotCode).Select(c=>$"Tầng {c.Floor} · {c.SlotCode}"))
+        </details>
+    }
+
+    var cadSlots = SmartParking.Services.Availability.Reachable(lot)
+        .Where(c => c.CellType == MapCellTypes.Slot)
+        .OrderBy(c => c.Floor).ThenBy(c => c.Zone).ThenBy(c => c.SlotCode)
+        .ToList();
+
+    <div class="card border-0 shadow-sm rounded-4 mb-4">
+        <div class="card-header bg-white border-0 pt-3 px-4 d-flex justify-content-between align-items-center">
+            <h5 class="fw-bold mb-0"><i class="bi bi-p-square text-success me-2"></i>Chỗ đỗ trong bãi (@ViewBag.Capacity.Candidates.Count/@cadSlots.Count ô chưa gán)</h5>
+            <a asp-controller="Home" asp-action="IndoorMap" asp-route-id="@lot.Id" target="_blank" class="btn btn-sm btn-outline-primary">
+                <i class="bi bi-diagram-3 me-1"></i>Mở bản đồ 2D/3D
+            </a>
+        </div>
+        <div class="card-body p-4">
+            <div class="d-flex flex-wrap gap-2">
+                @foreach (var cell in cadSlots)
+                {
+                    var assigned=lot.Sessions.Any(s=>s.SlotId==cell.Id && (s.Status==SessionStatuses.Parking || s.Status==SessionStatuses.Paid));
+                    var locked = assigned || cell.Status==SlotStatuses.Maintenance;
+                    var isAvail = !locked && cell.Status == SlotStatuses.Available;
+                    <form asp-action="ToggleCadSlotStatus" method="post" class="d-inline">
+                        <input type="hidden" name="expectedLotId" value="@lot.Id" />
+                        <input type="hidden" name="cellId" value="@cell.Id" />
+                        <button disabled="@locked" type="submit" class="btn btn-sm @(isAvail ? "btn-success" : "btn-danger")" style="min-width: 72px;">
+                            <strong>@cell.SlotCode</strong><br />
+                            <small style="font-size: 0.68rem;">@(isAvail ? "Trống" : assigned ? "Đã gán" : locked ? "Bảo trì" : "Có xe")</small>
+                        </button>
+                    </form>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+<div id="sessions" class="card border-0 shadow-sm rounded-4">
+    <div class="card-header bg-white border-0 pt-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h5 class="fw-bold mb-0"><i class="bi bi-list-ul text-primary me-2"></i>Danh sách phiên gửi xe</h5>
+        <div class="d-flex flex-wrap gap-2">
+            <form method="get" class="d-flex gap-1">
+                <input type="hidden" name="status" value="@selectedStatus" />
+                <input type="text" name="search" value="@ViewBag.Search" class="form-control form-control-sm" placeholder="Biển số hoặc mã xe" />
+                <button type="submit" class="btn btn-sm btn-outline-primary">Tìm</button>
+            </form>
+            <div class="btn-group btn-group-sm">
+                <a asp-action="Index" class="btn @(string.IsNullOrEmpty(selectedStatus) ? "btn-dark" : "btn-outline-dark")">Tất cả</a>
+                <a asp-action="Index" asp-route-status="@SessionStatuses.Parking" class="btn @(selectedStatus == SessionStatuses.Parking ? "btn-primary" : "btn-outline-primary")">Đang đỗ</a>
+                <a asp-action="Index" asp-route-status="@SessionStatuses.Paid" class="btn @(selectedStatus == SessionStatuses.Paid ? "btn-warning" : "btn-outline-warning text-dark")">Đã trả phí</a>
+                <a asp-action="Index" asp-route-status="@SessionStatuses.Completed" class="btn @(selectedStatus == SessionStatuses.Completed ? "btn-success" : "btn-outline-success")">Đã ra</a>
+                <a asp-action="Index" asp-route-status="@SessionStatuses.Expired" class="btn @(selectedStatus == SessionStatuses.Expired ? "btn-secondary" : "btn-outline-secondary")">Quá hạn</a>
+            </div>
+        </div>
+    </div>
+    <div class="card-body p-4">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>Lượt</th>
+                        <th>Biển số</th>
+                        <th>Giờ vào / Ra</th>
+                        <th>Đã trả / Cần thu</th>
+                        <th>Trạng thái</th>
+                        <th>Ghi chú</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var s in Model)
+                    {
+                        var badge = s.Status switch
+                        {
+                            SessionStatuses.Parking => "bg-primary",
+                            SessionStatuses.Paid => "bg-warning text-dark",
+                            SessionStatuses.Completed => "bg-success",
+                            _ => "bg-secondary"
+                        };
+                        var currentDue = dues.GetValueOrDefault(s.Id, s.AmountDue);
+                        <tr>
+                            <td>#@s.Id</td>
+                            <td>
+                                <strong class="fs-6">@s.LicensePlateNormalized</strong><br />
+                                <small class="text-muted">Mã xe @s.VehicleCode</small>
+                            </td>
+                            <td class="small">
+                                <div>Vào: @s.CheckInAt.ToString("dd/MM HH:mm")</div>
+                                @if (s.PaidAt.HasValue) { <div class="text-success">Trả: @s.PaidAt.Value.ToString("dd/MM HH:mm")</div> }
+                                @if (s.CheckOutAt.HasValue) { <div class="text-danger">Ra: @s.CheckOutAt.Value.ToString("dd/MM HH:mm")</div> }
+                            </td>
+                            <td class="small">
+                                <div>Đã trả: <strong class="text-success">@s.AmountPaid.ToString("N0")đ</strong></div>
+                                @if (s.Status == SessionStatuses.Parking || (s.Status == SessionStatuses.Paid && currentDue>0))
+                                {
+                                    <div class="text-danger">Cần thu: <strong>@currentDue.ToString("N0")đ</strong></div>
+                                }
+                            </td>
+                            <td><span class="badge @badge">@s.Status</span></td>
+                            <td class="small text-muted">@s.Note
+                        @if(s.NeedsReview){<span class="badge text-bg-warning">Kiểm tra xe ở lâu</span>}
+                        @if(s.Status is SessionStatuses.Parking or SessionStatuses.Paid){
+                            @if(lot.UsesMap){
+                                <div>@(s.Slot==null ? "Chưa gán ô" : $"Tầng {s.Slot.Floor} · {s.Slot.SlotCode}")</div>
+                                <details><summary>Cập nhật ô đỗ</summary>
+                                    <form method="post" asp-action="AssignSlot" class="d-flex gap-1">
+                                        <input type="hidden" name="expectedLotId" value="@lot.Id"/>
+                                        <input type="hidden" name="sessionId" value="@s.Id"/>
+                                        <select name="slotId" class="form-select form-select-sm" aria-label="Ô trống" required>
+                                            <option value="">Chọn ô</option>
+                                            @foreach(var c in ((SmartParking.Services.Availability)ViewBag.Capacity).Candidates){
+                                                <option value="@c.Id">Tầng @c.Floor · @c.SlotCode</option>
+                                            }
+                                        </select>
+                                        <button class="btn btn-primary btn-sm">Lưu</button>
+                                    </form>
+                                </details>
+                            }
+                            <div>@(s.PhoneKey==null ? "Thu tại cổng" : "Đã liên kết SĐT")</div>
+                            <button type="button" class="btn btn-sm btn-outline-primary mt-1 inspect-row" data-plate="@s.LicensePlateNormalized">Kiểm tra xe ra</button>
+                        }</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

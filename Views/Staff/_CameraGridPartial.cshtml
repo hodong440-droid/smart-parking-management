@@ -1,0 +1,436 @@
+@using SmartParking.Models
+@{
+    var cameras = ViewData["Cameras"] as List<ParkingDevice> ?? new List<ParkingDevice>();
+    var latestInPlate = ViewData["LatestInPlate"] as string ?? "37A12345";
+    var latestOutPlate = ViewData["LatestOutPlate"] as string ?? "37A56789";
+    var returnTo = ViewData["ReturnTo"] as string ?? "Index";
+}
+
+<style>
+    .cctv-card {
+        background: #0b1120;
+        border: 1px solid #1e293b;
+        border-radius: 14px;
+        overflow: hidden;
+        color: #e2e8f0;
+        box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18);
+    }
+    .cctv-screen {
+        position: relative;
+        background: radial-gradient(circle at 50% 40%, #1e293b 0%, #090d16 100%);
+        aspect-ratio: 16 / 9;
+        overflow: hidden;
+    }
+    .cctv-scanline {
+        position: absolute;
+        inset: 0;
+        background: repeating-linear-gradient(
+            to bottom,
+            rgba(255, 255, 255, 0.025) 0px,
+            rgba(255, 255, 255, 0.025) 1px,
+            transparent 1px,
+            transparent 3px
+        );
+        pointer-events: none;
+        z-index: 2;
+    }
+    .cctv-hud-top {
+        position: absolute;
+        top: 10px;
+        left: 12px;
+        right: 12px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 0.75rem;
+        z-index: 4;
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+    }
+    .rec-dot {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #ef4444;
+        margin-right: 5px;
+        animation: blinkRec 1.1s infinite;
+    }
+    @@keyframes blinkRec {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.2; }
+    }
+    .anpr-box {
+        position: absolute;
+        bottom: 12px;
+        left: 12px;
+        background: rgba(15, 23, 42, 0.86);
+        border: 1.5px solid #22c55e;
+        border-radius: 8px;
+        padding: 4px 10px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        z-index: 4;
+        transition: all 0.2s ease;
+    }
+    .anpr-box.anpr-error {
+        border-color: #ef4444;
+        background: rgba(127, 29, 29, 0.9);
+    }
+    .barrier-pill {
+        position: absolute;
+        bottom: 12px;
+        right: 12px;
+        z-index: 4;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 0.72rem;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-weight: 700;
+        transition: all 0.25s ease;
+    }
+    .cctv-video, .cctv-stream-img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        z-index: 1;
+    }
+    .cctv-video {
+        display: none;
+        z-index: 2;
+    }
+</style>
+
+<div id="anprTokenHolder" class="d-none">@Html.AntiForgeryToken()</div>
+
+@if (!cameras.Any())
+{
+    <div class="card border-0 rounded-4 p-4 text-center text-muted mb-4">
+        <i class="bi bi-camera-video-off fs-1 mb-2"></i>
+        <p class="mb-1 fw-semibold">Chưa có Camera nào trong bãi đỗ này.</p>
+        <small>Chủ bãi (Owner) có thể thêm Camera ở mục Hạ tầng &amp; Thiết bị.</small>
+    </div>
+}
+else
+{
+    <div class="row g-3" id="cameraGrid">
+        @for (int i = 0; i < cameras.Count; i++)
+        {
+            var cam = cameras[i];
+            var isOnline = cam.Status == DeviceStatuses.Online;
+            var isEntrance = cam.Location.Contains("VÀO", StringComparison.OrdinalIgnoreCase);
+            var isExit = cam.Location.Contains("RA", StringComparison.OrdinalIgnoreCase);
+            var plateSample = isExit ? latestOutPlate : latestInPlate;
+            var hasStream = !string.IsNullOrWhiteSpace(cam.StreamUrl);
+
+            <div class="col-md-6 cam-col">
+                <div class="cctv-card" id="cam-card-@cam.Id">
+                    <div class="cctv-screen">
+                        <canvas class="w-100 h-100 d-block cctv-canvas"
+                                data-cam-index="@i"
+                                data-online="@isOnline.ToString().ToLower()"
+                                data-kind="@(isEntrance ? "in" : isExit ? "out" : "lot")"></canvas>
+
+                        @if (isOnline && hasStream)
+                        {
+                            <img src="@cam.StreamUrl" alt="@cam.Name" class="cctv-stream-img"
+                                 onerror="this.style.display='none';" />
+                        }
+
+                        <video class="cctv-video" id="cam-video-@cam.Id" autoplay muted playsinline></video>
+                        <div class="cctv-scanline"></div>
+
+                        <div class="cctv-hud-top">
+                            <span>
+                                <span class="badge bg-dark bg-opacity-75 border border-secondary">CAM-0@(i + 1)</span>
+                                <span class="ms-1 fw-semibold">@cam.Location</span>
+                                <span class="badge @(hasStream ? "bg-info text-dark" : "bg-secondary bg-opacity-75") ms-1 cam-source-badge" id="cam-badge-@cam.Id">
+                                    @(hasStream ? "IP Stream" : "Mô phỏng")
+                                </span>
+                            </span>
+                            <span>
+                                @if (isOnline)
+                                {
+                                    <span class="text-danger fw-bold"><span class="rec-dot"></span>@(hasStream ? "LIVE" : "DEMO")</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-danger">@cam.Status</span>
+                                }
+                                <span class="ms-2 live-clock text-light">--:--:--</span>
+                            </span>
+                        </div>
+
+                    </div>
+
+                    <div class="p-3">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                            <div>
+                                <div class="fw-bold">@cam.Name</div>
+                                <small class="text-secondary">
+                                    Vị trí: @cam.Location
+                                    @if (hasStream)
+                                    {
+                                        <span> &bull; <code class="text-info">@cam.StreamUrl</code></span>
+                                    }
+                                </small>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-info text-nowrap"
+                                    onclick='openConnectCameraModal(@cam.Id, @Html.Raw(System.Text.Json.JsonSerializer.Serialize(cam.Name)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(cam.StreamUrl ?? "")), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(cam.Status)))'>
+                                <i class="bi bi-plug me-1"></i>Kết nối Camera
+                            </button>
+                        </div>
+
+                        <a class="btn btn-outline-light btn-sm" href="/Staff#gate">Đọc biển và xử lý tại cổng</a>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+<!-- Modal Kết nối Camera (IP Stream / RTSP-HTTP hoặc Webcam / USB Camera) -->
+<div class="modal fade" id="connectCameraModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="bi bi-camera-video text-primary me-2"></i>Kết nối: <span id="ccCamName" class="text-primary"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <ul class="nav nav-tabs mb-3" role="tablist">
+                    <li class="nav-item">
+                        <button class="nav-link active fw-semibold" data-bs-toggle="tab" data-bs-target="#tab-ip-stream" type="button">
+                            <i class="bi bi-hdd-network me-1"></i>Camera IP / Link Stream
+                        </button>
+                    </li>
+                    <li class="nav-item">
+                        <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tab-usb-webcam" type="button" onclick="loadLocalCameras()">
+                            <i class="bi bi-webcam me-1"></i>Webcam / USB Camera
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content">
+                    <!-- Tab 1: Lưu URL Camera IP vào CSDL -->
+                    <div class="tab-pane fade show active" id="tab-ip-stream">
+                        <form asp-action="ConnectCamera" method="post">
+                            <input type="hidden" name="deviceId" id="ccDeviceId" />
+                            <input type="hidden" name="returnTo" value="@returnTo" />
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">Địa chỉ luồng Camera (HTTP / MJPEG / Snapshot URL)</label>
+                                <input type="text" name="streamUrl" id="ccStreamUrl" class="form-control" placeholder="VD: http://192.168.1.100:8080/video (Để trống = Mô phỏng)" />
+                                <div class="form-text">
+                                    Hỗ trợ link MJPEG/HTTP từ Camera IP, điện thoại (app IP Webcam) hoặc RTSP qua gateway. Để trống để dùng mô phỏng ANPR.
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">Trạng thái thiết bị</label>
+                                <select name="status" id="ccStatus" class="form-select">
+                                    <option value="@DeviceStatuses.Online">ONLINE (Đang hoạt động)</option>
+                                    <option value="@DeviceStatuses.Offline">OFFLINE (Ngắt kết nối)</option>
+                                    <option value="@DeviceStatuses.Maintenance">MAINTENANCE (Bảo trì)</option>
+                                </select>
+                            </div>
+                            <div class="d-flex justify-content-between">
+                                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="document.getElementById('ccStreamUrl').value='';">
+                                    Xóa link (Về mô phỏng)
+                                </button>
+                                <button type="submit" class="btn btn-primary fw-semibold">
+                                    <i class="bi bi-save me-1"></i>Lưu kết nối
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Tab 2: Chọn Webcam / USB Camera gắn trực tiếp vào máy trực cổng -->
+                    <div class="tab-pane fade" id="tab-usb-webcam">
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Chọn thiết bị Camera trên máy tính</label>
+                            <select id="localCameraSelect" class="form-select">
+                                <option value="">Đang quét thiết bị camera...</option>
+                            </select>
+                            <div class="form-text">Trình duyệt sẽ hỏi quyền truy cập Camera để hiển thị trực tiếp vào khung giám sát.</div>
+                        </div>
+                        <div class="d-flex justify-content-end gap-2">
+                            <button type="button" class="btn btn-outline-danger" onclick="disconnectLocalWebcam()">Ngắt Webcam khung này</button>
+                            <button type="button" class="btn btn-success fw-semibold" onclick="connectLocalWebcam()">
+                                <i class="bi bi-play-circle me-1"></i>Phát trực tiếp
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function () {
+        function updateClocks() {
+            const t = new Date().toLocaleTimeString('vi-VN', { hour12: false });
+            document.querySelectorAll('.live-clock').forEach(el => el.textContent = t);
+        }
+        setInterval(updateClocks, 1000);
+        updateClocks();
+
+        const canvases = Array.from(document.querySelectorAll('.cctv-canvas'));
+        let frameTick = 0;
+        function drawCctvFrames() {
+            frameTick += 1;
+            canvases.forEach((canvas, idx) => {
+                const ctx = canvas.getContext('2d');
+                const w = canvas.width = canvas.clientWidth || 480;
+                const h = canvas.height = canvas.clientHeight || 270;
+                const isOnline = canvas.dataset.online === 'true';
+                const kind = canvas.dataset.kind;
+
+                ctx.fillStyle = '#090f1d';
+                ctx.fillRect(0, 0, w, h);
+
+                if (!isOnline) {
+                    ctx.fillStyle = '#475569';
+                    ctx.font = 'bold 16px monospace';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('NO SIGNAL / OFFLINE', w / 2, h / 2);
+                    return;
+                }
+
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(w * 0.15, h);
+                ctx.lineTo(w * 0.4, h * 0.28);
+                ctx.lineTo(w * 0.6, h * 0.28);
+                ctx.lineTo(w * 0.85, h);
+                ctx.stroke();
+
+                ctx.setLineDash([10, 10]);
+                ctx.strokeStyle = 'rgba(250, 204, 21, 0.35)';
+                ctx.beginPath();
+                ctx.moveTo(w * 0.5, h);
+                ctx.lineTo(w * 0.5, h * 0.3);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                const offset = Math.sin((frameTick + idx * 25) * 0.04) * 8;
+                const carW = w * 0.32;
+                const carH = h * 0.26;
+                const carX = w * 0.5 - carW / 2 + offset * 0.4;
+                const carY = h * 0.44 + offset;
+
+                ctx.fillStyle = kind === 'out' ? '#334155' : '#1e3a8a';
+                ctx.fillRect(carX, carY, carW, carH);
+                ctx.strokeStyle = '#94a3b8';
+                ctx.lineWidth = 1.5;
+                ctx.strokeRect(carX, carY, carW, carH);
+
+                ctx.fillStyle = kind === 'out' ? '#ef4444' : '#fef08a';
+                ctx.fillRect(carX + 6, carY + carH - 10, 18, 6);
+                ctx.fillRect(carX + carW - 24, carY + carH - 10, 18, 6);
+
+                ctx.strokeStyle = '#22c55e';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(carX - 8, carY - 8, carW + 16, carH + 16);
+
+                const scanY = (frameTick * 2 + idx * 50) % h;
+                ctx.fillStyle = 'rgba(34, 197, 94, 0.12)';
+                ctx.fillRect(0, scanY, w, 3);
+            });
+            requestAnimationFrame(drawCctvFrames);
+        }
+        drawCctvFrames();
+    })();
+
+    let connectModalInstance = null;
+    let activeCamDeviceId = 0;
+    const camStreams = {};
+
+    function openConnectCameraModal(deviceId, camName, streamUrl, status) {
+        activeCamDeviceId = deviceId;
+        document.getElementById('ccDeviceId').value = deviceId;
+        document.getElementById('ccCamName').textContent = camName;
+        document.getElementById('ccStreamUrl').value = streamUrl || '';
+        document.getElementById('ccStatus').value = status || '@DeviceStatuses.Online';
+        if (!connectModalInstance) {
+            connectModalInstance = new bootstrap.Modal(document.getElementById('connectCameraModal'));
+        }
+        connectModalInstance.show();
+    }
+
+    async function loadLocalCameras() {
+        const select = document.getElementById('localCameraSelect');
+        if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+            select.innerHTML = '<option value="">Trình duyệt không hỗ trợ Webcam API</option>';
+            return;
+        }
+        try {
+            // Xin quyền trước để hiện tên thiết bị rõ ràng
+            const temp = await navigator.mediaDevices.getUserMedia({ video: true });
+            temp.getTracks().forEach(t => t.stop());
+
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const videoInputs = devices.filter(d => d.kind === 'videoinput');
+            if (videoInputs.length === 0) {
+                select.innerHTML = '<option value="">Không tìm thấy Webcam / USB Camera nào</option>';
+                return;
+            }
+            select.innerHTML = '';
+            videoInputs.forEach((d, idx) => {
+                const opt = document.createElement('option');
+                opt.value = d.deviceId;
+                opt.textContent = d.label || `Camera #${idx + 1}`;
+                select.appendChild(opt);
+            });
+        } catch (err) {
+            select.innerHTML = `<option value="">Chưa cấp quyền Camera (${err.message})</option>`;
+        }
+    }
+
+    async function connectLocalWebcam() {
+        const deviceId = document.getElementById('localCameraSelect').value;
+        if (!deviceId || !activeCamDeviceId) return;
+        try {
+            disconnectLocalWebcam(false);
+            const stream = await navigator.mediaDevices.getUserMedia({
+                video: { deviceId: { exact: deviceId } }
+            });
+            camStreams[activeCamDeviceId] = stream;
+            const videoEl = document.getElementById('cam-video-' + activeCamDeviceId);
+            const badgeEl = document.getElementById('cam-badge-' + activeCamDeviceId);
+            if (videoEl) {
+                videoEl.srcObject = stream;
+                videoEl.style.display = 'block';
+            }
+            if (badgeEl) {
+                badgeEl.textContent = 'Webcam Live';
+                badgeEl.className = 'badge bg-success ms-1 cam-source-badge';
+            }
+            if (connectModalInstance) connectModalInstance.hide();
+        } catch (err) {
+            alert('Không kết nối được Webcam: ' + err.message);
+        }
+    }
+
+    function disconnectLocalWebcam(hideModal = true) {
+        if (!activeCamDeviceId) return;
+        const stream = camStreams[activeCamDeviceId];
+        if (stream) {
+            stream.getTracks().forEach(t => t.stop());
+            delete camStreams[activeCamDeviceId];
+        }
+        const videoEl = document.getElementById('cam-video-' + activeCamDeviceId);
+        const badgeEl = document.getElementById('cam-badge-' + activeCamDeviceId);
+        if (videoEl) {
+            videoEl.srcObject = null;
+            videoEl.style.display = 'none';
+        }
+        if (badgeEl) {
+            badgeEl.textContent = 'Mô phỏng';
+            badgeEl.className = 'badge bg-secondary bg-opacity-75 ms-1 cam-source-badge';
+        }
+        if (hideModal && connectModalInstance) connectModalInstance.hide();
+    }
+
+</script>

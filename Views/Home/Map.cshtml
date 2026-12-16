@@ -1,0 +1,417 @@
+@model IEnumerable<SmartParking.Models.ParkingLot>
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Bản đồ";
+    ViewData["FullWidth"] = true;
+    var targetLotId = ViewBag.TargetLotId as int?;
+    var states=(Dictionary<int,SmartParking.Services.Availability>)ViewBag.Availability;
+    var live=(Dictionary<int,SmartParking.Controllers.HomeController.PublicLot>)ViewBag.PublicLots;
+    var mapLots=Model.Where(l=>l.GateLatitude.HasValue && l.GateLongitude.HasValue).Select(lot=>new {
+        id=lot.Id, name=lot.Name, address=lot.Address, areaHint=lot.Address+(lot.DemoLocation?" · Vị trí mẫu":""),
+        openHours=lot.OpenHours,lat=lot.GateLatitude,lng=lot.GateLongitude,
+        pricePerUnit=lot.PricePerUnit,unitMinutes=lot.UnitMinutes,
+        hasCadMap=lot.UsesMap && lot.MapRows>0, availableSlots=live[lot.Id].Accepting ? live[lot.Id].Free : 0,
+        totalSlots=states[lot.Id].Total,label=live[lot.Id].Label
+    }).ToList();
+}
+
+@section Styles {
+    <link rel="stylesheet" href="/lib/leaflet/leaflet.css" />
+    <link rel="stylesheet" href="/lib/leaflet-routing-machine/dist/leaflet-routing-machine.css" />
+    <style>
+        .map-wrapper {
+            position: relative;
+            width: 100%;
+            height: calc(100dvh - var(--nav-height));
+            overflow: hidden;
+        }
+        #ngheAnMap {
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        .floating-sidebar {
+            position: absolute;
+            top: 14px;
+            left: 14px;
+            width: 370px;
+            max-width: calc(100vw - 28px);
+            max-height: calc(100vh - 84px);
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            pointer-events: none;
+        }
+        .floating-card {
+            background: rgba(255, 255, 255, 0.96);
+            backdrop-filter: blur(8px);
+            border-radius: 16px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.18);
+            pointer-events: auto;
+        }
+        .directions-scroll {
+            overflow-y: auto;
+            max-height: calc(100vh - 280px);
+        }
+        .parking-pin {
+            background: #1a73e8;
+            color: #fff;
+            border: 2.5px solid #fff;
+            border-radius: 20px;
+            padding: 4px 10px;
+            font-weight: 700;
+            font-size: 12px;
+            box-shadow: 0 3px 10px rgba(0,0,0,0.35);
+            white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .leaflet-routing-container { display: none !important; }
+        .step-item { border-left: 3px solid #1a73e8; padding-left: 10px; margin-bottom: 10px; }
+    </style>
+}
+
+<div class="map-wrapper">
+    <div id="ngheAnMap"></div>
+
+    <!-- Thanh nổi góc trái giống Google Maps -->
+    <div class="floating-sidebar">
+        <div class="floating-card p-3">
+            <form onsubmit="searchLocation(event)" class="mb-2">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-primary"></i></span>
+                    <input type="text" id="mapSearchInput" class="form-control border-start-0 border-end-0"
+                           placeholder="Tìm địa điểm xuất phát (VD: Ga Vinh, Cửa Lò...)" autocomplete="off" />
+                    <button class="btn btn-primary" type="submit" title="Tìm kiếm">Tìm</button>
+                </div>
+            </form>
+            <div id="searchResultsList" class="list-group list-group-flush small mb-2 d-none" style="max-height: 160px; overflow-y: auto;"></div>
+
+            <div class="d-flex gap-2 mb-2">
+                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill flex-shrink-0" onclick="useMyGPS()">
+                    <i class="bi bi-crosshair me-1"></i>Vị trí của tôi
+                </button>
+                <select id="provinceSelect" class="form-select form-select-sm rounded-pill" onchange="selectProvince(this.value)">
+                    <option value="18.6796,105.6813,13,Nghệ An" selected>Tỉnh: Nghệ An</option>
+                    <option value="18.3428,105.9057,13,Hà Tĩnh">Tỉnh: Hà Tĩnh</option>
+                    <option value="19.8067,105.7852,13,Thanh Hóa">Tỉnh: Thanh Hóa</option>
+                    <option value="21.0285,105.8542,13,Hà Nội">TP: Hà Nội</option>
+                    <option value="16.0544,108.2022,13,Đà Nẵng">TP: Đà Nẵng</option>
+                    <option value="10.7769,106.7009,13,TP. Hồ Chí Minh">TP: TP. Hồ Chí Minh</option>
+                    <option value="20.8449,106.6881,13,Hải Phòng">TP: Hải Phòng</option>
+                    <option value="10.0452,105.7469,13,Cần Thơ">TP: Cần Thơ</option>
+                </select>
+            </div>
+
+            <div class="small text-muted fw-semibold mb-1"><i class="bi bi-compass me-1"></i>Gần điểm xuất phát theo đường thẳng · Kéo ghim chỉ để xem đường, không thay vị trí xe khi giữ chỗ. · <a href="/">Giữ chỗ theo lộ trình</a></div>
+            <div id="nearestLotsContainer" class="d-flex flex-wrap gap-1"></div>
+        </div>
+
+        <!-- Khung hướng dẫn đường đi (hiện khi chọn chỉ đường) -->
+        <div id="directionsCard" class="floating-card p-3 directions-scroll d-none">
+            <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                <h6 class="fw-bold mb-0"><i class="bi bi-sign-turn-right-fill text-primary me-1"></i>Hướng dẫn đường đi</h6>
+                <button type="button" class="btn-close btn-sm" onclick="closeDirections()"></button>
+            </div>
+            <div id="directionsContent" class="small text-muted"></div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="/lib/leaflet/leaflet.js"></script>
+    <script src="/js/street-map.js" asp-append-version="true"></script>
+    <script src="/lib/leaflet-routing-machine/dist/leaflet-routing-machine.min.js"></script>
+    <script>
+        const lotsData = @Html.Raw(JsonSerializer.Serialize(mapLots));
+        const escapeHtml = str => String(str).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
+        for (const lot of lotsData) for (const k of ['name','areaHint','openHours']) lot[k]=escapeHtml(lot[k]);
+        const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: '&copy; Esri' });
+
+        const map = L.map('ngheAnMap', {
+            center: [18.6746, 105.6880],
+            zoom: 14,
+            zoomControl: false
+        });
+        const streetLayer = createStreetLayer(map).addTo(map);
+
+        // Đặt nút zoom & chuyển lớp ở góc phải giống Google Maps
+        L.control.zoom({ position: 'bottomright' }).addTo(map);
+        L.control.layers({ "Bản đồ đường phố": streetLayer, "Vệ tinh": satelliteLayer }, null, { position: 'topright' }).addTo(map);
+
+        // Keep the driver's position out of HTTP request logs.
+        const urlParams = new URLSearchParams(window.location.hash.slice(1));
+        if (urlParams.has('lat')) history.replaceState(null, '', location.pathname + location.search);
+        const initLat = Number(urlParams.get('lat')), initLng = Number(urlParams.get('lng'));
+        const hasInitGps = urlParams.has('lat') && urlParams.has('lng') && Number.isFinite(initLat) && Number.isFinite(initLng)
+            && initLat >= -90 && initLat <= 90 && initLng >= -180 && initLng <= 180;
+        let startLatLng = hasInitGps ? L.latLng(initLat, initLng) : L.latLng(18.6796, 105.6813);
+        let startMarker = L.marker(startLatLng, { draggable: true }).addTo(map)
+            .bindPopup(hasInitGps
+                ? '<strong>Vị trí xe của bạn</strong><br/><small>Kéo hoặc click bản đồ để đổi vị trí</small>'
+                : '<strong>Điểm xuất phát mẫu</strong><br/><small>Kéo hoặc click bản đồ để đổi vị trí</small>');
+        if (hasInitGps) map.setView(startLatLng, 15);
+
+        function renderNearestLots() {
+            const container = document.getElementById('nearestLotsContainer');
+            if (!container) return;
+            const sorted = lotsData
+                .map(lot => ({
+                    ...lot,
+                    distMeters: startLatLng.distanceTo(L.latLng(lot.lat, lot.lng))
+                }))
+                .sort((a, b) => a.distMeters - b.distMeters)
+                .slice(0, 3);
+
+            container.innerHTML = sorted.map(lot => {
+                const distLabel = lot.distMeters >= 1000
+                    ? (lot.distMeters / 1000).toFixed(1) + ' km'
+                    : Math.round(lot.distMeters) + ' m';
+                return `
+                    <button type="button" class="btn btn-xs btn-light border rounded-pill px-2 py-1 small d-inline-flex align-items-center gap-1" style="font-size: 0.74rem;" onclick="focusAndRoute(${lot.id})">
+                        <i class="bi bi-p-square-fill text-primary"></i>
+                        <span>${lot.name}</span>
+                        <span class="badge bg-success-subtle text-success">${lot.pricePerUnit.toLocaleString('vi-VN')}đ / ${lot.unitMinutes} phút</span>
+                        <span class="badge bg-primary-subtle text-primary">${distLabel}</span>
+                    </button>`;
+            }).join('');
+        }
+
+        startMarker.on('dragend', () => {
+            startLatLng = startMarker.getLatLng();
+            renderNearestLots();
+            if (currentTargetLotId) routeToLot(currentTargetLotId);
+        });
+
+        map.on('click', (e) => {
+            startLatLng = e.latlng;
+            startMarker.setLatLng(startLatLng).openPopup();
+            renderNearestLots();
+            if (currentTargetLotId) routeToLot(currentTargetLotId);
+        });
+
+        let routingControl = null;
+        let fallbackLine = null;
+        let currentTargetLotId = null;
+        const lotMarkers = {};
+
+        function paintLot(lot) {
+            const isFull = lot.availableSlots <= 0;
+            const icon = L.divIcon({
+                className: '',
+                html: `<div class="parking-pin" style="background:${isFull ? '#dc3545' : '#1a73e8'};"><i class="bi bi-p-square-fill"></i> ${lot.label}</div>`,
+                iconSize: [105, 28],
+                iconAnchor: [52, 14]
+            });
+
+            const marker = lotMarkers[lot.id] || L.marker([lot.lat, lot.lng], { icon }).addTo(map);
+            marker.setIcon(icon).bindPopup(`
+                <div style="min-width: 230px;">
+                    <h6 class="fw-bold mb-1">${lot.name}</h6>
+                    <div class="small text-muted mb-1"><i class="bi bi-geo-alt"></i> ${lot.areaHint}</div>
+                    <div class="small text-muted mb-1"><i class="bi bi-clock"></i> Giờ mở cửa: ${lot.openHours}</div>
+                    <div class="small text-muted mb-2"><i class="bi bi-person-badge"></i> Liên hệ nhân viên tại cổng</div>
+                    <div class="d-flex flex-wrap gap-1 small mb-2">
+                        <span class="badge ${isFull ? 'bg-danger' : 'bg-success'}">${lot.label}</span>
+                        <span class="badge bg-light text-dark border">${lot.pricePerUnit.toLocaleString('vi-VN')}đ/${lot.unitMinutes}p</span>
+                    </div>
+                    <div class="d-grid gap-1">
+                        <button type="button" class="btn btn-sm btn-success" onclick="routeToLot(${lot.id})">
+                            <i class="bi bi-sign-turn-right"></i> Chỉ đường tới đây
+                        </button>
+                        <a class="btn btn-sm btn-success" href="/?lotId=${lot.id}">Xem và giữ chỗ</a>
+                    ${lot.hasCadMap ? `<a href="/Home/IndoorMap/${lot.id}" class="btn btn-sm btn-primary"><i class="bi bi-diagram-3"></i> Sơ đồ 2D/3D trong bãi</a>` : ''}
+                    </div>
+                </div>
+            `);
+            lotMarkers[lot.id] = marker;
+        }
+        lotsData.forEach(paintLot);
+        document.addEventListener('capacity-updated', event=>{
+            for(const state of event.detail){
+                const lot=lotsData.find(l=>l.id===state.id);
+                if(!lot || lot.label===state.label)continue;
+                lot.label=state.label;
+                lot.availableSlots=state.accepting?state.free:0;
+                paintLot(lot);
+            }
+        });
+
+        let currentProvinceName = 'Nghệ An';
+
+        function selectProvince(val) {
+            const [lat, lng, zoom, name] = val.split(',');
+            currentProvinceName = name;
+            startLatLng = L.latLng(Number(lat), Number(lng));
+            startMarker.setLatLng(startLatLng).bindPopup(`<strong>Trung tâm ${name}</strong>`).openPopup();
+            map.flyTo(startLatLng, Number(zoom));
+            renderNearestLots();
+            if (currentTargetLotId) routeToLot(currentTargetLotId);
+        }
+
+        async function searchLocation(e) {
+            e.preventDefault();
+            const query = document.getElementById('mapSearchInput').value.trim();
+            if (!query) return;
+
+            const listEl = document.getElementById('searchResultsList');
+            listEl.classList.remove('d-none');
+            listEl.innerHTML = `<div class="list-group-item text-primary"><span class="spinner-border spinner-border-sm me-1"></span>Đang tìm kiếm...</div>`;
+
+            const matchedLots = lotsData.filter(l =>
+                l.name.toLowerCase().includes(query.toLowerCase()) ||
+                l.address.toLowerCase().includes(query.toLowerCase()) ||
+                l.areaHint.toLowerCase().includes(query.toLowerCase()));
+
+            let html = '';
+            matchedLots.forEach(l => {
+                html += `
+                    <button type="button" class="list-group-item list-group-item-action" onclick="pickSearchLot(${l.id})">
+                        <i class="bi bi-p-square-fill text-primary me-1"></i><strong>${l.name}</strong><br/>
+                        <small class="text-muted">${l.areaHint}</small>
+                    </button>`;
+            });
+
+            try {
+                const searchQuery = query.toLowerCase().includes(currentProvinceName.toLowerCase())
+                    ? query
+                    : `${query}, ${currentProvinceName}, Việt Nam`;
+                const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&countrycodes=vn&limit=5&q=${encodeURIComponent(searchQuery)}`);
+                if (res.ok) {
+                    const places = await res.json();
+                    places.forEach(p => {
+                        const lat=Number(p.lat), lng=Number(p.lon);
+                        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+                        html += `
+                            <button type="button" class="list-group-item list-group-item-action" onclick="pickSearchOrigin(${lat}, ${lng}, this.querySelector('span').textContent)">
+                                <i class="bi bi-geo-alt-fill text-danger me-1"></i><span>${escapeHtml(p.display_name)}</span>
+                            </button>`;
+                    });
+                }
+            } catch (err) { }
+
+            listEl.innerHTML = html || `<div class="list-group-item text-muted">Không tìm thấy địa điểm phù hợp.</div>`;
+        }
+
+        function pickSearchOrigin(lat, lng, label) {
+            startLatLng = L.latLng(Number(lat), Number(lng));
+            startMarker.setLatLng(startLatLng).bindPopup(`<strong>Điểm xuất phát:</strong><br/><small>${escapeHtml(label)}</small>`).openPopup();
+            map.flyTo(startLatLng, 15);
+            document.getElementById('searchResultsList').classList.add('d-none');
+            renderNearestLots();
+            if (currentTargetLotId) routeToLot(currentTargetLotId);
+        }
+
+        function pickSearchLot(lotId) {
+            document.getElementById('searchResultsList').classList.add('d-none');
+            focusAndRoute(lotId);
+        }
+
+        function useMyGPS() {
+            if (!navigator.geolocation) { alert('Trình duyệt không hỗ trợ GPS.'); return; }
+            const applyPos = pos => {
+                startLatLng = L.latLng(pos.coords.latitude, pos.coords.longitude);
+                startMarker.setLatLng(startLatLng).bindPopup(`<strong>Vị trí GPS của bạn</strong><br/><small>${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}</small>`).openPopup();
+                map.setView(startLatLng, 15);
+                renderNearestLots();
+                if (currentTargetLotId) routeToLot(currentTargetLotId);
+            };
+            const onErr = err => {
+                const msg = err?.code === 1
+                    ? 'Đã chặn quyền Vị trí. Hãy bật quyền Vị trí cho trang trên trình duyệt và Location trong Windows Settings.'
+                    : 'Chưa lấy được GPS trên thiết bị. Bạn có thể click trực tiếp lên bản đồ để chọn điểm xuất phát.';
+                alert(msg);
+            };
+            navigator.geolocation.getCurrentPosition(applyPos, err => {
+                if (err && (err.code === 2 || err.code === 3)) {
+                    navigator.geolocation.getCurrentPosition(applyPos, onErr, { enableHighAccuracy: false, timeout: 12000, maximumAge: 300000 });
+                    return;
+                }
+                onErr(err);
+            }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
+        }
+
+        renderNearestLots();
+
+        function closeDirections() {
+            document.getElementById('directionsCard').classList.add('d-none');
+            currentTargetLotId = null;
+            if (routingControl) { map.removeControl(routingControl); routingControl = null; }
+            if (fallbackLine) { map.removeLayer(fallbackLine); fallbackLine = null; }
+        }
+
+        function focusAndRoute(lotId) {
+            const marker = lotMarkers[lotId];
+            if (marker) marker.openPopup();
+            routeToLot(lotId);
+        }
+
+        function routeToLot(lotId) {
+            const lot = lotsData.find(l => l.id === lotId);
+            if (!lot) return;
+            currentTargetLotId = lotId;
+
+            if (routingControl) { map.removeControl(routingControl); routingControl = null; }
+            if (fallbackLine) { map.removeLayer(fallbackLine); fallbackLine = null; }
+
+            const card = document.getElementById('directionsCard');
+            const panel = document.getElementById('directionsContent');
+            card.classList.remove('d-none');
+            panel.innerHTML = `<div class="text-primary"><span class="spinner-border spinner-border-sm me-1"></span>Đang tìm đường đến <strong>${lot.name}</strong>...</div>`;
+
+            const destLatLng = L.latLng(lot.lat, lot.lng);
+            routingControl = L.Routing.control({
+                serviceUrl: 'https://router.project-osrm.org/route/v1',
+                waypoints: [startLatLng, destLatLng],
+                routeWhileDragging: false,
+                addWaypoints: false,
+                show: false,
+                createMarker: () => null,
+                lineOptions: { styles: [{ color: '#ffffff', opacity: 0.9, weight: 8 }, { color: '#1a73e8', opacity: 0.95, weight: 5 }] }
+            }).on('routesfound', function (e) {
+                const route = e.routes[0];
+                const distKm = (route.summary.totalDistance / 1000).toFixed(2);
+                const mins = Math.max(1, Math.round(route.summary.totalTime / 60));
+
+                let stepsHtml = '';
+                route.instructions.slice(0, 12).forEach((inst, i) => {
+                    const stepDist = inst.distance >= 1000 ? (inst.distance / 1000).toFixed(1) + ' km' : Math.round(inst.distance) + ' m';
+                    stepsHtml += `<div class="step-item"><div class="fw-semibold text-dark">${i + 1}. ${escapeHtml(inst.text)}</div><div class="text-muted" style="font-size: 0.78rem;">${stepDist}</div></div>`;
+                });
+
+                const ggMapUrl = `https://www.google.com/maps/dir/?api=1&origin=${startLatLng.lat},${startLatLng.lng}&destination=${lot.lat},${lot.lng}&travelmode=driving`;
+                panel.innerHTML = `
+                    <div class="mb-2">
+                        <div class="fw-bold text-dark fs-6">${lot.name}</div>
+                        <div class="text-muted small">${lot.areaHint}</div>
+                        <div class="text-muted small mb-1"><i class="bi bi-person-badge"></i> Liên hệ nhân viên tại cổng</div>
+                        <div class="d-flex flex-wrap gap-1">
+                            <span data-live-lot="${lot.id}" class="badge ${lot.availableSlots > 0 ? 'bg-success' : 'bg-danger'}">${lot.label}</span>
+                            <span class="badge bg-warning-subtle text-dark border">${lot.pricePerUnit.toLocaleString('vi-VN')}đ / ${lot.unitMinutes} phút</span>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2 mb-3"><span class="badge bg-primary fs-6">${mins} phút</span><span class="badge bg-white text-dark border fs-6">${distKm} km</span></div>
+                    <div class="mb-3">${stepsHtml}</div>
+                    <a href="${ggMapUrl}" target="_blank" class="btn btn-sm btn-outline-secondary w-100">Mở trên Google Maps</a>`;
+            }).on('routingerror', function () {
+                fallbackLine = L.polyline([startLatLng, destLatLng], { color: '#1a73e8', weight: 4, dashArray: '8, 8' }).addTo(map);
+                map.fitBounds(fallbackLine.getBounds(), { padding: [50, 50] });
+                const distKm = (startLatLng.distanceTo(destLatLng) / 1000).toFixed(2);
+                const ggMapUrl = `https://www.google.com/maps/dir/?api=1&origin=${startLatLng.lat},${startLatLng.lng}&destination=${lot.lat},${lot.lng}&travelmode=driving`;
+                panel.innerHTML = `
+                    <div class="fw-bold text-dark mb-1">${lot.name}</div>
+                    <div class="badge bg-primary mb-2">Đường thẳng khoảng ${distKm} km · Chưa có lộ trình</div>
+                    <a href="${ggMapUrl}" target="_blank" class="btn btn-sm btn-outline-primary w-100">Mở chỉ đường trên Google Maps</a>`;
+            }).addTo(map);
+        }
+
+        @if (targetLotId.HasValue)
+        {
+            <text>focusAndRoute(@targetLotId.Value);</text>
+        }
+    </script>
+}
+
+<partial name="_LiveCatalog" />

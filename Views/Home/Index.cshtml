@@ -1,0 +1,122 @@
+@model List<ParkingLot>
+@using SmartParking.Services
+@inject IWebHostEnvironment Env
+@{
+    ViewData["FullWidth"]=true;
+    ViewData["Title"]="Tìm bãi và giữ chỗ";
+    var availability=(Dictionary<int, SmartParking.Controllers.HomeController.PublicLot>)ViewBag.PublicLots;
+    var lots=Model.Select(l=>new {id=l.Id, name=l.Name,address=l.Address, price=l.PricePerUnit,unit=l.UnitMinutes,
+        hours=l.OpenHours,grace=l.GraceMinutes, map=l.UsesMap,lat=l.GateLatitude,lng=l.GateLongitude,
+        sample=l.DemoLocation,label=availability[l.Id].Label,free=availability[l.Id].Free,verified=availability[l.Id].Verified,
+        cap=l.MaxDailyPrice,revision=availability[l.Id].Revision,open=availability[l.Id].Open});
+}
+@section Styles {
+    <link href="/lib/leaflet/leaflet.css" rel="stylesheet"/>
+    <link href="/css/parking.css" rel="stylesheet" asp-append-version="true"/>
+}
+<div id="parking" data-development="@Env.IsDevelopment().ToString().ToLowerInvariant()">
+    @Html.AntiForgeryToken()
+    <header class="welcome">
+        <div class="wrap">
+            <div class="eyebrow"><i class="bi bi-geo-alt-fill"></i> SmartParking · Bãi đỗ ô tô</div>
+            <h1>Tìm chỗ đỗ xe<br><em>gần bạn.</em></h1>
+            <p>So sánh giá, xem đường đi và giữ chỗ trong vài bước.<br>Không cần tạo tài khoản.</p>
+            <div class="hero-actions">
+                <button id="find-code"><i class="bi bi-qr-code"></i> Suất đã đặt</button>
+                <button id="pay"><i class="bi bi-wallet2"></i> Tra phí và thanh toán</button>
+            </div>
+            <svg viewBox="0 0 460 290" aria-hidden="true">
+                <path d="M38 246 L185 186 Q201 180 194 166 L174 124 Q168 110 183 104 L334 44" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-dasharray="7 10"/>
+                <circle cx="38" cy="246" r="23" fill="#277aff" opacity=".45"/><circle cx="38" cy="246" r="10" stroke="white" stroke-width="4" fill="#277aff"/>
+                <ellipse cx="334" cy="44" rx="25" ry="9" fill="#73f2de" opacity=".65"/>
+                <path d="M334 44 Q296 11 296 -12 A38 38 0 1 1 372 -12 Q372 11 334 44" fill="#1964ee" stroke="white" stroke-width="4"/>
+                <text x="334" y="4" fill="white" font-size="47" font-family="Arial" font-weight="bold" text-anchor="middle">P</text>
+            </svg>
+        </div>
+    </header>
+    <div class="wrap">
+    <form class="sp-tools" id="tim-bai" role="search">
+        <label class="search-box"><i class="bi bi-search"></i>
+            <input type="search" placeholder="Tìm theo tên bãi hoặc địa chỉ" id="search" aria-label="Tìm bãi">
+        </label>
+        <select id="order" class="form-select" aria-label="Sắp xếp"><option value="seconds">Đến nhanh nhất</option><option value="meters">Đường ngắn nhất</option><option value="price">Giá theo giờ thấp nhất</option></select>
+        <button id="gps" type="button" class="btn btn-primary"><i class="bi bi-crosshair"></i> Dùng vị trí xe</button>
+        @if(Env.IsDevelopment()){<button type="button" id="demo" class="btn btn-outline-primary"><i class="bi bi-signpost-split"></i> Lộ trình mẫu</button>}
+    </form>
+    <div class="result-head"><h2 id="bai-do" tabindex="-1">Bãi đỗ ô tô <span id="resultCount"></span></h2>
+        <p id="source" role="status"></p>
+        <button type="button" id="view-map" aria-controls="map-box" aria-expanded="false">Xem bản đồ</button>
+    </div>
+    <div class="sp-work">
+        <section aria-label="Các bãi đỗ"><div id="results" class="d-grid gap-3"></div></section>
+        <section class="sp-geo" id="map-box">
+            <div id="parking-map" aria-label="Vị trí các bãi đỗ"></div>
+            <div class="d-flex justify-content-between flex-wrap gap-2 px-3 py-3">
+                <span>Điểm ghim theo cổng vào</span><a href="/Home/Map">Tìm địa điểm & chỉ đường ↗</a>
+            </div>
+        </section>
+    </div>
+    <section class="home-section" id="huong-dan">
+        <span class="kicker">Hướng dẫn sử dụng</span>
+        <h2>Từ lúc tìm bãi đến khi xe ra</h2>
+        <div class="steps">
+            <article><i class="bi bi-geo-alt"></i><h3>01 · Tìm bãi</h3><p>Nhập địa chỉ hoặc dùng vị trí xe để so sánh lộ trình. Ở bản demo, chọn Lộ trình mẫu nếu chưa bật GPS.</p></article>
+            <article><i class="bi bi-phone"></i><h3>02 · Giữ một suất</h3><p>Trong phạm vi 5 km và tối đa 15 phút lái xe, chọn bãi còn chỗ, nhập biển số, số điện thoại và xác minh OTP.</p></article>
+            <article><i class="bi bi-car-front"></i><h3>03 · Đến cổng</h3><p>Đến trước giờ hết hạn và đưa mã đặt hoặc QR cho nhân viên. Nếu bãi có sơ đồ, bạn sẽ được hướng dẫn đến ô trống.</p></article>
+            <article><i class="bi bi-wallet2"></i><h3>04 · Thanh toán</h3><p>Tra phí bằng biển số và OTP hoặc thanh toán tại cổng. Sau khi trả phí, đưa xe ra trong thời hạn của bãi.</p></article>
+        </div>
+    </section>
+    <section class="home-section" id="bang-gia">
+        <span class="kicker">Chi phí gửi xe</span>
+        <div class="section-title"><h2>Bảng giá từng bãi</h2><a href="/Home/Pricing">Xem chi tiết ↗</a></div>
+        <div class="rate-list">
+            @foreach(var lot in Model.OrderBy(l=>l.Name)){
+                <article>
+                    <strong>@lot.Name</strong>
+                    <b>@lot.PricePerUnit.ToString("N0") đ / @lot.UnitMinutes phút</b>
+                    <span>Miễn phí @lot.GraceMinutes phút đầu</span>
+                    <span>@(lot.MaxDailyPrice.HasValue ? "Tối đa "+lot.MaxDailyPrice.Value.ToString("N0")+" đ / 24 giờ" : "Không giới hạn giá")</span>
+                </article>
+            }
+            @if(Model.Count==0){<p>Chưa có bãi công khai bảng giá.</p>}
+        </div>
+        <p>Thời gian miễn được trừ một lần ở đầu lượt. Sau đó, mỗi đơn vị thời gian bắt đầu được tính trọn một đơn vị.</p>
+    </section>
+    <section class="home-section help">
+        <figure><img loading="lazy" src="/images/garage.jpg" alt="Làn xe ở bãi đỗ dưới tầng hầm"><figcaption>Ảnh minh họa · Unsplash</figcaption></figure>
+        <div>
+            <span class="kicker">Hỗ trợ khách hàng</span>
+            <h2>Câu hỏi thường gặp</h2>
+            <details><summary>Không có điện thoại, tôi gửi xe được không?</summary><p>Được. Bạn có thể đến trực tiếp nếu bãi còn chỗ. Nhân viên đối chiếu biển số và thu phí tại cổng. Lượt này không tra cứu được trên web.</p></details>
+            <details><summary>Chỗ của tôi được giữ trong bao lâu?</summary><p>Hệ thống cộng 5 phút vào thời gian lái xe làm tròn lên, tối thiểu 10 và tối đa 20 phút. Ví dụ, đi 12 phút được giữ 17 phút. Hãy kiểm tra hạn trên mã đặt.</p></details>
+            <details><summary>Làm sao tìm lại mã hoặc hủy đặt chỗ?</summary><p>Mở “Suất đã đặt” ở đầu trang và xác minh số điện thoại bằng OTP. Khi chưa được ghi nhận đến cổng, bạn có thể hủy suất đang giữ. Sau đó hãy liên hệ nhân viên.</p></details>
+            <details><summary>Tôi có thể chọn trước ô đỗ không?</summary><p>Bạn giữ một suất chung. Ô cụ thể được gợi ý khi xe đến bãi có sơ đồ.</p></details>
+        </div>
+    </section>
+    </div>
+    <footer id="lien-he">
+        <div class="wrap">
+            <div><partial name="_Brand"/><h2>Liên hệ tại bãi</h2>
+            <p>Để được hỗ trợ về đặt chỗ, phí hoặc xe ra vào, hãy gặp nhân viên tại cổng bãi bạn chọn.</p>
+            <a href="/Home/About">Giới thiệu SmartParking ↗</a></div>
+            <div>
+                @foreach(var lot in Model){
+                    <a class="location" href="/Home/Map?lotId=@lot.Id"><strong>@lot.Name ↗</strong><span>@lot.Address · @lot.OpenHours @(lot.DemoLocation?"· Vị trí mẫu":"")</span></a>
+                }
+                @if(Model.Count==0){<p>Chưa có địa chỉ bãi đang hoạt động.</p>}
+            </div>
+        </div>
+    </footer>
+    <dialog id="action-panel" aria-labelledby="panel-title">
+        <div class="d-flex justify-content-between gap-3 mb-3"><h2 id="panel-title" tabindex="-1"></h2><button id="close-panel" class="btn-close" aria-label="Đóng"></button></div>
+        <div id="panel-content"></div>
+        <div id="feedback" class="text-danger mt-2" role="alert"></div>
+    </dialog>
+</div>
+@section Scripts {
+<script type="application/json" id="lot-data">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(lots))</script>
+<script src="/lib/leaflet/leaflet.js"></script>
+    <script src="/js/street-map.js" asp-append-version="true"></script>
+<script src="/js/input-rules.js" asp-append-version="true"></script>
+<script src="/js/parking.js" asp-append-version="true"></script>
+}

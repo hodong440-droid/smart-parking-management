@@ -1,0 +1,428 @@
+@model SmartParking.Models.ParkingLot
+@using SmartParking.Models
+@{
+    ViewData["Title"] = "Chi tiết bãi đỗ - " + Model.Name;
+    int totalSlots = (int)(ViewBag.TotalSlots ?? 0);
+    int occupiedSlots = (int)(ViewBag.OccupiedSlots ?? 0);
+    int availableSlots = (int)(ViewBag.AvailableSlots ?? 0);
+    double occupancyPercent = (double)(ViewBag.OccupancyPercent ?? 0.0);
+    var zones = ViewBag.Zones as List<string> ?? new List<string>();
+    int floorsCount = (int)(ViewBag.FloorsCount ?? 1);
+    string coordText = ViewBag.CoordText as string ?? "";
+    string planName = ViewBag.ServicePlanName as string ?? "Gói Tiêu chuẩn";
+    DateTime planExpiry = (DateTime)(ViewBag.ServicePlanExpiry ?? DateTime.Now.AddYears(1));
+    var incidents = ViewBag.IncidentLogs as List<ParkingSession> ?? new List<ParkingSession>();
+
+    var stBadge = Model.Status switch
+    {
+        ParkingLotStatuses.Approved => "bg-success",
+        ParkingLotStatuses.Pending => "bg-warning text-dark",
+        ParkingLotStatuses.Suspended => "bg-secondary",
+        _ => "bg-danger"
+    };
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        <a asp-action="Lots" class="text-decoration-none small"><i class="bi bi-arrow-left me-1"></i>Quay lại Danh sách bãi đỗ</a>
+        <div class="d-flex align-items-center gap-2 mt-1">
+            <h3 class="fw-bold mb-0">@Model.Name</h3>
+            <span class="badge @stBadge fs-6">@Model.Status</span>
+        </div>
+        <small class="text-muted"><i class="bi bi-geo-alt me-1"></i>@Model.Address &bull; Tọa độ: <code>@coordText</code></small>
+        @if (!string.IsNullOrWhiteSpace(Model.StatusReason))
+        {
+            <div class="small text-danger fw-semibold mt-1">Ghi chú trạng thái: @Model.StatusReason</div>
+        }
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+        @if (Model.Status == ParkingLotStatuses.Pending)
+        {
+            <form asp-action="ApproveLot" method="post">
+                <input type="hidden" name="id" value="@Model.Id" />
+                <button type="submit" class="btn btn-success"><i class="bi bi-check-lg me-1"></i>Duyệt hoạt động</button>
+            </form>
+            <form asp-action="RejectLot" method="post" class="d-flex gap-1">
+                <input type="hidden" name="id" value="@Model.Id" />
+                <input type="text" name="reason" class="form-control form-control-sm" maxlength="200" placeholder="Lý do trả hồ sơ" required />
+                <button type="submit" class="btn btn-outline-danger text-nowrap">Từ chối</button>
+            </form>
+        }
+        @if (Model.Status == ParkingLotStatuses.Approved || Model.Status == ParkingLotStatuses.Suspended)
+        {
+            <form asp-action="SuspendLot" method="post" class="d-flex gap-1" onsubmit="@(Model.Status == ParkingLotStatuses.Approved ? "return confirm('Tạm khóa bãi sẽ dừng nhận khách mới và chuyển các suất đang giữ sang hàng đợi xử lý. Tiếp tục?')" : "")">
+                <input type="hidden" name="id" value="@Model.Id" />
+                @if (Model.Status == ParkingLotStatuses.Approved)
+                {
+                    <input type="text" name="reason" class="form-control form-control-sm" maxlength="200" placeholder="Lý do tạm khóa" />
+                }
+                <button type="submit" class="btn text-nowrap @(Model.Status == ParkingLotStatuses.Suspended ? "btn-success" : "btn-outline-secondary")">
+                    <i class="bi @(Model.Status == ParkingLotStatuses.Suspended ? "bi-play-circle" : "bi-pause-circle") me-1"></i>
+                    @(Model.Status == ParkingLotStatuses.Suspended ? "Mở lại bãi" : "Tạm khóa bãi")
+                </button>
+            </form>
+        }
+    </div>
+</div>
+
+<!-- 4 Tabs quản lý chi tiết bãi đỗ -->
+<ul class="nav nav-tabs mb-4" id="lotAdminTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active fw-semibold" data-bs-toggle="tab" data-bs-target="#tab-general" type="button">
+            <i class="bi bi-info-circle me-1"></i>Thông tin chung & Trạng thái
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tab-owner" type="button">
+            <i class="bi bi-person-workspace me-1"></i>Chủ bãi (Owner) & Gói dịch vụ
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tab-staff" type="button">
+            <i class="bi bi-people me-1"></i>Nhân viên bãi (@Model.StaffMembers.Count)
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tab-ops" type="button">
+            <i class="bi bi-activity me-1"></i>Hạ tầng & Vận hành
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content">
+    <!-- TAB 1: Thông tin chung & Trạng thái bãi -->
+    <div class="tab-pane fade show active" id="tab-general">
+        <div class="row g-4">
+            <div class="col-md-7">
+                <div class="card border-0 rounded-4 h-100">
+                    <div class="card-body p-4">
+                        <h5 class="fw-bold mb-3">Thông tin cơ bản</h5>
+                        <ul class="list-group list-group-flush small">
+                            <li class="list-group-item d-flex justify-content-between px-0">
+                                <span class="text-muted">Tên bãi đỗ:</span><strong>@Model.Name</strong>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between px-0">
+                                <span class="text-muted">Địa chỉ:</span><strong>@Model.Address</strong>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between px-0">
+                                <span class="text-muted">Tọa độ bản đồ:</span><code>@coordText</code>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between px-0">
+                                <span class="text-muted">Giờ mở cửa:</span><strong>@Model.OpenHours</strong>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between px-0">
+                                <span class="text-muted">Trạng thái hoạt động:</span><span class="badge @stBadge">@Model.Status</span>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-5">
+                <div class="card border-0 rounded-4 h-100">
+                    <div class="card-body p-4">
+                        <h5 class="fw-bold mb-3">Quy mô & Bản đồ CAD</h5>
+                        <ul class="list-group list-group-flush small mb-3">
+                            <li class="list-group-item d-flex justify-content-between px-0">
+                                <span class="text-muted">Kích thước mặt bằng CAD:</span><strong>@(Model.UsesMap ? $"{Model.MapRows} × {Model.MapCols}" : "Đếm lượt")</strong>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between px-0">
+                                <span class="text-muted">Số tầng / Số khu vực:</span><strong>@floorsCount tầng &bull; @(zones.Any() ? string.Join(", ", zones) : "Tiêu chuẩn")</strong>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between px-0">
+                                <span class="text-muted">Tổng sức chứa:</span><strong class="text-primary">@totalSlots chỗ ô tô</strong>
+                            </li>
+                        </ul>
+                        @if (Model.UsesMap && Model.MapRows > 0 && Model.Status == ParkingLotStatuses.Approved)
+                        {
+                            <a asp-controller="Home" asp-action="IndoorMap" asp-route-id="@Model.Id" target="_blank" class="btn btn-outline-primary w-100">
+                                <i class="bi bi-diagram-3 me-1"></i>Xem bản đồ 2D/3D của bãi
+                            </a>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB 2: Tài khoản Chủ bãi (Owner) & Gói dịch vụ -->
+    <div class="tab-pane fade" id="tab-owner">
+        <div class="row g-4">
+            <div class="col-md-7">
+                <div class="card border-0 rounded-4 h-100">
+                    <div class="card-body p-4">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h5 class="fw-bold mb-0">Thông tin Chủ sở hữu (Owner)</h5>
+                            @if (Model.Owner != null)
+                            {
+                                <span class="badge @(Model.Owner.IsActive ? "bg-success" : "bg-danger")">
+                                    @(Model.Owner.IsActive ? "Đang hoạt động" : "Đã khóa")
+                                </span>
+                            }
+                        </div>
+
+                        @if (Model.Owner != null)
+                        {
+                            <ul class="list-group list-group-flush small mb-4">
+                                <li class="list-group-item d-flex justify-content-between px-0">
+                                    <span class="text-muted">Họ và tên:</span><strong>@Model.Owner.FullName</strong>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between px-0">
+                                    <span class="text-muted">Email đăng nhập:</span><strong>@Model.Owner.Email</strong>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between px-0">
+                                    <span class="text-muted">Số điện thoại (Hotline):</span><strong>@Model.Owner.Phone</strong>
+                                </li>
+                            </ul>
+
+                            <div class="d-flex flex-wrap gap-2">
+                                <form asp-action="ToggleUserFromLot" method="post">
+                                    <input type="hidden" name="userId" value="@Model.Owner.Id" />
+                                    <input type="hidden" name="lotId" value="@Model.Id" />
+                                    <button type="submit" class="btn btn-sm @(Model.Owner.IsActive ? "btn-outline-danger" : "btn-success")">
+                                        <i class="bi @(Model.Owner.IsActive ? "bi-lock" : "bi-unlock") me-1"></i>
+                                        @(Model.Owner.IsActive ? "Khóa tài khoản Chủ bãi" : "Mở khóa Chủ bãi")
+                                    </button>
+                                </form>
+
+                                <form asp-action="ResetOwnerPassword" method="post" class="d-flex gap-2">
+                                    <input type="hidden" name="userId" value="@Model.Owner.Id" />
+                                    <input type="hidden" name="lotId" value="@Model.Id" />
+                                    <input type="password" name="newPassword" minlength="8" maxlength="128" autocomplete="new-password" class="form-control form-control-sm" style="width: 140px;" placeholder="8–128 ký tự" required />
+                                    <button type="submit" class="btn btn-sm btn-outline-primary">
+                                        <i class="bi bi-key me-1"></i>Cấp lại mật khẩu
+                                    </button>
+                                </form>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-5">
+                <div class="card border-0 rounded-4 h-100">
+                    <div class="card-body p-4">
+                        @{
+                            var planDaysLeft = (int)Math.Ceiling((planExpiry - DateTime.Now).TotalDays);
+                            var planExpired = planExpiry <= DateTime.Now;
+                            var planSoon = !planExpired && planDaysLeft <= 7;
+                        }
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h5 class="fw-bold mb-0">Theo dõi Gói dịch vụ</h5>
+                            <a asp-action="ServicePlans" class="small text-decoration-none">Quản lý tất cả &rarr;</a>
+                        </div>
+                        <div class="p-3 bg-primary-subtle text-primary-emphasis rounded-3 border border-primary-subtle mb-3">
+                            <div class="small">Gói đang sử dụng</div>
+                            <div class="fs-5 fw-bold">@planName</div>
+                        </div>
+                        <ul class="list-group list-group-flush small mb-3">
+                            <li class="list-group-item d-flex justify-content-between px-0">
+                                <span class="text-muted">Ngày kích hoạt:</span><strong>@Model.CreatedAt.ToString("dd/MM/yyyy")</strong>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between px-0">
+                                <span class="text-muted">Hạn sử dụng:</span>
+                                <strong class="@(planExpired ? "text-danger" : planSoon ? "text-warning" : "text-success")">
+                                    @planExpiry.ToString("dd/MM/yyyy")
+                                    @(planExpired ? "(Đã hết hạn)" : planSoon ? $"(Sắp hết hạn - còn {planDaysLeft} ngày)" : $"(Còn {planDaysLeft} ngày)")
+                                </strong>
+                            </li>
+                        </ul>
+
+                        <form asp-action="UpdateServicePlan" method="post" class="border-top pt-3">
+                            <input type="hidden" name="parkingLotId" value="@Model.Id" />
+                            <input type="hidden" name="returnTo" value="LotDetails" />
+                            <div class="fw-semibold small mb-2">Cập nhật / Gia hạn nhanh</div>
+                            <div class="mb-2">
+                                @{
+                                    var activePackages = ViewBag.ServicePackages as List<ServicePackage> ?? new List<ServicePackage>();
+                                }
+                                <select name="packageId" class="form-select form-select-sm">
+                                    @foreach (var sp in activePackages)
+                                    {
+                                        <option value="@sp.PackageId" selected="@(Model.ServicePackageId == sp.PackageId)">
+                                            @sp.PackageName (@sp.Price.ToString("N0")đ)
+                                        </option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="d-flex gap-2 mb-2">
+                                <select name="addMonths" class="form-select form-select-sm">
+                                    <option value="0">Chỉ đổi gói</option>
+                                    <option value="1">+1 tháng</option>
+                                    <option value="6">+6 tháng</option>
+                                    <option value="12" selected>+12 tháng</option>
+                                </select>
+                                <button type="submit" class="btn btn-sm btn-primary text-nowrap">Lưu gói</button>
+                            </div>
+                            <input type="text" name="reason" class="form-control form-control-sm" minlength="3" maxlength="200" placeholder="Lý do điều chỉnh quản trị (không tính doanh thu)" required />
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB 3: Danh sách tài khoản Nhân viên (Staff) -->
+    <div class="tab-pane fade" id="tab-staff">
+        <div class="card border-0 rounded-4">
+            <div class="card-body p-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold mb-0">Nhân viên trực cổng do Chủ bãi quản lý</h5>
+                    <span class="text-muted small">Admin có quyền can thiệp khóa khẩn cấp khi phát hiện gian lận</span>
+                </div>
+
+                @if (!Model.StaffMembers.Any())
+                {
+                    <p class="text-muted mb-0">Bãi đỗ này chưa có tài khoản nhân viên nào.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Họ tên</th>
+                                    <th>Email / SĐT</th>
+                                    <th>Trạng thái</th>
+                                    <th class="text-end">Can thiệp khẩn cấp</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var st in Model.StaffMembers)
+                                {
+                                    <tr>
+                                        <td class="fw-semibold">@st.FullName</td>
+                                        <td class="small">@st.Email<br /><span class="text-muted">@st.Phone</span></td>
+                                        <td>
+                                            <span class="badge @(st.IsActive ? "bg-success" : "bg-danger")">
+                                                @(st.IsActive ? "Đang hoạt động" : "Đã bị khóa")
+                                            </span>
+                                        </td>
+                                        <td class="text-end">
+                                            <form asp-action="ToggleUserFromLot" method="post" class="d-inline">
+                                                <input type="hidden" name="userId" value="@st.Id" />
+                                                <input type="hidden" name="lotId" value="@Model.Id" />
+                                                <button type="submit" class="btn btn-sm @(st.IsActive ? "btn-outline-danger" : "btn-outline-success")">
+                                                    <i class="bi @(st.IsActive ? "bi-shield-exclamation" : "bi-unlock") me-1"></i>
+                                                    @(st.IsActive ? "Khóa khẩn cấp" : "Mở khóa")
+                                                </button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB 4: Hạ tầng & Vận hành (Chỉ xem / Giám sát) -->
+    <div class="tab-pane fade" id="tab-ops">
+        <div class="row g-4">
+            <div class="col-md-5">
+                <div class="card border-0 rounded-4 mb-4">
+                    <div class="card-body p-4">
+                        <h5 class="fw-bold mb-3">Tình trạng lấp đầy (Giám sát)</h5>
+                        <div class="d-flex justify-content-between small mb-1">
+                            <span>Đang có xe: <strong>@occupiedSlots / @totalSlots chỗ</strong></span>
+                            <strong>@occupancyPercent%</strong>
+                        </div>
+                        <div class="progress mb-3" style="height: 12px;">
+                            <div class="progress-bar bg-primary" style="width: @occupancyPercent%;"></div>
+                        </div>
+                        <div class="small text-success fw-semibold">@ViewBag.StateLabel</div>
+                    </div>
+                </div>
+
+                <div class="card border-0 rounded-4">
+                    <div class="card-body p-4">
+                        <h5 class="fw-bold mb-3">Bảng giá hiện hành</h5>
+                        <ul class="list-group list-group-flush small">
+                            <li class="list-group-item d-flex justify-content-between px-0">
+                                <span class="text-muted">Đơn giá Ô tô:</span><strong>@Model.PricePerUnit.ToString("N0")đ / @Model.UnitMinutes phút</strong>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between px-0">
+                                <span class="text-muted">Miễn phí đầu:</span><strong>@Model.GraceMinutes phút</strong>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between px-0">
+                                <span class="text-muted">Giá trần 24h:</span><strong>@(Model.MaxDailyPrice?.ToString("N0") ?? "Không")đ</strong>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between px-0">
+                                <span class="text-muted">Hạn ra cổng:</span><strong>@Model.ExitWindowMinutes phút</strong>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-7">
+                <div class="card border-0 rounded-4 h-100">
+                    <div class="card-body p-4">
+                        <h5 class="fw-bold mb-3">Hàng đợi Sự cố & Lịch sử xử lý tại bãi</h5>
+                        @{
+                            var lotIncidents = ViewBag.LotIncidents as List<Incident> ?? new List<Incident>();
+                        }
+                        @if (lotIncidents.Any())
+                        {
+                            <div class="table-responsive mb-3">
+                                <table class="table table-sm align-middle small">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Mã / Loại</th>
+                                            <th>Mô tả</th>
+                                            <th>Trạng thái</th>
+                                            <th>Kết luận</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var inc in lotIncidents)
+                                        {
+                                            <tr>
+                                                <td><code>#@inc.Id</code> · @inc.Kind</td>
+                                                <td>@inc.Summary</td>
+                                                <td><span class="badge @(inc.Status == IncidentStatuses.Resolved ? "bg-success" : "bg-warning text-dark")">@inc.Status</span></td>
+                                                <td>@(inc.Conclusion ?? "Đang chờ xử lý")</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                        @if (!incidents.Any())
+                        {
+                            <p class="text-muted small mb-0">Chưa ghi nhận sự cố hay thao tác xử lý tay nào tại bãi này.</p>
+                        }
+                        else
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-sm align-middle small">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Thời gian</th>
+                                            <th>Biển số</th>
+                                            <th>Trạng thái</th>
+                                            <th>Chi tiết / Người xử lý</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var log in incidents)
+                                        {
+                                            <tr>
+                                                <td class="text-muted">@log.UpdatedAt.ToString("dd/MM HH:mm")</td>
+                                                <td class="fw-bold">@log.LicensePlateNormalized</td>
+                                                <td><span class="badge bg-secondary">@log.Status</span></td>
+                                                <td>@log.Note</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
