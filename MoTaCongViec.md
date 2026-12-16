@@ -1,6 +1,6 @@
 # Chi tiết công việc từng Sprint
 
-[Trang dự án](README.md) · [Kiến trúc](sprints/03.md) · Kỳ báo cáo từ 02/11 đến 13/12/2026
+[Trang dự án](README.md) · [Kiến trúc](sprints/03.md) · [Kế hoạch đầy đủ đến bàn giao](PROJECT_PLAN.md)
 
 Hồ sơ bổ sung ngày 16/12/2026. Các tuần là kỳ phân nhóm theo kế hoạch. Phạm vi đóng Issue gồm tài liệu, thiết kế và đối chiếu mã.
 
@@ -75,3 +75,7 @@ Hồ sơ bổ sung ngày 16/12/2026. Các tuần là kỳ phân nhóm theo kế 
 **Kết quả cần đạt** · Sau khi đăng nhập, mỗi vai trò có màn hình riêng. Nhân viên thấy xe tại bãi mình và phân biệt xe đang gửi với xe đã trả phí nhưng chưa rời bãi.
 
 **Đối chiếu** · Mốc mã tham chiếu 3e55068 ngày 12/12 trong dự án nền. Phạm vi đối chiếu gồm Views/Admin, Views/Owner, Views/Staff, Controllers/StaffController.cs, Models/Entities.cs và Services/PricingService.cs. Đây là rà soát mã, chưa xác nhận chạy thử thực địa.
+
+## Sprint 7–9 và kiểm chứng thực địa
+
+Xem [danh sách Task, ước lượng, phụ thuộc và tiêu chí nghiệm thu](PROJECT_PLAN.md) cho phần còn lại.

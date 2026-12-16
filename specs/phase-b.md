@@ -1,0 +1,67 @@
+# Giai đoạn B · 16/12/2026
+
+[Theo dõi nghiệm thu](acceptance-register.md) · [Kế hoạch](completion-plan.md) · [Biên bản thực địa](field-check.md)
+
+**Lũy kế 50/53 ca đạt trong phạm vi demo.** Ba ca còn một phần là TC-002-5, TC-006-1 và TC-006-2. Số liệu này gồm bằng chứng trước đây và ba ca vừa hoàn tất, chưa chạy lại toàn bộ 53 ca trên cùng bản. Giữ 55/59 task gốc. Bốn task 001-T003, 002-T002, 002-T010 và 006-T002 chờ đo cổng, đường đi, ảnh và webcam. Các phần mềm khác tiếp tục phát triển với mẫu thay thế.
+
+## Đã chạy
+
+Build Release không lỗi, không cảnh báo. 72/72 kiểm tra Rules đạt. [Luồng Edge](../tests/Acceptance/phase-b.cjs) chạy trên SQL Server thử tách biệt. Đã dọn phiên thử. Không đổi schema, không cập nhật dữ liệu các bãi thật.
+
+| Ca | Bằng chứng |
+|---|---|
+| TC-005-3 | Đưa xe vào bằng luồng cổng, chỉnh giờ vào trong SQL thử về 21 giờ 59 gần nhất. Edge hiển thị xe ở mốc 22 giờ. SQL có một lượt. Không thay đồng hồ máy. Bảng bàn giao dựng lại ba mốc từ dữ liệu hiện có, không phải biên bản ký nhận. |
+| E01 | Cùng một lượt từ giữ suất qua OTP, đọc biển tổng hợp, xác nhận đến, vào, đổi giữa hai ô có đường đi, xem tuyến 2D tới ô mới, trả 20.000đ mô phỏng và ra. Không lưu ảnh. Thử từ chối quyền camera và xóa kết quả cũ khi đổi ảnh lỗi. |
+| E05 | Ngắt phản hồi sau khi tạo suất, tải lại và xác minh lại. Mã và hạn giữ nguyên. Khóa nhân viên rồi thử biểu mẫu đã mở. Bị từ chối. Khách hủy suất một lần. |
+
+**Ô đỗ** · Quan sát hai ô qua các lượt PARKING và PAID ở bốn mốc trước đổi, sau đổi, đã trả phí và đã ra. Khớp 8/8 với đáp án kịch bản gồm 3 có xe và 5 trống. Đây là phép thử trạng thái theo lượt. Chưa chạy mô hình phát hiện xe từ hình ảnh. Ô bảo trì và suất giữ chưa gán ô không phải bằng chứng có xe vật lý.
+
+**Định tuyến** · [Kiểm tra API](../tests/Acceptance/route-probe.cjs) từ chối thiếu tọa độ với HTTP 400. Lộ trình mẫu 12 phút cho giữ 17 phút. Hai truy vấn bằng tọa độ mẫu gần và xa đều không nhận được tuyến khả dụng, ứng dụng không cấp thời gian giữ. Chưa xác định nguyên nhân. Cần thử lại tuyến có kết quả và đối chiếu đúng chiều vào cổng. Chưa lấy GPS cá nhân. Giao diện yêu cầu vị trí mới, báo sai số GPS khi có và cho biết việc gửi tọa độ tới OSRM. Ghim kéo tay chỉ dùng chỉ đường.
+
+## OCR trên dữ liệu giả lập
+
+[Đo qua giao diện nhân viên](../tests/Acceptance/ocr-measure.cjs) với Edge và Tesseract tại máy. Canvas vẽ chữ Arial theo mẫu lặp giữa các nhóm. Không có cảnh xe, góc chụp phức tạp hay biển thật. Lần đầu 537 ms, loại khỏi trung vị thời gian nhưng vẫn tính đúng sai.
+
+| Điều kiện | Đúng toàn biển hoặc đúng âm | Trung vị sau lần đầu (ms) |
+|---|---:|---:|
+| Một dòng | 10/10 | 111 |
+| Hai dòng | 10/10 | 135,5 |
+| Tương phản thấp | 5/5 | 104 |
+| Làm mờ | 5/5 | 111 |
+| Trống hoặc chữ không phải biển | 10/10 | 66,5 |
+
+30/30 khớp toàn biển, 0/10 nhận nhầm ở mẫu âm. Không suy rộng sang camera thật. Không bật webcam trong đợt này. Khi bắt đầu đọc mới, giao diện xóa cả số điện thoại và lựa chọn lưu ảnh của lượt trước để tránh gán nhầm. Nhập điện thoại sau khi đọc.
+
+## Dựng lại và tích hợp nguồn mới
+
+Dùng [môi trường thử giai đoạn A](phase-a.md) với Edge, Playwright, biến đăng nhập thử và localhost cổng 5177. Dùng database mới cho mỗi nhóm có đổi mật khẩu. Chạy từ thư mục gốc.
+
+- Seed `--seed-demo --balanced` rồi chạy `node tests/Acceptance/phase-b.cjs`.
+- Trên bộ seed riêng chạy `node tests/Acceptance/route-probe.cjs`. Chỉ đặt `SP_SAMPLE_ROUTING=yes` khi cho phép gửi các điểm công cộng mẫu. Chạy `node tests/Acceptance/ocr-measure.cjs` để tạo bộ chữ trong bộ nhớ. Bỏ biến SP_OCR_MANIFEST khi chạy mẫu.
+- Chạy `node tests/Acceptance/evaluate.test.cjs` không cần máy chủ. Đã thử nhãn đúng, sai, thiếu, trùng, sai nguồn, tọa độ ngoài miền và khoảng cách đã biết. Đây là kiểm thử công thức. Chưa có số đo sai số cổng thực địa.
+
+### Dữ liệu và ranh giới tích hợp
+
+Mỗi lô chỉ dùng một nguồn. `synthetic` cho dữ liệu tạo bằng mã, `test` cho kịch bản kiểm thử hoặc dữ liệu công khai có quyền sử dụng, `field` cho dữ liệu khảo sát có xác minh. Người phụ trách lưu nguồn, quyền sử dụng, thời gian, thiết bị và phiên bản mô hình ngoài Git. Nhãn nguồn do người nhập khai báo, công cụ không xác minh giấy phép. Đợt này không lấy bộ dữ liệu bên ngoài.
+
+Ảnh và khung hình webcam đã dùng chung hàm recognize trong plate.js. Nguồn video tương lai có thể lấy khung hình theo thời điểm và chuyển thành ảnh cùng định dạng. Để đo ngoại tuyến, đặt SP_OCR_MANIFEST trỏ đến JSON bên ngoài repo cùng thư mục với tệp được phép dùng. Ví dụ định dạng giả lập sau chỉ mô tả cấu trúc.
+
+```json
+{"source":"synthetic","items":[{"file":"anh01.png","group":"single","expected":"37A12345"},{"file":"nen.jpg","group":"negative","expected":""}]}
+```
+
+Nhóm hợp lệ gồm single, double, dim, blur, negative. Dùng tên tệp đơn giản, ảnh PNG, JPEG hoặc WebP. So đáp án chuẩn với kết quả trước sửa tay. Báo riêng từng thiết bị và lần chạy. Chưa chạy với tệp ngoài.
+
+Đối với ô và cổng, bộ chuyển đổi từ camera, video, cảm biến hoặc bản đồ xuất quan sát để [bộ đánh giá](../tests/Acceptance/evaluate.cjs) đọc độc lập. Không ghi kết quả tự động vào lượt, thanh toán hoặc số chỗ trống. Dùng `node tests/Acceptance/evaluate.cjs reference.json observations.json`. Hai tệp cùng cấu trúc, cùng batch và source. Một bên do người kiểm chứng lập độc lập, một bên do hệ thống xuất. Ví dụ cấu trúc giả lập cho một bên.
+
+```json
+{"source":"synthetic","batch":"demo01","rows":[
+  {"id":"lot1-A2-frame001","kind":"slot","value":true},
+  {"id":"lot1-in-01","kind":"gate","value":{"lat":18.67,"lng":105.69}}
+]}
+```
+
+- Ghép bằng mã duy nhất gồm bãi, ô hoặc chiều cổng và mốc quan sát đồng bộ. Thiếu dự đoán được đếm riêng. Mã lạ, trùng hoặc lệch loại bị từ chối.
+- Với ô, true là có xe. Đếm TP, TN, FP, FN. Accuracy tính trên tất cả nhãn, recall gồm cả lần bỏ trống dự đoán có xe trong mẫu số. Precision tính trên dự đoán có xe. Mẫu số bằng 0 trả null.
+- Với cổng, đối chiếu tọa độ WGS84 của ghim với điểm khảo sát bằng Haversine. Báo số thiếu, trung bình, phân vị 95 và lớn nhất theo mét trên cặp đủ dữ liệu. Đo riêng chiều vào và ra. Độ gần không chứng minh tuyến lái xe đúng chiều.
+- Trước thử thực địa cần quyền sử dụng ảnh, đáp án độc lập, đồng bộ giờ, vùng quan sát từng ô, xác nhận cổng và chiều lưu thông. Chưa tích hợp luồng video liên tục hay bộ phát hiện ô tự động. Chốt ngưỡng nghiệm thu trước đợt đo thực địa.
