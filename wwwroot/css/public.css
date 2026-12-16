@@ -16,23 +16,25 @@
 #phone-view:hover,#view-map{color:var(--accent)}
 #parking{padding:0;--ink:#102642;overflow-wrap:anywhere}
 #parking .welcome{background:linear-gradient(90deg,#061935 3%,#081f40f2 24%,#0a2249ba 44%,#13274a30 79%),url(/images/parking-aerial.jpg) center 47%/cover;color:white}
-.welcome .wrap{position:relative;padding:52px 0 90px}
+.welcome .wrap{position:relative;padding:32px 0 62px}
 .eyebrow,.kicker{display:block;font-size:.8rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
 .eyebrow{color:#bcd5ff;margin-bottom:15px}
 .eyebrow i{color:#56e5cc;margin-right:5px}
-#parking h1,.about-sp h1{font-size:clamp(3rem,4.8cqw,4.5rem);font-weight:800;line-height:1.08;letter-spacing:-.042em;margin:0}
+#parking h1,.about-sp h1{font-size:clamp(2.1rem,3.6cqw,3.5rem);font-weight:800;line-height:1.08;letter-spacing:-.042em;margin:0}
 .welcome em{font-style:normal;color:#6cead7}
-#parking .welcome p{color:#ebf2ff;font-size:1.06rem;margin:18px 0 23px}
-.welcome svg{position:absolute;right:0;bottom:17%;width:44%;max-height:65%;overflow:visible;filter:drop-shadow(0 3px 6px #09234a66)}
-.hero-actions{flex-wrap:wrap}
-.hero-actions button{padding:11px 17px;border:1px solid #ffffff66;border-radius:11px;background:#10274670}
+#parking .welcome p{color:#ebf2ff;font-size:1.06rem;margin:10px 0 16px}
+.welcome svg{position:absolute;right:0;bottom:27%;width:34%;max-height:54%;overflow:visible;filter:drop-shadow(0 3px 6px #09234a66)}
+.hero-actions{flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.hero-actions button{padding:9px 14px;border:1px solid #cedff4;border-radius:11px;background:white;color:#124d9f}
 .hero-actions i{margin-right:5px}
-.hero-actions button:first-child,.hero-actions button:hover{background:white;color:#103158}
-.hero-actions button:first-child:hover{background:#d9ecff}
-#parking .sp-tools{position:relative;display:flex;margin:-40px auto 36px;padding:15px;gap:12px;border:1px solid #e7eaf2;box-shadow:0 9px 26px #0e335113}
+.hero-actions button:hover{background:#d9ecff}
+#parking :is(button,a,select,input):focus-visible{outline:3px solid #124d9f;outline-offset:2px}
+#parking .search-box input::placeholder{color:#51667a;opacity:1}
+#parking .sp-tools{position:relative;display:flex;margin:-40px auto 12px;padding:15px;gap:12px;border:1px solid #e7eaf2;box-shadow:0 9px 26px #0e335113}
 .search-box{flex:1 1 230px;min-width:0;padding-left:12px;color:#49729c;gap:0}
 #parking .search-box input{border:0;width:100%;min-width:0;color:#163557}
 #parking .sp-tools .btn,#parking .sp-tools select{min-height:49px}
+#parking .sp-tools .btn{transition:none}
 #parking .sp-tools select{width:auto;font-weight:500;color:#32485f;border-color:#dbe3ed;padding-right:36px}
 #parking .btn-primary{background-color:var(--accent);border-color:var(--accent)}
 #parking .btn-outline-primary{color:#1657be;border-color:#c2d5f1}
@@ -112,16 +114,19 @@ summary{font-weight:650}
  .nav-actions .entry i{display:none}
  #phone-view span{display:none}
  #phone-view{font-size:1.3rem}
- .welcome .wrap{padding:34px 0 68px}
- #parking h1{font-size:clamp(2.15rem,9cqw,3rem)}
+ .welcome .wrap{padding:18px 0 56px}
+ #parking h1{font-size:clamp(1.25rem,6.2cqw,2.15rem)}
  #parking .welcome p{font-size:.94rem;max-width:100%}
  #parking .welcome{background-image:linear-gradient(80deg,#061932fa,#0a203fd1 50%,#0a203f60),url(/images/parking-aerial.jpg)}
- .welcome svg{width:27%;bottom:55%}
+ .welcome svg,.welcome .eyebrow,#parking .welcome p{display:none}
+ .result-head{margin-bottom:10px;gap:4px}
+ #parking #source{font-size:.82rem}
+ #parking .sp-tools #gps:only-of-type{grid-column:1/-1}
  .eyebrow,.kicker{font-size:.72rem}
- .hero-actions{gap:7px}
- .hero-actions button{font-size:.82rem;min-height:44px;padding:8px 10px}
+ .hero-actions{gap:6px;margin-bottom:6px}
+ .hero-actions button{flex:auto;font-size:.8rem;min-height:44px;padding:6px}
  .hero-actions i{margin-right:1px}
- #parking .sp-tools{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:21px;padding:10px}
+ #parking .sp-tools{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:8px;padding:10px}
  #parking .sp-tools select{grid-column:1/-1;width:100%;min-height:42px}
  #parking .sp-tools .btn{min-height:44px;font-size:.84rem;padding:8px 3px}
  #parking input,#parking select{font-size:16px}
