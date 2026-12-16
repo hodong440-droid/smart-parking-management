@@ -40,6 +40,42 @@
     </div>
 </header>
 
+@if (ViewBag.HoldReviews is List<SmartParking.Controllers.OwnerController.HoldReview> reviews && reviews.Count > 0)
+{
+    <section class="card border-warning p-3 mb-3" aria-labelledby="reviews">
+        <h2 class="h5" id="reviews">Suất tại cổng chờ đối chiếu (@reviews.Count)</h2>
+        @foreach (var item in reviews)
+        {
+            <form asp-action="ReviewArrival" method="post" class="border-top pt-2 mb-2"
+                  onsubmit="return confirm('Đã xác minh với nhân viên cổng và muốn lưu kết luận này?')">
+                <input type="hidden" name="lotId" value="@item.LotId" />
+                <input type="hidden" name="incidentId" value="@item.Id" />
+                <input type="hidden" name="version" value="@item.Version" />
+                <strong>@item.LotName · @item.Plate</strong> · @item.Reason
+                <div class="row g-2 mt-1">
+                    <div class="col-md-5">
+                        <select class="form-select" required name="resolution" aria-label="Kết quả đối chiếu @item.Plate">
+                            <option value="">Chọn kết quả đã xác minh</option>
+                            @if (item.Status == Reservation.Used)
+                            {
+                                <option value="@IncidentResolutions.Reconciled">Đã có lượt #@item.SessionId · Đóng sự cố</option>
+                            }
+                            else
+                            {
+                                <option value="@IncidentResolutions.ConfirmEntered">Nhận xe tại cổng · Tính giờ từ bây giờ</option>
+                                <option value="@IncidentResolutions.ConfirmNotEntered">Xe chưa vào · Trả suất</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-5"><input required class="form-control" name="conclusion" minlength="3" maxlength="160"
+                        aria-label="Lý do đối chiếu @item.Plate" placeholder="Ghi kết quả xác minh tại cổng" /></div>
+                    <div class="col-md-2"><button class="btn btn-primary">Xác nhận</button></div>
+                </div>
+            </form>
+        }
+    </section>
+}
+
 <!-- 4 KPI Cards -->
 <div class="row g-3 mb-4 metrics">
     <div class="col-md-3">

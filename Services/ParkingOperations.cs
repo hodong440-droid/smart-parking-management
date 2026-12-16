@@ -120,6 +120,8 @@ public class ParkingOperations(AppDbContext db, PricingService pricing, GuestAcc
             i.TargetType == "Reservation" && i.TargetId == hold.Id &&
             (i.Status == IncidentStatuses.Open || i.Status == IncidentStatuses.InProgress));
 
+        if (inc?.Resolution == IncidentResolutions.EscalateOwner)
+            throw new ParkingRule("Suất đang chờ chủ bãi đối chiếu.");
         if (hold.Status == Reservation.Used)
             throw new ParkingRule("Suất đã chuyển thành lượt gửi, không thể hủy.");
         if (hold.Status == Reservation.Expired)
@@ -346,19 +348,31 @@ public class ParkingOperations(AppDbContext db, PricingService pricing, GuestAcc
         return inc;
     });
 
-    public Task<string> ResolveIncident(int lotId, long incidentId, Guid version, string resolution, string? conclusion, int actorId, bool isOwnerOrAdmin = false) => Write(async () =>
+    public Task<string> ResolveIncident(int lotId, long incidentId, Guid version, string resolution, string? conclusion, int actorId, bool asOwner = false) => Write(async () =>
     {
         var utc = DateTime.UtcNow;
-        var clean = CleanReason(conclusion, 3, 200);
+        var clean = CleanReason(conclusion, 3, asOwner ? 160 : 200);
         var inc = await db.Incidents.SingleOrDefaultAsync(i => i.Id == incidentId && i.ParkingLotId == lotId)
             ?? throw new ParkingRule("Không tìm thấy sự cố tại bãi này.");
         if (inc.Status == IncidentStatuses.Resolved || inc.Version != version)
             throw new ParkingRule("Sự cố đã được xử lý hoặc cập nhật bởi người khác. Vui lòng tải lại.");
 
+        var escalated = inc.Status == IncidentStatuses.InProgress &&
+            inc.Resolution == IncidentResolutions.EscalateOwner;
+        if (asOwner)
+        {
+            if (!escalated || inc.TargetType != "Reservation" || inc.Kind != IncidentKinds.ArrivedOverdue ||
+                !await db.ParkingLots.AnyAsync(l => l.Id == lotId && l.OwnerId == actorId))
+                throw new ParkingRule("Không có suất cần đối chiếu tại bãi của bạn.");
+        }
+        else if (escalated && inc.TargetType == "Reservation")
+            throw new ParkingRule("Suất đang chờ chủ bãi đối chiếu.");
+
         if (resolution == IncidentResolutions.EscalateOwner)
         {
-            if (inc.Status == IncidentStatuses.InProgress && inc.Resolution == IncidentResolutions.EscalateOwner && !isOwnerOrAdmin)
-                throw new ParkingRule("Sự cố đã được chuyển chủ bãi đối chiếu.");
+            if (inc.TargetType == "Reservation" && inc.Kind != IncidentKinds.ArrivedOverdue)
+                throw new ParkingRule("Chỉ chuyển chủ bãi đối chiếu suất đã đến cổng.");
+            if (escalated) throw new ParkingRule("Sự cố đã được chuyển chủ bãi đối chiếu.");
             inc.Status = IncidentStatuses.InProgress;
             inc.ClaimedById = actorId;
             inc.Resolution = IncidentResolutions.EscalateOwner;
@@ -371,10 +385,14 @@ public class ParkingOperations(AppDbContext db, PricingService pricing, GuestAcc
         if (inc.TargetType == "Reservation")
         {
             var hold = await db.Reservations.SingleOrDefaultAsync(r => r.Id == inc.TargetId && r.ParkingLotId == lotId);
-            if (hold != null)
+            if (hold == null) throw new ParkingRule("Không tìm thấy suất cần đối chiếu.");
+            if (hold.Status == Reservation.Used)
             {
-                if (hold.Status == Reservation.Used)
+                if (!asOwner || resolution != IncidentResolutions.Reconciled || hold.SessionId == null)
                     throw new ParkingRule("Suất đã chuyển thành lượt gửi, không thể hủy.");
+            }
+            else
+            {
                 if (hold.Status == Reservation.Expired)
                 {
                     actualResolution = IncidentResolutions.ExpiredBeforeAction;
@@ -384,6 +402,13 @@ public class ParkingOperations(AppDbContext db, PricingService pricing, GuestAcc
                     if (resolution != IncidentResolutions.CancelHold)
                         throw new ParkingRule("Chọn đúng kết luận cho suất đang giữ.");
                     hold.Status = Reservation.Cancelled;
+                    hold.ResolutionReason = clean;
+                    hold.ResolvedById = actorId;
+                    hold.ResolvedUtc = utc;
+                }
+                else if (hold.Status == Reservation.Arrived && asOwner && resolution == IncidentResolutions.ConfirmEntered)
+                {
+                    await EnterCore(lotId, hold.Plate, hold.Code, null, $"Đối chiếu #{inc.Id}: {clean}", null, null, hold.Id);
                     hold.ResolutionReason = clean;
                     hold.ResolvedById = actorId;
                     hold.ResolvedUtc = utc;
@@ -404,7 +429,7 @@ public class ParkingOperations(AppDbContext db, PricingService pricing, GuestAcc
         }
         else if (inc.TargetType == "ParkingSession" && inc.Kind == IncidentKinds.StaleSession)
         {
-            if (resolution != IncidentResolutions.VerifiedStillParked && !isOwnerOrAdmin)
+            if (resolution != IncidentResolutions.VerifiedStillParked)
                 throw new ParkingRule("Không tự đóng lượt quá giờ; hãy xác nhận xe vẫn đỗ hoặc chuyển chủ bãi.");
             var s = await db.ParkingSessions.SingleOrDefaultAsync(x => x.Id == inc.TargetId && x.ParkingLotId == lotId);
             if (s != null && (s.Status == SessionStatuses.Parking || s.Status == SessionStatuses.Paid))
@@ -424,13 +449,27 @@ public class ParkingOperations(AppDbContext db, PricingService pricing, GuestAcc
         return "Đã lưu kết luận sự cố.";
     });
 
-    public Task<ParkingSession> Enter(int lotId,string raw,Guid? code,string? image=null,string? note=null,string? phone=null,byte[]? photo=null) => Write(async () =>
+    public Task<ParkingSession> Enter(int lotId,string raw,Guid? code,string? image=null,string? note=null,string? phone=null,byte[]? photo=null) =>
+        Write(() => EnterCore(lotId, raw, code, image, note, phone, photo, null));
+
+    // The caller owns the capacity lock and transaction, including incident resolution.
+    private async Task<ParkingSession> EnterCore(int lotId, string raw, Guid? code, string? image,
+        string? note, string? phone, byte[]? photo, long? reconciledHoldId)
     {
         var lot=await Lot(lotId);
         var plate=Plate(raw);
         var utc=DateTime.UtcNow;
         var hold=lot.Reservations.SingleOrDefault(r=>r.Plate==plate && r.Active(utc));
-        if (!Availability.CanAdmit(lot, hold, utc))
+        if (reconciledHoldId.HasValue)
+        {
+            if (hold?.Id != reconciledHoldId || hold?.Status != Reservation.Arrived ||
+                !Availability.CanAdmit(lot, null, utc))
+                throw new ParkingRule("Chỉ ghi nhận xe sau đối chiếu khi bãi đang mở nhận và suất vẫn ở cổng.");
+        }
+        else if (hold != null && await db.Incidents.AnyAsync(i => i.ParkingLotId == lotId &&
+            i.TargetType == "Reservation" && i.TargetId == hold.Id && i.Status != IncidentStatuses.Resolved))
+            throw new ParkingRule("Suất có sự cố chưa giải quyết. Hãy hoàn tất đối chiếu trước khi nhận xe.");
+        else if (!Availability.CanAdmit(lot, hold, utc))
             throw new ParkingRule(hold?.Status == Reservation.Arrived && hold.ExpiresUtc <= utc
                 ? "Đã quá hạn đối chiếu. Nhân viên cần xử lý suất đã đến trước khi nhận xe."
                 : "Bãi chưa mở nhận xe.");
@@ -463,7 +502,7 @@ public class ParkingOperations(AppDbContext db, PricingService pricing, GuestAcc
             hold.Session=session;
         }
         return session;
-    });
+    }
 
     public Task<decimal> Collect(int lotId,long sessionId,int actor,decimal expected,string method) => Write(async () =>
     {

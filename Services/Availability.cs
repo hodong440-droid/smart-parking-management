@@ -102,6 +102,7 @@ public record Availability(int Total, int Free, int Held, int Inside, int Blocke
     public static bool CanAdmit(ParkingLot lot, Reservation? hold, DateTime utc)
     {
         if (lot.Status != ParkingLotStatuses.Approved) return false;
+        if (hold?.Status == Reservation.Arrived && hold.ExpiresUtc <= utc) return false;
         if (Open(lot.OpenHours, utc.ToLocalTime())) return true;
         return hold?.Status == Reservation.Arrived && hold.ArrivedUtc.HasValue && hold.ExpiresUtc > utc &&
             Open(lot.OpenHours, DateTime.SpecifyKind(hold.ArrivedUtc.Value, DateTimeKind.Utc).ToLocalTime());

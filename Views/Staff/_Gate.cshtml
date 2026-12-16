@@ -79,11 +79,20 @@
     @foreach(var h in holds)
     {
         var arrived = h.Status==Reservation.Arrived;
+        var escalated = ((List<Incident>)ViewBag.OpenIncidents).Any(i => i.TargetType == "Reservation" &&
+            i.TargetId == h.Id && i.Resolution == IncidentResolutions.EscalateOwner);
         var overdue=arrived && h.ExpiresUtc<=DateTime.UtcNow;
         <div class="border-top py-2 d-flex flex-wrap gap-2 align-items-center">
             <b>@h.Plate</b>
             <span class="hold-status">@(overdue?"Cần đối chiếu":arrived?"Đã đến":"Đang giữ") · @DateTime.SpecifyKind(h.ExpiresUtc,DateTimeKind.Utc).ToLocalTime().ToString("HH:mm:ss")</span>
+            @if (escalated)
+            {
+                <span class="badge bg-warning text-dark">Chờ chủ bãi đối chiếu</span>
+            }
+            else if (!overdue)
+            {
             <button type="button" class="btn btn-sm btn-outline-primary use-hold" data-plate="@h.Plate">Chọn biển số</button>
+            }
             @if(!arrived && !suspended){
                 <form method="post" asp-action="Arrival" class="hold-arrival d-inline">
                     <input type="hidden" name="expectedLotId" value="@lot.Id"/>
@@ -91,7 +100,7 @@
                     <button class="btn btn-sm btn-primary">Đã đến cổng</button>
                 </form>
             }
-            @if(arrived || suspended || !state.Verified){
+            @if(!escalated && (arrived || suspended || !state.Verified)){
                 <form method="post" asp-action="ResolveHold" class="d-inline-flex flex-wrap gap-1 align-items-center">
                     <input type="hidden" name="expectedLotId" value="@lot.Id"/>
                     <input type="hidden" name="code" value="@h.Code"/>

@@ -27,6 +27,20 @@ public class OwnerController : Controller
 
     private int CurrentUserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
+    public record HoldReview(long Id, Guid Version, int LotId, string LotName,
+        string Plate, string Status, long? SessionId, string? Reason);
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ReviewArrival(int lotId, long incidentId, Guid version,
+        string resolution, string? conclusion)
+    {
+        if (resolution is not (IncidentResolutions.ConfirmEntered or IncidentResolutions.ConfirmNotEntered or IncidentResolutions.Reconciled))
+            throw new ParkingRule("Vui lòng chọn kết quả đối chiếu.");
+        TempData["Success"] = await _ops.ResolveIncident(lotId, incidentId, version, resolution,
+            conclusion, CurrentUserId, asOwner: true);
+        return RedirectToAction(nameof(Index), new { lotId });
+    }
+
     // 1. TỔNG QUAN & DOANH THU
     [HttpGet]
     public async Task<IActionResult> Index(int? lotId = null)
@@ -43,6 +57,16 @@ public class OwnerController : Controller
 
         var scopedLots = lotId.HasValue ? lots.Where(l => l.Id == lotId.Value).ToList() : lots;
         var lotIds = scopedLots.Select(l => l.Id).ToList();
+
+        ViewBag.HoldReviews = await (
+            from incident in _context.Incidents.AsNoTracking()
+            join hold in _context.Reservations on incident.TargetId equals hold.Id
+            where lotIds.Contains(incident.ParkingLotId) && incident.ParkingLotId == hold.ParkingLotId
+                && incident.TargetType == "Reservation" && incident.Kind == IncidentKinds.ArrivedOverdue
+                && incident.Status == IncidentStatuses.InProgress && incident.Resolution == IncidentResolutions.EscalateOwner
+            orderby incident.CreatedUtc
+            select new HoldReview(incident.Id, incident.Version, hold.ParkingLotId, hold.ParkingLot.Name,
+                hold.Plate, hold.Status, hold.SessionId, incident.Conclusion)).ToListAsync();
 
         var allSessions = await _context.ParkingSessions.AsNoTracking()
             .Where(s => lotIds.Contains(s.ParkingLotId))
