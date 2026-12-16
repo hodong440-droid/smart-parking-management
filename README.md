@@ -3,7 +3,7 @@
 **Hệ thống quản lý nhiều bãi đỗ ô tô** · Đồ án thực tập chuyên ngành Công nghệ thông tin
 **Người thực hiện** · Hồ Sỹ Đông · [@hodong440-droid](https://github.com/hodong440-droid)
 
-[Hướng dẫn chạy](HUONG_DAN.md) · [Công việc Sprint 1–6](MoTaCongViec.md) · [Kế hoạch đến bàn giao](PROJECT_PLAN.md) · [GitHub Issues](https://github.com/hodong440-droid/smart-parking-management/issues?q=is%3Aissue)
+[Hướng dẫn chạy](HUONG_DAN.md) · [Công việc Sprint 1–6](MoTaCongViec.md) · [Kế hoạch bàn giao](PROJECT_PLAN.md) · [Ba đợt mở rộng](PROJECT_PLAN.md#mo-rong) · [GitHub Issues](https://github.com/hodong440-droid/smart-parking-management/issues?q=is%3Aissue)
 
 ## Bài toán
 

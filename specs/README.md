@@ -2,6 +2,8 @@
 
 [Chạy dự án](../HUONG_DAN.md) · [Kế hoạch](../PROJECT_PLAN.md) · [Nguyên tắc](../.specify/memory/constitution.md) · [Quyết định nghiệp vụ](decisions.md)
 
+[Kế hoạch mở rộng M1–M3](../PROJECT_PLAN.md#mo-rong) · So sánh bãi và lịch sử xe, điều hành thời gian thực, mô phỏng nhiều bãi. Đây là phạm vi dự kiến triển khai.
+
 ## Thiết kế và kiểm thử
 
 | Nội dung | Tài liệu |

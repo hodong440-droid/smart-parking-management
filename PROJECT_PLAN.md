@@ -1,4 +1,4 @@
-# SmartParking · Kế hoạch công việc đến khi bàn giao
+# SmartParking · Kế hoạch bàn giao và mở rộng
 
 [Trang dự án](README.md) · [Chi tiết Sprint 1–6](MoTaCongViec.md) · [Hồ sơ 12 tính năng](specs/README.md) · [Bảng nghiệm thu](specs/acceptance-register.md)
 
@@ -8,7 +8,7 @@ Mã được công bố tập trung tại [04a6374](https://github.com/hodong440
 
 ## 1. Kế hoạch tối ưu sau rà soát bản 0fcc8b3
 
-**Mục tiêu** · Đóng ba lỗi đã tái hiện trước khi chốt bản demo. Giữ ASP.NET Core MVC, SQL Server và quy trình gửi xe không vé. Ưu tiên đúng lượt, đúng bãi và đúng số tiền. Các ô chưa đánh dấu là việc dự kiến.
+**Bước tiếp theo** · Sprint 7 đã hoàn thành trong phạm vi demo. Bắt đầu B01, sau đó B02–B03 và C01–C02, nghiệm thu tại #9. Xem [ba đợt mở rộng đã duyệt](#mo-rong). Giữ ASP.NET Core MVC, SQL Server và quy trình gửi xe không vé. Ưu tiên đúng lượt, đúng bãi và đúng số tiền. Các ô chưa đánh dấu là việc dự kiến.
 
 | Mốc đề xuất | Phạm vi | Giờ công | Điều kiện chuyển bước |
 |---|---|---:|---|
@@ -16,7 +16,7 @@ Mã được công bố tập trung tại [04a6374](https://github.com/hodong440
 | 21–27/12 · Sprint 8 | B01–B03, C01–C02 và [#9](https://github.com/hodong440-droid/smart-parking-management/issues/9) | 26–39 | Đối soát đúng, có số đo hiệu năng và kết quả nghiệm thu cùng phiên bản. |
 | 28/12–03/01 · Sprint 9 | [#10](https://github.com/hodong440-droid/smart-parking-management/issues/10) | 10–14 | Cài lại được, khôi phục được và diễn tập đủ ba tình huống. |
 
-**Tổng còn lại cho bản demo** · 52–78 giờ cho một người, đã bao gồm #8–#10 và chưa cộng #7 đã xong. Đây là ước lượng theo phạm vi, chưa phải cam kết ngày hoàn thành. Nếu thiếu thời gian, hoãn tách mã diện rộng và cải tiến hình thức. Giữ các kiểm tra cổng, tiền, quyền và khôi phục. Đo thực địa theo #11 riêng khi đủ dữ liệu.
+**Khối lượng dự kiến cho một người** · Còn 36–53 giờ cho Sprint 8 và 9. Ba đợt mở rộng thêm 34–54 giờ, tổng cộng 70–107 giờ nếu làm đủ cả hai phần. Các số này chưa tính khảo sát #11, R01–R02 và các tính năng chờ điều kiện. Không cộng lại Sprint 7 đã hoàn thành. Lịch triển khai mở rộng chưa chốt ngày.
 
 ### Sprint 7 · Sửa lỗi trước khi tối ưu
 
@@ -44,10 +44,49 @@ Tổng 6–9 giờ để đo, sửa điểm tốn kém nhất và tạo kiểm t
 - [ ] **C01 · 4–6 giờ**. Dùng dữ liệu giả 3, 30, 100 bãi, cùng kịch bản và phần cứng trước/sau. Đo số truy vấn, số dòng, bộ nhớ, trung vị, p95 và thời gian chờ khóa ở trang chủ, dashboard, giữ suất và nhận xe. Ưu tiên tổng hợp ở SQL tại [OwnerController](Controllers/OwnerController.cs), chỉ tải 7 ngày cho biểu đồ. Kiểm tra chi phí tải sơ đồ mỗi 30 giây, truy vấn ô cùng thiết bị và đối soát toàn lịch sử. Công bố bảng đo và chọn thay đổi có hiệu quả, số chỗ và sổ thu phải khớp trước/sau. Chưa chia khóa ghi toàn hệ thống nếu chưa chứng minh nút thắt và bảo toàn tranh suất liên bãi.
 - [ ] **C02 · 2–3 giờ**. Cố định phiên bản công cụ kiểm thử, thêm lệnh chạy nhanh và GitHub Actions cho build Release, Rules, kiểm tra cú pháp JS và bộ đánh giá ngoại tuyến trên mỗi PR. Kiểm tra xử lý lỗi bằng một ca thất bại có chủ ý trên nhánh thử. Bộ SQL và Edge chạy tách biệt theo #9, không dùng cấu hình cá nhân.
 
+<a id="mo-rong"></a>
+
+### Ba đợt mở rộng đã duyệt
+
+Bắt đầu sau khi #9 có bản ứng viên ổn định. Ưu tiên M1.1 và M1.2 để có thể trình diễn ngay tình huống hết suất. Giữ lịch đóng gói #10. Nếu một phần chưa qua kiểm thử khi chốt bản demo, giữ bản ổn định và chuyển phần đó sang lần phát hành tiếp theo. Mỗi phần đưa vào bản bàn giao đều cần chạy lại các ca bị ảnh hưởng và cập nhật tài liệu trước khi tạo tag.
+
+| Đợt | Công việc và phụ thuộc | Giờ công dự kiến | Kết quả có thể trình diễn |
+|---|---|---:|---|
+| [#15](https://github.com/hodong440-droid/smart-parking-management/issues/15) · M1 | Sau #9, dùng quy tắc phí và sức chứa hiện có | 10–16 | Hai khách tranh suất cuối, khách còn lại chọn bãi khác. Nhân viên đối chiếu được lượt. |
+| [#16](https://github.com/hodong440-droid/smart-parking-management/issues/16) · M2 | Sau M1, dùng các mốc sự kiện và số đo C01 | 14–22 | Hai bãi cập nhật độc lập. Chủ bãi xem được giờ cao điểm và cảnh báo đúng phạm vi. |
+| [#17](https://github.com/hodong440-droid/smart-parking-management/issues/17) · M3 | Sau M2, dùng SQL thử và quy trình khôi phục của #9 | 10–16 | Diễn tập đồng bộ trên màn hình khách, nhân viên và quản trị. |
+
+**M1 · Chọn bãi và đối chiếu lượt** · Đặc tả [001](specs/001-lot-availability/spec.md), [002](specs/002-nearby-reservation/spec.md), [008](specs/008-fees-payments/spec.md) và [011](specs/011-admin-audit/spec.md).
+
+- [ ] **M1.1 · 4–6 giờ** · Nhập số phút dự kiến gửi một lần, so sánh số chỗ, thời gian lái xe và phí tại từng bãi. Dùng PricingService cho cả báo giá và thu phí. Gắn nhãn gần nhất theo tuyến, rẻ nhất theo tổng phí. Gợi ý cân bằng bằng cách chọn bãi rẻ nhất trong nhóm đến chậm hơn bãi nhanh nhất tối đa 5 phút, nếu bằng giá ưu tiên đến sớm. Đây là ngưỡng đề xuất có thể điều chỉnh. Bãi thiếu tuyến vẫn hiện giá, không gợi ý giữ. Thử đúng phút miễn phí, vượt một phút, trần ngày và đổi giá.
+- [ ] **M1.2 · 3–5 giờ** · Khi xác nhận thất bại vì hết chỗ hoặc bãi tạm khóa, cập nhật sức chứa, giữ bộ lọc và gợi ý tối đa ba bãi đủ điều kiện. Chỉ tạo yêu cầu mới khi khách chọn lại, kiểm tra lại tuyến, giờ mở, sức chứa và OTP đúng bãi. Nếu mất phản hồi, tra lại kết quả cũ trước. Thử hai khách đồng thời và gửi lặp, kiểm tra mỗi xe chỉ có một suất còn hiệu lực.
+- [ ] **M1.3 · 3–5 giờ** · Hiển thị các mốc đặt, đến, nhận xe, gán hoặc đổi ô, thu tiền và ra theo mã xe cố định và từng lượt. Dùng dữ liệu đã có, không tự điền sự kiện thiếu. Nhân viên xem lượt phục vụ tại bãi được giao, chủ xem bãi mình. Khách tra từng lượt theo D05, không công khai lịch sử theo biển. Thử xe không có điện thoại và xe từng gửi ở hai bãi khác chủ.
+
+**M2 · Điều hành nhiều bãi** · Đặc tả [003](specs/003-access-control/spec.md), [009](specs/009-reporting/spec.md) và [012](specs/012-exceptions/spec.md).
+
+- [ ] **M2.1 · 6–9 giờ** · Bản đồ và bảng số liệu nhận thông báo SignalR sau khi giao dịch thành công. Tải lại dữ liệu từ API đã phân quyền. Tách số liệu công khai khỏi sự kiện nội bộ, kiểm tra lại quyền khi kết nối lại hoặc chuyển bãi. Khi mất kết nối, hiện thời điểm đồng bộ và dùng cơ chế làm mới định kỳ. Thử vào, ra, hủy, đổi ô, khóa bãi và nhận sự kiện lặp. Số liệu cuối phải khớp SQL.
+- [ ] **M2.2 · 4–6 giờ** · Trung tâm thông báo cho bãi sắp đầy, đầy, suất quá hạn và lệch sức chứa. Đề xuất cảnh báo khi còn trên 0 và tối đa 10% tổng sức chứa sử dụng được. Gộp theo bãi và loại cảnh báo, cho đánh dấu đã đọc riêng từng người. Chỉ đóng sự cố qua quy trình nghiệp vụ. Thử mất mạng, kết nối lại và bãi hết cảnh báo.
+- [ ] **M2.3 · 4–7 giờ** · Thống kê giờ cao điểm theo múi giờ Việt Nam. Tính tỷ lệ lấp đầy bằng tổng phút xe chiếm chỗ chia tổng phút chỗ có thể phục vụ trong kỳ. Tách suất giữ khỏi xe đang đỗ. Xe đã thanh toán chưa ra vẫn chiếm chỗ. Khi thiếu lịch sử sức chứa hoặc mẫu số bằng 0, báo thiếu dữ liệu. Thử lượt qua đêm và ô bảo trì giữa giờ.
+
+**M3 · Mô phỏng và diễn tập** · Dùng [luồng nghiệp vụ](specs/workflows.md) và [quy trình kiểm thử](specs/testing.md).
+
+- [ ] **M3.1 · 4–6 giờ** · Tạo bảng điều khiển chỉ dành cho môi trường demo và database mẫu riêng. Cho chạy, tạm dừng, đổi tốc độ phát sự kiện ×1, ×5, ×10. Phân biệt tốc độ phát với đồng hồ tính phí. Gọi dịch vụ nghiệp vụ như giao diện thật, không sửa trực tiếp số chỗ.
+- [ ] **M3.2 · 4–6 giờ** · Kịch bản có thể lặp lại cho bãi thường và bãi có sơ đồ, gồm cao điểm, bãi đầy, OCR cần xác minh, tạm khóa khi có khách và khôi phục kết nối. Đối chiếu suất, lượt, ô và tiền ở ba màn hình. Gắn nhãn mô phỏng, không dùng kết quả làm độ chính xác thực địa.
+- [ ] **M3.3 · 2–4 giờ** · Khôi phục theo mã lần chạy trong database thử. Kiểm tra từ chối trên cấu hình vận hành, chạy lại hai lần cùng dữ liệu đầu vào và so số dư cuối. Ghi video cùng biên bản diễn tập.
+
+**Cách triển khai** · Trước mỗi đợt, cập nhật spec, plan và tasks của tính năng liên quan. Kiểm tra dữ liệu hiện có trước khi đề xuất migration. Nếu cần thêm bảng, chỉ thử trên SQL tách biệt, có phương án khôi phục. Khi đóng Issue, gắn commit, kết quả đã đo và giới hạn còn lại. Báo cáo trước 14 giờ thứ Bảy theo phần thực sự hoàn thành.
+
+### Phần chờ điều kiện
+
+- [ ] **Dự báo còn chỗ khi đến** · Sau M2.3 và khi có đủ lịch sử đã kiểm chứng. So với cách lấy số chỗ hiện tại trên tập kiểm tra theo thời gian. Kết quả chỉ để tham khảo, không dùng cấp suất. Chưa lập lịch huấn luyện mô hình.
+- [ ] **Giao diện sáng và tối** · Sau B03, chuẩn hóa màu dùng chung, kiểm tra độ tương phản, biểu đồ, bản đồ và tiêu điểm bàn phím ở cả hai chế độ.
+- [ ] **PWA** · Sau khi ổn định luồng mất mạng. Thử cài trên điện thoại, chỉ lưu tài nguyên công khai tĩnh. Không lưu OTP, dữ liệu lượt, giao dịch hoặc dùng sức chứa cũ để nhận đặt chỗ ngoại tuyến.
+- Tiếp tục hoãn ứng dụng di động riêng, chatbot, nhận diện khuôn mặt, barie và cảm biến thật. SMS, thanh toán thật và camera liên tục thuộc R02.
+
 ### Sau bản demo · Cải tiến có điều kiện
 
-- [ ] **R01 · Tách mã theo phạm vi thay đổi**. Khi các ca hồi quy đã ổn định, tách JavaScript vẽ 2D, 3D và tìm đường khỏi [IndoorMap](Views/Home/IndoorMap.cshtml). Tách gia hạn và sự cố khỏi ParkingOperations, chia OwnerController theo nghiệp vụ, thay ViewBag ở màn hình hay thay đổi bằng ViewModel. Mỗi lần chỉ tách một phần và so kết quả trước/sau. Giữ ranh giới giao dịch chung.
-- [ ] **R02 · Trước vận hành thật**. Chốt thời hạn giữ ảnh khi lượt treo và nhật ký. Thử khởi động lại, nhiều máy chủ, lỗi dịch vụ và khôi phục sao lưu. Đánh giá lưu trạng thái OTP dùng chung nếu triển khai nhiều máy. Tách cấu hình mô phỏng, theo dõi tác vụ nền và rà soát quyền. Chỉ lập lịch tích hợp SMS, thanh toán thật hoặc camera liên tục sau khi chốt phạm vi.
+- [ ] **R01 · Tách mã theo phạm vi thay đổi**. Khi các ca hồi quy đã ổn định, tách JavaScript vẽ 2D, 3D và tìm đường khỏi [IndoorMap](Views/Home/IndoorMap.cshtml). Tách gia hạn và sự cố khỏi ParkingOperations, chia OwnerController theo nghiệp vụ, thay ViewBag ở màn hình hay thay đổi bằng ViewModel. Mỗi lần chỉ tách một phần và so kết quả trước/sau. Giữ ranh giới giao dịch chung. Duy trì một ứng dụng ASP.NET Core MVC tổ chức theo mô-đun. Controller nhận yêu cầu, dịch vụ xử lý nghiệp vụ. Chuẩn hóa lỗi API theo mã và thông báo. Rà soát chỉ mục theo số đo C01, thống nhất lưu thời điểm mới theo UTC và hiển thị giờ Việt Nam, kiểm tra dữ liệu giờ địa phương cũ trước chuyển đổi.
+- [ ] **R02 · Trước vận hành thật**. Chốt thời hạn giữ ảnh khi lượt treo và nhật ký. Thử khởi động lại, nhiều máy chủ, lỗi dịch vụ và khôi phục sao lưu. Đánh giá lưu trạng thái OTP dùng chung nếu triển khai nhiều máy. Tách cấu hình Demo và Production, theo dõi tác vụ nền, thời gian phản hồi, lỗi theo mã yêu cầu và rà soát quyền. Không ghi OTP, số điện thoại, biển số hay tọa độ cá nhân vào log chẩn đoán. Chỉ lập lịch tích hợp SMS, thanh toán thật hoặc camera liên tục sau khi chốt phạm vi.
 
 ## 2. Lịch thực hiện và tiêu chí đóng việc
 
@@ -99,7 +138,7 @@ Dùng bộ kiểm thử Rules, PhaseOne, PhaseTwoThree, PhaseFour và Acceptance
 
 **Ước lượng** · 10–14 giờ. **Phụ thuộc** · Kết quả #9 và danh sách giới hạn còn lại.
 
-- [ ] **9.1** · Đồng bộ ERD, từ điển dữ liệu và tài liệu kiến trúc với migration cuối.
+- [ ] **9.1** · Đồng bộ ERD, từ điển dữ liệu và tài liệu kiến trúc với migration cuối. Rà soát sơ đồ kiến trúc, Use Case theo vai trò và Sequence Diagram cho đặt chỗ, xe vào và thanh toán khi ra.
 - [ ] **9.2** · Diễn tập bãi thường, bãi có sơ đồ và bãi khóa khi đang có khách.
 - [ ] **9.3** · Quay video, rà soát dữ liệu công bố, chốt báo cáo, danh sách giới hạn và phiên bản bàn giao.
 
