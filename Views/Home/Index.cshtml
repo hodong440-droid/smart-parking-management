@@ -19,12 +19,8 @@
     <header class="welcome">
         <div class="wrap">
             <div class="eyebrow"><i class="bi bi-geo-alt-fill"></i> SmartParking · Bãi đỗ ô tô</div>
-            <h1>Tìm chỗ đỗ xe<br><em>gần bạn.</em></h1>
-            <p>So sánh giá, xem đường đi và giữ chỗ trong vài bước.<br>Không cần tạo tài khoản.</p>
-            <div class="hero-actions">
-                <button id="find-code"><i class="bi bi-qr-code"></i> Suất đã đặt</button>
-                <button id="pay"><i class="bi bi-wallet2"></i> Tra phí và thanh toán</button>
-            </div>
+            <h1>Tìm chỗ đỗ xe <em>gần bạn.</em></h1>
+            <p>So sánh giá và giữ chỗ không cần tài khoản.</p>
             <svg viewBox="0 0 460 290" aria-hidden="true">
                 <path d="M38 246 L185 186 Q201 180 194 166 L174 124 Q168 110 183 104 L334 44" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-dasharray="7 10"/>
                 <circle cx="38" cy="246" r="23" fill="#277aff" opacity=".45"/><circle cx="38" cy="246" r="10" stroke="white" stroke-width="4" fill="#277aff"/>
@@ -43,8 +39,12 @@
         <button id="gps" type="button" class="btn btn-primary"><i class="bi bi-crosshair"></i> Dùng vị trí xe</button>
         @if(Env.IsDevelopment()){<button type="button" id="demo" class="btn btn-outline-primary"><i class="bi bi-signpost-split"></i> Lộ trình mẫu</button>}
     </form>
-    <div class="result-head"><h2 id="bai-do" tabindex="-1">Bãi đỗ ô tô <span id="resultCount"></span></h2>
-        <p id="source" role="status"></p>
+    <div class="hero-actions">
+        <button id="find-code"><i class="bi bi-qr-code"></i> Suất đã đặt</button>
+        <button id="pay"><i class="bi bi-wallet2"></i> Tra phí và thanh toán</button>
+    </div>
+    <div class="result-head"><h2 id="bai-do" tabindex="-1">Bãi đỗ ô tô <span id="resultCount" aria-live="polite"></span></h2>
+        <p id="source" role="status" aria-atomic="true"></p>
         <button type="button" id="view-map" aria-controls="map-box" aria-expanded="false">Xem bản đồ</button>
     </div>
     <div class="sp-work">

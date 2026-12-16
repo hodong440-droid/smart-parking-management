@@ -79,15 +79,16 @@
     <!-- Thanh nổi góc trái giống Google Maps -->
     <div class="floating-sidebar">
         <div class="floating-card p-3">
+            <div id="mapUnavailable" hidden role="status" class="small text-dark bg-warning-subtle rounded p-2 mb-2">Không tải được nền bản đồ. Bạn vẫn có thể tìm theo tên bãi bên dưới.</div>
             <form onsubmit="searchLocation(event)" class="mb-2">
                 <div class="input-group input-group-sm">
                     <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-primary"></i></span>
-                    <input type="text" id="mapSearchInput" class="form-control border-start-0 border-end-0"
+                    <input type="text" id="mapSearchInput" aria-label="Tìm bãi hoặc điểm xuất phát" class="form-control border-start-0 border-end-0"
                            placeholder="Tìm địa điểm xuất phát (VD: Ga Vinh, Cửa Lò...)" autocomplete="off" />
                     <button class="btn btn-primary" type="submit" title="Tìm kiếm">Tìm</button>
                 </div>
             </form>
-            <div id="searchResultsList" class="list-group list-group-flush small mb-2 d-none" style="max-height: 160px; overflow-y: auto;"></div>
+            <div id="searchResultsList" aria-live="polite" class="list-group list-group-flush small mb-2 d-none" style="max-height: 160px; overflow-y: auto;"></div>
 
             <div class="d-flex gap-2 mb-2">
                 <button type="button" class="btn btn-sm btn-outline-primary rounded-pill flex-shrink-0" onclick="useMyGPS()">
@@ -113,9 +114,9 @@
         <div id="directionsCard" class="floating-card p-3 directions-scroll d-none">
             <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
                 <h6 class="fw-bold mb-0"><i class="bi bi-sign-turn-right-fill text-primary me-1"></i>Hướng dẫn đường đi</h6>
-                <button type="button" class="btn-close btn-sm" onclick="closeDirections()"></button>
+                <button type="button" class="btn-close btn-sm" onclick="closeDirections()" aria-label="Đóng hướng dẫn"></button>
             </div>
-            <div id="directionsContent" class="small text-muted"></div>
+            <div id="directionsContent" role="status" class="small text-muted"></div>
         </div>
     </div>
 </div>
@@ -135,7 +136,9 @@
             zoom: 14,
             zoomControl: false
         });
-        const streetLayer = createStreetLayer(map).addTo(map);
+        const mapNotice = document.getElementById('mapUnavailable');
+        const streetLayer = createStreetLayer(map, failed => { mapNotice.hidden = !failed; }).addTo(map);
+        streetLayer.on('remove', () => { mapNotice.hidden = true; });
 
         // Đặt nút zoom & chuyển lớp ở góc phải giống Google Maps
         L.control.zoom({ position: 'bottomright' }).addTo(map);
@@ -251,9 +254,18 @@
             if (currentTargetLotId) routeToLot(currentTargetLotId);
         }
 
+        let searchRequest;
+        const searchInput = document.getElementById('mapSearchInput');
+        searchInput.addEventListener('input', () => {
+            searchRequest?.abort();
+            document.getElementById('searchResultsList').classList.add('d-none');
+        });
         async function searchLocation(e) {
             e.preventDefault();
-            const query = document.getElementById('mapSearchInput').value.trim();
+            searchRequest?.abort();
+            searchRequest = new AbortController();
+            const {signal} = searchRequest;
+            const query = searchInput.value.trim();
             if (!query) return;
 
             const listEl = document.getElementById('searchResultsList');
@@ -274,25 +286,34 @@
                     </button>`;
             });
 
+            // Keep local matches usable while the external geocoder is slow or unreachable.
+            if (html) listEl.innerHTML = html;
+            const request = searchRequest;
+            const timeout = setTimeout(() => request.abort(), 6000);
+            let external = '';
             try {
                 const searchQuery = query.toLowerCase().includes(currentProvinceName.toLowerCase())
                     ? query
                     : `${query}, ${currentProvinceName}, Việt Nam`;
-                const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&countrycodes=vn&limit=5&q=${encodeURIComponent(searchQuery)}`);
-                if (res.ok) {
-                    const places = await res.json();
-                    places.forEach(p => {
-                        const lat=Number(p.lat), lng=Number(p.lon);
-                        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-                        html += `
-                            <button type="button" class="list-group-item list-group-item-action" onclick="pickSearchOrigin(${lat}, ${lng}, this.querySelector('span').textContent)">
-                                <i class="bi bi-geo-alt-fill text-danger me-1"></i><span>${escapeHtml(p.display_name)}</span>
-                            </button>`;
-                    });
+                const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&countrycodes=vn&limit=5&q=${encodeURIComponent(searchQuery)}`, {signal});
+                if (!res.ok) throw Error();
+                const places = await res.json();
+                for (const p of places) {
+                    const lat=Number(p.lat), lng=Number(p.lon);
+                    if (!(Math.abs(lat)<=90 && Math.abs(lng)<=180)) continue;
+                    external += `
+                        <button type="button" class="list-group-item list-group-item-action" onclick="pickSearchOrigin(${lat}, ${lng}, this.querySelector('span').textContent)">
+                            <i class="bi bi-geo-alt-fill text-danger me-1"></i><span>${escapeHtml(p.display_name)}</span>
+                        </button>`;
                 }
-            } catch (err) { }
-
-            listEl.innerHTML = html || `<div class="list-group-item text-muted">Không tìm thấy địa điểm phù hợp.</div>`;
+            } catch {
+                external = '<div class="list-group-item text-muted">Chưa tra được địa điểm bên ngoài. Hãy thử tên bãi hoặc địa chỉ trong danh sách.</div>';
+            } finally {
+                clearTimeout(timeout);
+            }
+            if (request !== searchRequest || listEl.classList.contains('d-none')) return;
+            if (html) listEl.insertAdjacentHTML('beforeend', external);
+            else listEl.innerHTML = external || '<div class="list-group-item text-muted">Không tìm thấy địa điểm phù hợp.</div>';
         }
 
         function pickSearchOrigin(lat, lng, label) {
@@ -338,7 +359,7 @@
         function closeDirections() {
             document.getElementById('directionsCard').classList.add('d-none');
             currentTargetLotId = null;
-            if (routingControl) { map.removeControl(routingControl); routingControl = null; }
+            if (routingControl) { const obsolete = routingControl; routingControl = null; map.removeControl(obsolete); }
             if (fallbackLine) { map.removeLayer(fallbackLine); fallbackLine = null; }
         }
 
@@ -353,7 +374,7 @@
             if (!lot) return;
             currentTargetLotId = lotId;
 
-            if (routingControl) { map.removeControl(routingControl); routingControl = null; }
+            if (routingControl) { const obsolete = routingControl; routingControl = null; map.removeControl(obsolete); }
             if (fallbackLine) { map.removeLayer(fallbackLine); fallbackLine = null; }
 
             const card = document.getElementById('directionsCard');
@@ -371,6 +392,7 @@
                 createMarker: () => null,
                 lineOptions: { styles: [{ color: '#ffffff', opacity: 0.9, weight: 8 }, { color: '#1a73e8', opacity: 0.95, weight: 5 }] }
             }).on('routesfound', function (e) {
+                if (this !== routingControl) return;
                 const route = e.routes[0];
                 const distKm = (route.summary.totalDistance / 1000).toFixed(2);
                 const mins = Math.max(1, Math.round(route.summary.totalTime / 60));
@@ -396,13 +418,14 @@
                     <div class="mb-3">${stepsHtml}</div>
                     <a href="${ggMapUrl}" target="_blank" class="btn btn-sm btn-outline-secondary w-100">Mở trên Google Maps</a>`;
             }).on('routingerror', function () {
+                if (this !== routingControl) return;
                 fallbackLine = L.polyline([startLatLng, destLatLng], { color: '#1a73e8', weight: 4, dashArray: '8, 8' }).addTo(map);
                 map.fitBounds(fallbackLine.getBounds(), { padding: [50, 50] });
                 const distKm = (startLatLng.distanceTo(destLatLng) / 1000).toFixed(2);
                 const ggMapUrl = `https://www.google.com/maps/dir/?api=1&origin=${startLatLng.lat},${startLatLng.lng}&destination=${lot.lat},${lot.lng}&travelmode=driving`;
                 panel.innerHTML = `
                     <div class="fw-bold text-dark mb-1">${lot.name}</div>
-                    <div class="badge bg-primary mb-2">Đường thẳng khoảng ${distKm} km · Chưa có lộ trình</div>
+                    <div class="badge text-wrap bg-primary mb-2">Đường thẳng khoảng ${distKm} km · Chưa có lộ trình</div>
                     <a href="${ggMapUrl}" target="_blank" class="btn btn-sm btn-outline-primary w-100">Mở chỉ đường trên Google Maps</a>`;
             }).addTo(map);
         }
