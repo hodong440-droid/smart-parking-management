@@ -417,6 +417,22 @@ public class OwnerController : Controller
         return View(lots);
     }
 
+    [HttpGet, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> RenewalPreview(int lotId, int packageId, int periods)
+    {
+        var lot = await _context.ParkingLots.AsNoTracking()
+            .SingleOrDefaultAsync(l => l.Id == lotId && l.OwnerId == CurrentUserId);
+        var package = await _context.ServicePackages.AsNoTracking()
+            .SingleOrDefaultAsync(p => p.PackageId == packageId && p.IsActive);
+        if (lot == null || package == null || periods is not (1 or 3 or 6 or 12))
+            return BadRequest();
+        var until = PricingService.CalculateRenewedExpiry(lot.ServicePlanExpiresAt, PlanExpiry.Now, package.DurationDays, periods);
+        return Json(new {
+            lot.Name, lot.Address, current = lot.ServicePlanName, next = package.PackageName,
+            price = package.Price, total = periods * package.Price, until = until.ToString("dd/MM/yyyy HH:mm")
+        });
+    }
+
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> RenewPlan(int parkingLotId, int packageId, int months, decimal? expectedUnitPrice = null, Guid? requestId = null)
