@@ -176,3 +176,11 @@ Check(PlanExpiry.At(vn.AddHours(12),vn).Label == "Còn 12 giờ 0 phút", "Còn 
 Check(PlanExpiry.At(vn.AddMinutes(1),vn).Label == "Còn 1 phút", "Còn một phút");
 Check(!PlanExpiry.At(vn.AddSeconds(1),vn).Expired, "Chưa hết hạn khi còn một giây");
 Check(PlanExpiry.At(vn,vn).Expired && PlanExpiry.At(vn.AddSeconds(-1),vn).Expired, "Đúng và sau hạn");
+
+Journey Parse(string json) => RouteService.ParseRoute(json,18.67,105.69,true);
+Check(Parse("""{"code":"Ok","routes":[{"distance":5000,"duration":900}]}""").Minutes == 20, "OSRM đúng hai ngưỡng");
+Check(Parse("""{"code":"Ok","routes":[{"distance":5000.1,"duration":900}]}""").Minutes == 0, "Không làm tròn xuống để giữ suất");
+Check(Parse("""{"code":"Ok","routes":[{"distance":400,"duration":900.1}]}""").Minutes == 0, "Quá 900 giây");
+foreach (var invalid in new[] { "<html>", "{}", """{"code":"NoRoute"}""", """{"code":"Ok","routes":[]}""",
+    """{"code":"Ok","routes":[{"distance":-0.1,"duration":100}]}""", """{"code":"Ok","routes":[{"distance":100}]}""" })
+    Check(Rejected(()=>Parse(invalid)), "Không cấp thời gian giữ từ dữ liệu đường đi lỗi");

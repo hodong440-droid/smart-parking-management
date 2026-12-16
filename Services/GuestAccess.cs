@@ -30,20 +30,67 @@ public class RouteService(IHttpClientFactory clients,IWebHostEnvironment env)
         if(lot.DemoLocation && !env.IsDevelopment())
             throw new ParkingRule("Cổng mẫu chưa được xác minh để đặt chỗ.");
         var url=FormattableString.Invariant($"https://router.project-osrm.org/route/v1/driving/{lng:F5},{lat:F5};{x:F5},{y:F5}?overview=false&radiuses=100;100");
+        using var client = clients.CreateClient("driving");
         try
         {
-            using var response=await clients.CreateClient("driving").GetAsync(url,ct);
-            using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
-            if(!response.IsSuccessStatusCode || !json.RootElement.TryGetProperty("routes",out var routes) || routes.GetArrayLength()==0)
-                throw new ParkingRule("Không tìm thấy đường lái xe từ vị trí hiện tại tới cổng bãi.");
-            var route=routes[0];
-            return new Journey((int)Math.Ceiling(route.GetProperty("distance").GetDouble()),
-                (int)Math.Ceiling(route.GetProperty("duration").GetDouble()),false,y,x);
+            using var response = await RequestRoute(client, url, ct);
+            if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+                throw new ParkingRule("Dịch vụ định tuyến đang bận. Hãy thử lại sau.");
+            if (response.StatusCode is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.Unauthorized)
+                throw new ParkingRule("Dịch vụ định tuyến từ chối yêu cầu. Bạn vẫn có thể xem giá và địa chỉ.");
+            if (!response.IsSuccessStatusCode && response.StatusCode != System.Net.HttpStatusCode.BadRequest)
+                throw new ParkingRule("Dịch vụ định tuyến tạm gián đoạn. Hãy thử lại sau.");
+            return ParseRoute(await response.Content.ReadAsStringAsync(ct), y, x, response.IsSuccessStatusCode);
         }
-        catch(ParkingRule) { throw; }
-        catch(Exception ex) when(ex is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException or IndexOutOfRangeException or InvalidOperationException)
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new ParkingRule("Chưa tính được đường lái xe. Kiểm tra kết nối mạng và thử lại.");
+            throw new ParkingRule("Định tuyến quá thời gian chờ. Hãy thử lại.");
+        }
+        catch (HttpRequestException)
+        {
+            throw new ParkingRule("Mất kết nối dịch vụ định tuyến. Hãy thử lại.");
+        }
+    }
+
+    // One shared public endpoint per application process. Cancel stale requests even in the queue.
+    private static readonly SemaphoreSlim DrivingGate = new(1, 1);
+    private static long nextStart;
+
+    private static async Task<HttpResponseMessage> RequestRoute(HttpClient client, string url, CancellationToken ct)
+    {
+        if (!await DrivingGate.WaitAsync(TimeSpan.FromSeconds(8), ct))
+            throw new ParkingRule("Có nhiều yêu cầu chỉ đường. Vui lòng thử lại sau.");
+        try
+        {
+            var wait = nextStart - Environment.TickCount64;
+            if (wait > 0) await Task.Delay((int)wait, ct);
+            nextStart = Environment.TickCount64 + 1100;
+            return await client.GetAsync(url, ct);
+        }
+        finally { DrivingGate.Release(); }
+    }
+
+    public static Journey ParseRoute(string body, double lat, double lng, bool success)
+    {
+        const string invalid = "Dữ liệu định tuyến không hợp lệ. Hãy thử lại.";
+        try
+        {
+            using var json = JsonDocument.Parse(body);
+            var root = json.RootElement;
+            var code = root.GetProperty("code").GetString();
+            if (code is "NoRoute" or "NoSegment")
+                throw new ParkingRule("Không tìm thấy đường lái xe. Kiểm tra vị trí xe và cổng bãi.");
+            if (!success || code != "Ok") throw new ParkingRule(invalid);
+            var route = root.GetProperty("routes")[0];
+            var meters = route.GetProperty("distance").GetDouble();
+            var seconds = route.GetProperty("duration").GetDouble();
+            if (!(meters is >= 0 and <= int.MaxValue && seconds is >= 0 and <= int.MaxValue))
+                throw new ParkingRule(invalid);
+            return new Journey((int)Math.Ceiling(meters), (int)Math.Ceiling(seconds), false, lat, lng);
+        }
+        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or IndexOutOfRangeException or InvalidOperationException or FormatException)
+        {
+            throw new ParkingRule(invalid);
         }
     }
 }

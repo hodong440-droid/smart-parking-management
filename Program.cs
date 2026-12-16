@@ -43,7 +43,11 @@ builder.Services.AddScoped<ParkingOperations>();
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<GuestAccess>();
 builder.Services.AddSingleton<IOtpSender, DemoOtpSender>();
-builder.Services.AddHttpClient("driving", c => c.Timeout=TimeSpan.FromSeconds(7)).RemoveAllLoggers();
+builder.Services.AddHttpClient("driving", c =>
+{
+    c.Timeout = TimeSpan.FromSeconds(7);
+    c.DefaultRequestHeaders.UserAgent.ParseAdd("SmartParkingStudent/1.0");
+}).RemoveAllLoggers();
 builder.Services.AddScoped<RouteService>();
 builder.Services.AddSingleton<StaleSessionCleanupService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<StaleSessionCleanupService>());
