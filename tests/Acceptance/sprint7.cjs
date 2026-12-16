@@ -18,7 +18,12 @@ function check(name, ok) {
     '/Admin/LotDetails/1',
   );
   sql('UPDATE ParkingLots SET OwnerId=' + uid('owner2') + ' WHERE Id=2');
-  sql('UPDATE ParkingLots SET ServicePlanExpiresAt=DATEADD(hour,19,SYSUTCDATETIME()) WHERE Id=1');
+  // Hạn lưu theo giờ Việt Nam. Dựng mốc còn 12 giờ độc lập múi giờ máy chạy SQL.
+  const setExpiry = (minutes) =>
+    sql(
+      `UPDATE ParkingLots SET ServicePlanExpiresAt=DATEADD(minute,${minutes},DATEADD(hour,7,SYSUTCDATETIME())) WHERE Id=1`,
+    );
+  setExpiry(720);
   check('A03 admin +12h', (await admin.get('/Admin/LotDetails/1')).body.includes('Còn 11 giờ'));
   const b = await chromium.launch({ channel: 'msedge', headless: true });
   try {
@@ -166,6 +171,10 @@ function check(name, ok) {
       )
     ).status === 409,
   );
+  sql("UPDATE ParkingLots SET Status='SUSPENDED' WHERE Id=1");
+  check('A01 suspended', (await review({})).status === 409);
+  sql("UPDATE ParkingLots SET Status='APPROVED' WHERE Id=1");
+  check('A01 reopened', (await gate()).status === 409);
   const results = await Promise.all([review({}), review({})]);
   check(
     'A01 concurrent',
@@ -209,6 +218,16 @@ function check(name, ok) {
       (await review(cancel)).status === 409 &&
       sql("SELECT Status FROM Reservations WHERE Plate='37A94286'") === 'CANCELLED',
   );
+  setExpiry(-1);
+  for (const [name, user, path] of [
+    ['admin', admin, '/Admin/LotDetails/1'],
+    ['owner', o, '/Owner/Billing'],
+  ]) {
+    const page = await user.get(path);
+    check('A03 expired ' + name, page.status === 200 && page.body.includes('Hết hạn'));
+  }
+  const exit = await gateApi('out', { licensePlate: req.plate, parkingLotId: 1 });
+  check('A03 expired plan allows exit', exit.status === 200 && exit.json.openGate === true);
   sql('UPDATE Users SET IsActive=0 WHERE Id=' + uid('owner1'));
   check('A01 locked owner', (await o.get('/Owner')).location.includes('/Account/Login'));
   assert.deepEqual(failures, []);
