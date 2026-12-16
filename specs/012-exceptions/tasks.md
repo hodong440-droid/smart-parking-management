@@ -11,3 +11,7 @@
 
 - [x] T003 [US2] Kiểm tra Services/StaleSessionCleanupService.cs, Controllers/BookingController.cs và Services/RuleFilter.cs, bổ sung màn hình đối chiếu giao dịch. (FR-02)
 - [x] T004 [US2] Mô phỏng mất phản hồi sau commit và hai nhân viên xử lý cùng trường hợp. Kiểm tra số giao dịch và ô trước sau. Ghi kết quả AC-03 và AC-04 trong hồ sơ kiểm thử của 012.
+
+## Sprint 7 · A01
+
+- [x] Chặn nhận thông thường từ đúng hạn ARRIVED và khi có sự cố đang mở. Nhân viên chuyển cấp thì chỉ chủ bãi tương ứng được kết luận. Chủ xác nhận nhận xe khi bãi đang mở, thời gian tính từ lúc xác nhận. Nếu xe chưa vào, trả suất. Với lượt đã tồn tại, chỉ đối chiếu đóng sự cố. [Kết quả #12](../phase-b.md#sprint-7).

@@ -11,3 +11,8 @@
 
 - [x] T003 [US2] Đồng bộ UpdateServicePlan và ExpireServicePlan trong Controllers/AdminController.cs, hiển thị nguồn ở Views/Admin/ServicePlans.cshtml và Views/Owner/Billing.cshtml. (FR-02)
 - [x] T004 [US2] Kiểm tra chỉnh hạn, gia hạn cùng bãi, đối chiếu người thao tác và tổng tiền độc lập với báo cáo 009. Ghi kết quả AC-03 và AC-04 trong hồ sơ kiểm thử của 010.
+
+## Sprint 7 · A02 và A03
+
+- [x] Độc lập bộ lọc sổ thu và bãi gia hạn. Tự chọn khi chỉ có một bãi. Báo giá lại khi đổi gói hoặc kỳ, chỉ bật xác nhận khi có kết quả của yêu cầu mới nhất.
+- [x] Dùng cùng giờ Việt Nam và quy tắc hiển thị hạn cho chủ bãi và quản trị. Giữ nguyên kiểu dữ liệu hạn hiện có. [Kết quả #13 và #14](../phase-b.md#sprint-7).

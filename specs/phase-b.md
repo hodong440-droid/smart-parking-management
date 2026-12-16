@@ -65,3 +65,26 @@ Nhóm hợp lệ gồm single, double, dim, blur, negative. Dùng tên tệp đ�
 - Với ô, true là có xe. Đếm TP, TN, FP, FN. Accuracy tính trên tất cả nhãn, recall gồm cả lần bỏ trống dự đoán có xe trong mẫu số. Precision tính trên dự đoán có xe. Mẫu số bằng 0 trả null.
 - Với cổng, đối chiếu tọa độ WGS84 của ghim với điểm khảo sát bằng Haversine. Báo số thiếu, trung bình, phân vị 95 và lớn nhất theo mét trên cặp đủ dữ liệu. Đo riêng chiều vào và ra. Độ gần không chứng minh tuyến lái xe đúng chiều.
 - Trước thử thực địa cần quyền sử dụng ảnh, đáp án độc lập, đồng bộ giờ, vùng quan sát từng ô, xác nhận cổng và chiều lưu thông. Chưa tích hợp luồng video liên tục hay bộ phát hiện ô tự động. Chốt ngưỡng nghiệm thu trước đợt đo thực địa.
+
+<a id="sprint-7"></a>
+
+## Sprint 7
+
+Ngày 16/12/2026, đối chiếu bản gốc `0fcc8b3` và mã ứng dụng sau sửa `417aa0c`. Dữ liệu giả lập, SQL Server Express tách biệt, Edge không giao diện ở cổng 5177. Không dùng ảnh thực địa, webcam hay SMS thật. Không thay đổi mẫu số 53 ca.
+
+| Issue và bản sửa | Tái hiện trên bản cũ | Kết quả kiểm tra sau sửa |
+|---|---|---|
+| [#12](https://github.com/hodong440-droid/smart-parking-management/issues/12) · `f42c9a1` | Bãi 24/7 nhận suất đã đến và quá hạn 8 phút, sự cố vẫn mở. | Cổng từ chối, giữ ARRIVED và chưa tạo lượt. Nhân viên không được trả suất đã chuyển cấp. Sai bãi bị từ chối. Hai xác nhận đồng thời trả 302 và 409, SQL ghi một lượt, suất USED và sự cố RESOLVED. Trường hợp chưa vào chỉ trả suất một lần. |
+| [#13](https://github.com/hodong440-droid/smart-parking-management/issues/13) · `417aa0c` | Lọc bãi 2, nút so sánh vẫn trỏ bãi 1. | Một bãi tự chọn. Nhiều bãi yêu cầu chọn rõ. Mở báo giá bãi 1, đóng, đổi thứ tự và chọn bãi 2, đổi sang 3 kỳ. SQL chỉ có một chứng từ theo mã yêu cầu, đúng bãi và số tiền. Hạn bãi 1 giữ nguyên. |
+| [#14](https://github.com/hodong440-droid/smart-parking-management/issues/14) · `f0632a8` | Còn 12 giờ nhưng bị báo hết hạn. | Chủ bãi và quản trị đều thấy giờ còn lại. Quy tắc kiểm tra 24 giờ, 12 giờ, 1 phút, 1 giây, đúng và sau hạn. |
+
+### Cách chạy lại
+
+- Build Release và chạy `dotnet run --project tests/Rules -c Release`. Đã đạt 82/82, gồm kiểm tra biên thời gian tại cổng trước hạn một giây, đúng hạn và sau hạn.
+- Dùng môi trường thử như [kiểm thử tích hợp](../tests/PhaseTwoThree/verify-p2-p3.cjs) với SQL mới theo mẫu `SmartParking_Test_P23_<8HEX>`, migrate và seed demo mặc định. Chạy [sprint7.cjs](../tests/Acceptance/sprint7.cjs) riêng với Playwright và Edge. Bài thử đổi chủ bãi và khóa tài khoản mẫu, không chạy chung dữ liệu với các bộ khác. Đã đạt 24/24 tại `9ba2ea7`. Khi mô phỏng bãi tạm khóa, xác nhận nhận xe bị từ chối. Đặt bãi về trạng thái mở vẫn chặn nhận thường với suất treo. Hai vai trò cùng thấy gói đã hết hạn và xe không còn phí phải trả vẫn ra được.
+- Chạy nối tiếp `verify-p2-p3.cjs` và `verify-p4.cjs` trên một database thử mới. Cả hai hoàn tất thành công, gồm kiểm tra thao tác đồng thời và đối chiếu ô.
+- Trên các database mới, `home.cjs` và `screens.cjs` đạt, danh sách lỗi giao diện rỗng. Với seed cân bằng, `phase-b.cjs` đạt cả bốn nhóm gồm OCR trên ảnh chữ tổng hợp, hành trình đến khi ra, giao ca và khôi phục khi mất phản hồi.
+
+### Giới hạn
+
+Giờ Việt Nam cho hạn gói dùng UTC+7, giữ nguyên cột giờ địa phương. Đã so cùng một thời điểm với hai độ lệch UTC và UTC+7 trong kiểm thử quy tắc. Chưa đổi múi giờ hệ điều hành hoặc chạy hai máy khác múi giờ. Các mốc chính xác từng giây được thử ở hàm quy tắc, không giả định trình duyệt gửi đúng mili giây. Việc xác nhận xe tại cổng tính giờ từ lúc chủ bãi duyệt khi bãi đang mở, không tự truy thu thời gian trước đó. Các phép đo thực địa thuộc #11.
