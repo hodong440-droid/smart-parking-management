@@ -47,7 +47,7 @@ public class OwnerController : Controller
     [HttpGet]
     public async Task<IActionResult> Index(int? lotId = null)
     {
-        var lots = await _context.ParkingLots
+        var lots = await _context.ParkingLots.AsNoTracking()
             .Where(p => p.OwnerId == CurrentUserId)
             .WithCapacity()
             .OrderBy(p => p.Id)
@@ -70,22 +70,29 @@ public class OwnerController : Controller
             select new HoldReview(incident.Id, incident.Version, hold.ParkingLotId, hold.ParkingLot.Name,
                 hold.Plate, hold.Status, hold.SessionId, incident.Conclusion)).ToListAsync();
 
-        var allSessions = await _context.ParkingSessions.AsNoTracking()
-            .Where(s => lotIds.Contains(s.ParkingLotId))
-            .Select(s => new { s.Status, s.CheckInAt })
-            .ToListAsync();
-
         var now = DateTime.Now;
         var today = now.Date;
+        var start = today.AddDays(-6);
+        var tomorrow = today.AddDays(1);
+        var sessions = _context.ParkingSessions.AsNoTracking().Where(s => lotIds.Contains(s.ParkingLotId));
+        var total = await sessions.CountAsync();
+        var daily = await sessions.Where(s => s.CheckInAt >= start && s.CheckInAt < tomorrow)
+            .GroupBy(s => s.CheckInAt.Date)
+            .Select(g => new { Day = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Day, x => x.Count);
+        // WithCapacity already loaded the two active statuses for occupancy.
+        var active = scopedLots.SelectMany(l => l.Sessions);
+        var parking = active.Count(s => s.Status == SessionStatuses.Parking);
+        var paid = active.Count(s => s.Status == SessionStatuses.Paid);
         var rev = await _reports.GetParkingRevenueAsync(lotIds, now);
 
         ViewBag.SelectedLotId = lotId;
         ViewBag.TodayRevenue = rev.TodayRevenue;
         ViewBag.MonthRevenue = rev.MonthRevenue;
-        ViewBag.TotalSessions = allSessions.Count;
-        ViewBag.ParkingOnlyCount = allSessions.Count(s => s.Status == SessionStatuses.Parking);
-        ViewBag.PaidWaitingCount = allSessions.Count(s => s.Status == SessionStatuses.Paid);
-        ViewBag.ActiveCars = allSessions.Count(s => s.Status == SessionStatuses.Parking || s.Status == SessionStatuses.Paid);
+        ViewBag.TotalSessions = total;
+        ViewBag.ParkingOnlyCount = parking;
+        ViewBag.PaidWaitingCount = paid;
+        ViewBag.ActiveCars = parking + paid;
 
         ViewBag.MorningRev = rev.MorningRevenue;
         ViewBag.AfternoonRev = rev.AfternoonRevenue;
@@ -94,7 +101,7 @@ public class OwnerController : Controller
         var last7Days = Enumerable.Range(0, 7).Select(i => today.AddDays(-6 + i)).ToList();
         ViewBag.ChartLabels = rev.ChartLabels;
         ViewBag.ChartValues = rev.ChartValues;
-        ViewBag.ChartCounts = last7Days.Select(d => allSessions.Count(s => s.CheckInAt.Date == d)).ToList();
+        ViewBag.ChartCounts = last7Days.Select(d => daily.GetValueOrDefault(d)).ToList();
 
         // Trạng thái lấp đầy từng bãi
         ViewBag.Capacities = lots.ToDictionary(l => l.Id, l => Availability.For(l, DateTime.UtcNow));
@@ -105,10 +112,8 @@ public class OwnerController : Controller
     [HttpGet]
     public async Task<IActionResult> Infrastructure(int? lotId = null)
     {
-        var lots = await _context.ParkingLots
+        var lots = await _context.ParkingLots.AsNoTracking()
             .Where(p => p.OwnerId == CurrentUserId)
-            .WithCapacity()
-            .Include(p => p.Devices)
             .OrderBy(p => p.Id)
             .ToListAsync();
 
@@ -116,6 +121,15 @@ public class OwnerController : Controller
             ? lots.FirstOrDefault(l => l.Id == lotId.Value)
             : lots.FirstOrDefault();
 
+        if (selectedLot != null)
+        {
+            // Only the selected lot displays its map, assignments and devices.
+            selectedLot = await _context.ParkingLots.AsNoTracking().AsSplitQuery()
+                .Include(p => p.MapCells)
+                .Include(p => p.Devices)
+                .Include(p => p.Sessions.Where(s => s.Status == SessionStatuses.Parking || s.Status == SessionStatuses.Paid))
+                .SingleOrDefaultAsync(p => p.OwnerId == CurrentUserId && p.Id == selectedLot.Id);
+        }
         ViewBag.SelectedLot = selectedLot;
         return View(lots);
     }

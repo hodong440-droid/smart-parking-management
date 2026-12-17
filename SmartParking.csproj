@@ -17,4 +17,10 @@
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.0-rc.3.26522.148" />
   </ItemGroup>
 
+  <PropertyGroup Condition="'$(MeasureParking)' == 'true'">
+    <DefineConstants>$(DefineConstants);MEASURE_PARKING</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MeasureParking)' == 'true'">
+    <Compile Include="tests/Performance/Probe.cs" />
+  </ItemGroup>
 </Project>

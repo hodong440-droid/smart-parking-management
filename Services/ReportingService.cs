@@ -71,48 +71,29 @@ public class ReportingService(AppDbContext db)
         var completedQuery = db.PaymentTransactions.AsNoTracking()
             .Where(t => t.Session != null && lotIds.Contains(t.Session.ParkingLotId) && t.Status == PaymentStatuses.Completed);
 
-        var missingPaid = await completedQuery
-            .Where(t => !t.PaidAt.HasValue)
-            .GroupBy(_ => 1)
-            .Select(g => new { Count = g.Count(), Sum = g.Sum(x => x.Amount) })
-            .FirstOrDefaultAsync();
+        var tomorrow = today.AddDays(1);
+        var summary = await completedQuery.GroupBy(_ => 1).Select(g => new
+        {
+            Missing = g.Count(t => !t.PaidAt.HasValue),
+            MissingAmount = g.Sum(t => t.PaidAt == null ? t.Amount : 0m),
+            Total = g.Sum(t => t.PaidAt != null ? t.Amount : 0m),
+            Month = g.Sum(t => t.PaidAt >= monthStart && t.PaidAt < nextMonth ? t.Amount : 0m),
+            Morning = g.Sum(t => t.PaidAt >= morningWin.Start && t.PaidAt < morningWin.End ? t.Amount : 0m),
+            Afternoon = g.Sum(t => t.PaidAt >= afternoonWin.Start && t.PaidAt < afternoonWin.End ? t.Amount : 0m),
+            Night = g.Sum(t => t.PaidAt >= nightWin.Start && t.PaidAt < nightWin.End ? t.Amount : 0m)
+        }).SingleOrDefaultAsync();
 
-        var validQuery = completedQuery.Where(t => t.PaidAt.HasValue);
-
-        var totalVerified = await validQuery.SumAsync(t => (decimal?)t.Amount) ?? 0m;
-        var todayRev = await validQuery
-            .Where(t => t.PaidAt!.Value >= today && t.PaidAt.Value < today.AddDays(1))
-            .SumAsync(t => (decimal?)t.Amount) ?? 0m;
-        var monthRev = await validQuery
-            .Where(t => t.PaidAt!.Value >= monthStart && t.PaidAt.Value < nextMonth)
-            .SumAsync(t => (decimal?)t.Amount) ?? 0m;
-
-        var minRecent = morningWin.Start < last7Start ? morningWin.Start : last7Start;
-        var maxRecent = nightWin.End > today.AddDays(1) ? nightWin.End : today.AddDays(1);
-        var recentTxs = await validQuery
-            .Where(t => t.PaidAt!.Value >= minRecent && t.PaidAt.Value < maxRecent)
-            .Select(t => new { PaidAt = t.PaidAt!.Value, t.Amount })
-            .ToListAsync();
-
-        var morningRev = recentTxs.Where(t => morningWin.Contains(t.PaidAt)).Sum(t => t.Amount);
-        var afternoonRev = recentTxs.Where(t => afternoonWin.Contains(t.PaidAt)).Sum(t => t.Amount);
-        var nightRev = recentTxs.Where(t => nightWin.Contains(t.PaidAt)).Sum(t => t.Amount);
-
+        var daily = await completedQuery.Where(t => t.PaidAt >= last7Start && t.PaidAt < tomorrow)
+            .GroupBy(t => t.PaidAt!.Value.Date)
+            .Select(g => new { Day = g.Key, Amount = g.Sum(t => t.Amount) })
+            .ToDictionaryAsync(x => x.Day, x => x.Amount);
         var days = Enumerable.Range(0, 7).Select(i => last7Start.AddDays(i)).ToList();
-        var labels = days.Select(d => d.ToString("dd/MM")).ToList();
-        var values = days.Select(d => recentTxs.Where(t => t.PaidAt >= d && t.PaidAt < d.AddDays(1)).Sum(t => t.Amount)).ToList();
-
         return new RevenueSummary(
-            todayRev,
-            monthRev,
-            totalVerified,
-            morningRev,
-            afternoonRev,
-            nightRev,
-            missingPaid?.Count ?? 0,
-            missingPaid?.Sum ?? 0m,
-            labels,
-            values);
+            daily.GetValueOrDefault(today), summary?.Month ?? 0m, summary?.Total ?? 0m,
+            summary?.Morning ?? 0m, summary?.Afternoon ?? 0m, summary?.Night ?? 0m,
+            summary?.Missing ?? 0, summary?.MissingAmount ?? 0m,
+            days.Select(d => d.ToString("dd/MM")).ToList(),
+            days.Select(d => daily.GetValueOrDefault(d)).ToList());
     }
 
     public async Task<BillingLedger> GetBillingLedgerAsync(
@@ -168,8 +149,10 @@ public class ReportingService(AppDbContext db)
             validTxQuery = validTxQuery.Where(t => t.PaidAt!.Value < endExclusive);
         }
 
-        var totalTxCount = await validTxQuery.CountAsync();
-        var totalTxAmount = await validTxQuery.SumAsync(t => (decimal?)t.Amount) ?? 0m;
+        var totals = await validTxQuery.GroupBy(_ => 1)
+            .Select(g => new { Count = g.Count(), Amount = g.Sum(t => t.Amount) }).SingleOrDefaultAsync();
+        var totalTxCount = totals?.Count ?? 0;
+        var totalTxAmount = totals?.Amount ?? 0m;
         var payments = new ReportPage("page", "payments", "Thu phí gửi xe", totalTxCount, Math.Clamp(pageSize, 5, 100), page);
 
         var txPage = await validTxQuery
@@ -179,23 +162,24 @@ public class ReportingService(AppDbContext db)
             .ToListAsync();
 
         // Đối soát toàn lịch sử theo từng lượt trong phạm vi đã chọn: phát hiện lượt thiếu chứng từ hoặc lệch tổng.
-        var sessionSums = await db.ParkingSessions.AsNoTracking()
-            .Where(s => scopedIds.Contains(s.ParkingLotId) && (s.AmountPaid > 0 || s.Transactions.Any(t => t.Status == PaymentStatuses.Completed)))
-            .Select(s => new
+        var verified = db.PaymentTransactions
+            .Where(t => t.Status == PaymentStatuses.Completed && t.PaidAt.HasValue &&
+                scopedIds.Contains(t.Session!.ParkingLotId))
+            .GroupBy(t => t.SessionId)
+            .Select(g => new { SessionId = g.Key, Amount = (decimal?)g.Sum(t => t.Amount) });
+        var sessionSums = await (
+            from s in db.ParkingSessions.AsNoTracking()
+            where scopedIds.Contains(s.ParkingLotId)
+            join v in verified on s.Id equals v.SessionId into matches
+            from v in matches.DefaultIfEmpty()
+            let sum = v.Amount ?? 0m
+            where s.AmountPaid != sum
+            orderby s.Id descending
+            select new
             {
-                s.Id,
-                s.ParkingLotId,
-                LotName = s.ParkingLot!.Name,
-                s.LicensePlateNormalized,
-                s.Status,
-                s.AmountPaid,
-                VerifiedSum = s.Transactions
-                    .Where(t => t.Status == PaymentStatuses.Completed && t.PaidAt.HasValue)
-                    .Sum(t => (decimal?)t.Amount) ?? 0m
-            })
-            .Where(x => x.AmountPaid != x.VerifiedSum)
-            .OrderByDescending(x => x.Id)
-            .ToListAsync();
+                s.Id, s.ParkingLotId, LotName = s.ParkingLot!.Name,
+                s.LicensePlateNormalized, s.Status, s.AmountPaid, VerifiedSum = sum
+            }).ToListAsync();
 
         var discrepancies = sessionSums.Select(x => new PaymentDiscrepancy(
             x.Id,
