@@ -17,12 +17,14 @@ public class OwnerController : Controller
     private readonly AppDbContext _context;
     private readonly ParkingOperations _ops;
     private readonly ReportingService _reports;
+    private readonly RenewalQuotes _quotes;
 
-    public OwnerController(AppDbContext context, ParkingOperations ops, ReportingService reports)
+    public OwnerController(AppDbContext context, ParkingOperations ops, ReportingService reports, RenewalQuotes quotes)
     {
         _context = context;
         _ops = ops;
         _reports = reports;
+        _quotes = quotes;
     }
 
     private int CurrentUserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -424,25 +426,34 @@ public class OwnerController : Controller
             .SingleOrDefaultAsync(l => l.Id == lotId && l.OwnerId == CurrentUserId);
         var package = await _context.ServicePackages.AsNoTracking()
             .SingleOrDefaultAsync(p => p.PackageId == packageId && p.IsActive);
-        if (lot == null || package == null || periods is not (1 or 3 or 6 or 12))
+        if (lot == null || package == null || periods is < 1 or > 24)
             return BadRequest();
-        var until = PricingService.CalculateRenewedExpiry(lot.ServicePlanExpiresAt, PlanExpiry.Now, package.DurationDays, periods);
+        var quote = RenewalQuote.Create(lot, CurrentUserId, package, periods, PlanExpiry.Now);
         return Json(new {
             lot.Name, lot.Address, current = lot.ServicePlanName, next = package.PackageName,
-            price = package.Price, total = periods * package.Price, until = until.ToString("dd/MM/yyyy HH:mm")
+            quote.RequestId, quoteToken = _quotes.Protect(quote), quote.DurationDays,
+            periodLabel = PricingService.PeriodLabel(quote.DurationDays, periods),
+            quote.Price, total = periods * quote.Price, until = quote.NewExpiry.ToString("dd/MM/yyyy HH:mm"),
+            validUntil = quote.ValidUntil.ToString("dd/MM/yyyy HH:mm:ss")
         });
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> RenewPlan(int parkingLotId, int packageId, int months, decimal? expectedUnitPrice = null, Guid? requestId = null)
+    public async Task<IActionResult> RenewPlan(int parkingLotId, int packageId, int months,
+        decimal? expectedUnitPrice, Guid requestId, string? quoteToken)
     {
-        var (renewal, replayed) = await _ops.RenewServicePlan(
-            parkingLotId, CurrentUserId, packageId, months, expectedUnitPrice, requestId ?? Guid.Empty);
+        var quote = _quotes.Read(quoteToken);
+        if (!ModelState.IsValid || requestId == Guid.Empty || requestId != quote.RequestId ||
+            quote.OwnerId != CurrentUserId || quote.LotId != parkingLotId || quote.PackageId != packageId ||
+            quote.Periods != months || quote.Price != expectedUnitPrice)
+            throw new ParkingRule("Yêu cầu không khớp báo giá. Hãy chọn lại bãi, gói và số kỳ.");
+
+        var (renewal, replayed) = await _ops.RenewServicePlan(quote);
 
         TempData["Success"] = replayed
-            ? $"Yêu cầu gia hạn đã được xử lý trước đó (Chứng từ #{renewal.Id} · Hạn: {renewal.NewExpiresAt:dd/MM/yyyy})."
-            : $"Đã gia hạn mô phỏng '{renewal.PackageName}' (+{renewal.Periods} kỳ · {renewal.Amount:N0}đ · Chứng từ #{renewal.Id} · Hạn mới: {renewal.NewExpiresAt:dd/MM/yyyy}).";
+            ? $"Yêu cầu gia hạn đã được xử lý trước đó (Chứng từ #{renewal.Id} · Hạn: {renewal.NewExpiresAt:dd/MM/yyyy HH:mm})."
+            : $"Đã gia hạn mô phỏng '{renewal.PackageName}' (+{PricingService.PeriodLabel(quote.DurationDays, renewal.Periods)} · {renewal.Amount:N0}đ · Chứng từ #{renewal.Id} · Hạn mới: {renewal.NewExpiresAt:dd/MM/yyyy HH:mm}).";
         return RedirectToAction(nameof(Billing));
     }
 

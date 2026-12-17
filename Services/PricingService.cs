@@ -19,10 +19,21 @@ public class PricingService
 
     public static DateTime CalculateRenewedExpiry(DateTime currentExpiry, DateTime now, int durationDays, int periods)
     {
-        var p = Math.Clamp(periods, 1, 60);
+        if (periods is < 1 or > 60 || durationDays is < 1 or > 3650)
+            throw new ParkingRule("Số kỳ hoặc độ dài kỳ không hợp lệ.");
         var baseDate = currentExpiry > now ? currentExpiry : now;
-        return durationDays == 30 ? baseDate.AddMonths(p) : baseDate.AddDays((long)p * durationDays);
+        try
+        {
+            return durationDays == 30 ? baseDate.AddMonths(periods) : baseDate.AddDays(periods * durationDays);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            throw new ParkingRule("Hạn mới vượt phạm vi ngày cho phép.");
+        }
     }
+
+    public static string PeriodLabel(int durationDays, int periods = 1) =>
+        durationDays == 30 ? $"{periods} tháng lịch" : $"{periods} kỳ × {durationDays} ngày";
 
     public decimal CalculateD01Fee(DateTime checkInAt, DateTime atTime, decimal pricePerUnit, int unitMinutes, int graceMinutes, decimal? maxDailyPrice)
     {

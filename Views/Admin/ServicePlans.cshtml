@@ -99,7 +99,7 @@
                             </td>
                             <td>
                                 <strong class="text-success">@pkg.Price.ToString("N0")đ</strong>
-                                <div class="text-muted">/ @pkg.DurationDays ngày</div>
+                                <div class="text-muted">/ @SmartParking.Services.PricingService.PeriodLabel(pkg.DurationDays)</div>
                             </td>
                             <td>@(pkg.MaxParkingLots.HasValue ? $"{pkg.MaxParkingLots} bãi" : "Không giới hạn")</td>
                             <td>@(pkg.MaxSlotsPerLot.HasValue ? $"{pkg.MaxSlotsPerLot} ô" : "Không giới hạn")</td>
@@ -306,7 +306,7 @@
                                             <span class="badge @(r.Source == RenewalSources.DemoRenewal ? "bg-primary-subtle text-primary" : "bg-warning-subtle text-dark") border">@r.Source</span>
                                             · @r.ActorRole #@r.ActorId (@r.Reason)
                                         </td>
-                                        <td>@r.PreviousExpiresAt.ToString("dd/MM/yyyy") → @r.NewExpiresAt.ToString("dd/MM/yyyy")</td>
+                                        <td>@r.PreviousExpiresAt.ToString("dd/MM/yyyy HH:mm") → @r.NewExpiresAt.ToString("dd/MM/yyyy HH:mm")</td>
                                         <td class="text-end fw-bold">@r.Amount.ToString("N0")đ</td>
                                     </tr>
                                 }
@@ -333,7 +333,7 @@
                         <select name="packageId" id="spPackageId" class="form-select">
                             @foreach (var pkg in packages.Where(p => p.IsActive))
                             {
-                                <option value="@pkg.PackageId">@pkg.PackageName — @pkg.Price.ToString("N0")đ / @pkg.DurationDays ngày</option>
+                                <option value="@pkg.PackageId">@pkg.PackageName — @pkg.Price.ToString("N0")đ / @SmartParking.Services.PricingService.PeriodLabel(pkg.DurationDays)</option>
                             }
                         </select>
                     </div>
@@ -341,10 +341,10 @@
                         <label class="form-label fw-semibold">Gia hạn thêm thời gian</label>
                         <select name="addMonths" id="spAddMonths" class="form-select">
                             <option value="0">-- Chỉ đổi gói / dùng ngày hết hạn bên dưới --</option>
-                            <option value="1">+1 chu kỳ (1 tháng)</option>
-                            <option value="3">+3 chu kỳ (3 tháng)</option>
-                            <option value="6">+6 chu kỳ (6 tháng)</option>
-                            <option value="12" selected>+12 chu kỳ (12 tháng)</option>
+                            <option value="1">+1 kỳ</option>
+                            <option value="3">+3 kỳ</option>
+                            <option value="6">+6 kỳ</option>
+                            <option value="12" selected>+12 kỳ</option>
                         </select>
                     </div>
                     <div class="mb-3">
@@ -388,8 +388,8 @@
                             <input type="number" name="price" id="pkgPrice" class="form-control" min="0" step="10000" required />
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label fw-semibold">Chu kỳ (ngày)</label>
-                            <input type="number" name="durationDays" id="pkgDuration" class="form-control" min="1" value="30" required />
+                            <label class="form-label fw-semibold">Độ dài kỳ (30 = tháng lịch, các giá trị khác tính theo ngày)</label>
+                            <input type="number" name="durationDays" id="pkgDuration" class="form-control" min="1" max="3650" value="30" required />
                         </div>
                         <div class="col-12">
                             <label class="form-label fw-semibold">Mô tả gói (Description)</label>
@@ -452,9 +452,9 @@
             document.getElementById('spLotName').textContent = lotName;
             document.getElementById('spCustomDate').value = '';
             document.getElementById('spAddMonths').value = '12';
-            if (currentPkgId > 0) {
-                document.getElementById('spPackageId').value = currentPkgId;
-            }
+            const picker = document.getElementById('spPackageId');
+            picker.value = currentPkgId || '';
+            picker.required = true;
             spModal.show();
         }
 

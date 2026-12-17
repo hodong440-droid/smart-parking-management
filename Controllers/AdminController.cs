@@ -351,6 +351,8 @@ public class AdminController : Controller
         bool allowExportReport,
         bool isActive)
     {
+        if (durationDays is < 1 or > 3650 || price < 0 || !ModelState.IsValid)
+            throw new ParkingRule("Kiểm tra giá và độ dài kỳ từ 1 đến 3.650 ngày.");
         if (string.IsNullOrWhiteSpace(packageName))
         {
             TempData["Error"] = "Tên gói dịch vụ không được để trống.";
@@ -372,7 +374,7 @@ public class AdminController : Controller
         pkg.PackageName = packageName.Trim();
         pkg.Description = description?.Trim() ?? string.Empty;
         pkg.Price = Math.Max(0, price);
-        pkg.DurationDays = Math.Clamp(durationDays, 1, 3650);
+        pkg.DurationDays = durationDays;
         pkg.MaxParkingLots = maxParkingLots > 0 ? maxParkingLots : null;
         pkg.MaxSlotsPerLot = maxSlotsPerLot > 0 ? maxSlotsPerLot : null;
         pkg.MaxLanes = maxLanes > 0 ? maxLanes : null;

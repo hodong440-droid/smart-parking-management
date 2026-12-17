@@ -124,7 +124,7 @@
                             <span class="badge bg-primary" data-active-plan="@pkg.PackageId" hidden>Đang sử dụng</span>
                         </div>
                         <div class="fs-4 fw-bold text-success mb-1">
-                            @pkg.Price.ToString("N0")đ <small class="fs-6 fw-normal text-muted">/ @(pkg.DurationDays == 30 ? "tháng" : $"{pkg.DurationDays} ngày")</small>
+                            @pkg.Price.ToString("N0")đ <small class="fs-6 fw-normal text-muted">/ @SmartParking.Services.PricingService.PeriodLabel(pkg.DurationDays)</small>
                         </div>
                         <p class="small text-muted mb-3">@pkg.Description</p>
 
@@ -356,7 +356,7 @@
                                             </td>
                                             <td>
                                                 <strong>@r.ParkingLot?.Name</strong> · @r.PackageName<br />
-                                                <small class="text-muted">@r.PreviousExpiresAt.ToString("dd/MM/yyyy") → @r.NewExpiresAt.ToString("dd/MM/yyyy") (@r.Reason)</small>
+                                                <small class="text-muted">@r.PreviousExpiresAt.ToString("dd/MM/yyyy HH:mm") → @r.NewExpiresAt.ToString("dd/MM/yyyy HH:mm") (@r.Reason)</small>
                                             </td>
                                             <td class="text-end fw-bold">@r.Amount.ToString("N0")đ</td>
                                         </tr>
@@ -383,22 +383,24 @@
                 <div class="modal-body">
                     <input type="hidden" name="parkingLotId" id="rpLotId" />
                     <input type="hidden" name="requestId" id="rpRequestId" />
+                    <input type="hidden" name="quoteToken" id="rpQuoteToken" />
                     <input type="hidden" name="expectedUnitPrice" id="rpExpectedPrice" />
-                    <p id="rpPreview" role="status"></p>
+                    <p id="rpPreview" role="status" class="mb-1"></p>
+                    <button type="button" onclick="updateModalPkgDetails()" class="btn btn-link btn-sm px-0 mb-2">Cập nhật báo giá</button>
                     <div class="mb-3">
                         <label for="rpPackageId" class="form-label fw-semibold">Chọn gói dịch vụ nền tảng</label>
                         <select name="packageId" id="rpPackageId" class="form-select" onchange="updateModalPkgDetails()">
                             @foreach (var pkg in servicePackages)
                             {
                                 <option value="@pkg.PackageId"
-                                        data-duration="@pkg.DurationDays"
+                                        data-duration="@pkg.DurationDays" data-price="@pkg.Price.ToString(System.Globalization.CultureInfo.InvariantCulture)"
                                         data-slots="@(pkg.MaxSlotsPerLot?.ToString() ?? "Không giới hạn")"
                                         data-lanes="@(pkg.MaxLanes?.ToString() ?? "Không giới hạn")"
                                         data-staff="@(pkg.MaxStaff?.ToString() ?? "Không giới hạn")"
                                         data-barrier="@(pkg.AllowAutoBarrier ? "Có" : "Không")"
                                         data-sensor="@(pkg.AllowSlotSensor ? "Có" : "Không")"
                                         data-export="@(pkg.AllowExportReport ? "Có" : "Không")">
-                                    @pkg.PackageName &mdash; @pkg.Price.ToString("N0")đ / @(pkg.DurationDays == 30 ? "tháng" : $"{pkg.DurationDays} ngày")
+                                    @pkg.PackageName &mdash; @pkg.Price.ToString("N0")đ / @SmartParking.Services.PricingService.PeriodLabel(pkg.DurationDays)
                                 </option>
                             }
                         </select>
@@ -411,6 +413,7 @@
                         <label for="rpMonths" class="form-label fw-semibold">Số kỳ gia hạn</label>
                         <select name="months" id="rpMonths" class="form-select" onchange="updateModalPkgDetails()">
                             <option value="1">1 tháng</option>
+                            <option value="2">2 tháng</option>
                             <option value="3">3 tháng</option>
                             <option value="6">6 tháng</option>
                             <option value="12" selected>12 tháng</option>
@@ -459,11 +462,13 @@
             const opt = packages.selectedOptions[0];
             const info = document.getElementById('rpPreview');
             confirmRenewal.disabled = true;
+            document.getElementById('rpRequestId').value = '';
+            document.getElementById('rpQuoteToken').value = '';
             document.getElementById('rpTotalAmount').textContent = '—';
             info.textContent = opt ? 'Đang kiểm tra thông tin gói…' : 'Chưa có gói đang mở.';
             if (!opt) return;
             for (const item of periods.options)
-                item.textContent = item.value + (opt.dataset.duration === '30' ? ' tháng' : ' kỳ × ' + opt.dataset.duration + ' ngày');
+                item.textContent = item.value + (opt.dataset.duration === '30' ? ' tháng lịch' : ' kỳ × ' + opt.dataset.duration + ' ngày');
             document.getElementById('rpPkgSpecs').innerHTML =
                 `Ô đỗ/bãi: <b>${opt.dataset.slots}</b> &bull; Làn Cam: <b>${opt.dataset.lanes}</b> &bull; Nhân viên: <b>${opt.dataset.staff}</b><br/>` +
                 `Barie tự động: <b>${opt.dataset.barrier}</b> &bull; Cảm biến ô: <b>${opt.dataset.sensor}</b> &bull; Xuất Excel/PDF: <b>${opt.dataset.export}</b>`;
@@ -471,12 +476,21 @@
                 lotId: document.getElementById('rpLotId').value, packageId: opt.value, periods: periods.value
             });
             try {
-                const response = await fetch('@Url.Action("RenewalPreview", "Owner")?' + query, {cache:'no-store'});
+                const response = await fetch('@Url.Action("RenewalPreview", "Owner")?' + query, {
+                    cache:'no-store', headers:{Accept:'application/json'}
+                });
                 if (!response.ok) throw new Error();
                 const quote = await response.json();
                 if (version !== previewVersion) return;
+                if (quote.durationDays !== Number(opt.dataset.duration) || quote.price !== Number(opt.dataset.price)) {
+                    info.textContent = 'Giá hoặc kỳ đã thay đổi. Vui lòng tải lại trang để xem gói mới.';
+                    return;
+                }
+                document.getElementById('rpRequestId').value = quote.requestId;
+                document.getElementById('rpQuoteToken').value = quote.quoteToken;
                 document.getElementById('rpLotName').textContent = quote.name;
-                info.textContent = quote.address + ' · ' + (quote.current || 'Chưa có gói') + ' → ' + quote.next + ' · Hạn dự kiến ' + quote.until;
+                info.textContent = quote.address + ' · ' + (quote.current || 'Chưa có gói') + ' → ' + quote.next +
+                    ' · ' + quote.periodLabel + ' · Hạn dự kiến ' + quote.until + ' · Xác nhận trước ' + quote.validUntil + ' (giờ Việt Nam).';
                 document.getElementById('rpExpectedPrice').value = quote.price;
                 document.getElementById('rpTotalAmount').textContent = quote.total.toLocaleString('vi-VN') + 'đ';
                 confirmRenewal.disabled = false;
@@ -484,10 +498,13 @@
                 if (version === previewVersion) info.textContent = 'Chưa lấy được báo giá. Hãy chọn lại gói hoặc tải lại trang.';
             }
         }
+        confirmRenewal.form.addEventListener('submit', event => {
+            if (confirmRenewal.disabled) event.preventDefault();
+            else confirmRenewal.disabled = true;
+        });
         function openRenewModal(lotId, lotName, pkgId) {
             document.getElementById('rpLotId').value = lotId;
             document.getElementById('rpLotName').textContent = lotName;
-            document.getElementById('rpRequestId').value = crypto.randomUUID();
             packages.value = pkgId;
             if (packages.selectedIndex < 0) packages.selectedIndex = 0;
             updateModalPkgDetails();
