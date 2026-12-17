@@ -76,7 +76,7 @@
 
 ## Kiểm tra bổ sung
 
-1. Chạy `dotnet build` và `dotnet run --project tests/Rules` từ gốc. Bộ Rules hiện kiểm tra 22 tình huống trong bộ nhớ. Nó không thay thế thử SQL đồng thời hoặc trình duyệt.
+1. Chạy [kiểm tra nhanh](#c02) từ gốc. Thử SQL đồng thời và trình duyệt riêng theo #9.
 2. Kiểm thử chéo mọi dòng của [ma trận quyền](permissions.md). Kiểm tra trải nghiệm với bàn phím, màn hình nhỏ, dữ liệu rỗng, mất GPS, mất camera và lỗi mạng theo [quy chuẩn UI](ui.md).
 3. Đánh giá OCR trên ảnh đã có đáp án, cùng bộ biển chụp qua webcam và ảnh âm tính. Ghi số mẫu, số đúng toàn biển sau chuẩn hóa, đọc sai, không đọc được, nhận nhầm trên ảnh âm tính và thời gian xử lý trung vị. Không tính kết quả nhân viên đã sửa vào tỷ lệ OCR. Ghi riêng từng điều kiện ánh sáng.
 4. So migration từ database trống và bản thử mô phỏng dữ liệu cũ. So số bãi, lượt, ô, tiền đã thu và bản ghi trùng. Kiểm tra khởi động lại hai lần không tự nạp thêm dữ liệu.
@@ -88,3 +88,27 @@ Mỗi lần chạy lưu riêng theo phiên bản ứng dụng và ngày. Dùng �
 | Ca | Phiên bản và môi trường | Đầu vào đã ẩn danh | Kết quả thực tế | Trạng thái | Bằng chứng hoặc lỗi |
 |---|---|---|---|---|---|
 | E01 | Chưa chạy đợt này | Bộ B | Chưa ghi nhận | Chưa chạy | Chờ nghiệm thu |
+
+<a id="c02"></a>
+## C02 · Kiểm tra nhanh trước khi hợp nhất
+
+Dùng Node.js theo [.node-version](../.node-version) và .NET SDK theo [global.json](../global.json). CI cài bản SDK ghi trong tệp. Máy cá nhân được phép dùng bản vá mới hơn trong cùng dải SDK. Lần đầu cần kết nối NuGet để khôi phục gói.
+
+```powershell
+node tests/check.cjs
+```
+
+[Lệnh kiểm tra](../tests/check.cjs) kiểm tra cú pháp các tệp JS, CJS, MJS trong wwwroot/js và tests, chạy bộ đánh giá ô đỗ và cổng bằng dữ liệu giả, build Release qua Rules.csproj có tham chiếu ứng dụng rồi chạy các quy tắc trong bộ nhớ. Khi lỗi, lệnh dừng với mã thoát khác 0. Kiểm tra cú pháp không bao gồm JavaScript nhúng trong Razor.
+
+[Workflow](../.github/workflows/checks.yml) chạy trên Ubuntu cho mỗi Pull Request khi mở, mở lại hoặc cập nhật và khi đẩy vào main. Xem kết quả trong mục Checks của PR. Không cần khóa bí mật, SQL Server, quyền camera hay trình duyệt. Không dùng kết quả này để xác nhận độ chính xác thực địa.
+
+### Kiểm thử riêng theo #9
+
+Dùng `npm ci --prefix tests --ignore-scripts` để cài Playwright theo tệp khóa khi kiểm tra trên Edge đã cài. Dùng dotnet-ef 10.0.8 cho migration thử. Chỉ chạy các kịch bản SQL trên database tách biệt. Không đưa cấu hình cá nhân vào Git.
+
+### Bằng chứng ngày 17/12/2026
+
+[Issue #22](https://github.com/hodong440-droid/smart-parking-management/issues/22) · [PR #23](https://github.com/hodong440-droid/smart-parking-management/pull/23)
+
+- [Ca lỗi có chủ ý](https://github.com/hodong440-droid/smart-parking-management/actions/runs/49952687809) trên nhánh thử dừng tại dòng 2 của tests/c02-failure.cjs, mã thoát 1. Đã loại bỏ tệp thử trước khi hợp nhất.
+- Bản sạch trên Windows đạt 30 tệp JavaScript, bộ đánh giá ngoại tuyến và 101 quy tắc. Release không có lỗi hay cảnh báo. Đã xác nhận cài được Playwright 1.56.1 từ tệp khóa.

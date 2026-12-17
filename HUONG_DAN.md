@@ -4,7 +4,7 @@ Website quản lý nhiều bãi ô tô bằng ASP.NET Core MVC, EF Core và SQL 
 
 ## Chạy trên máy phát triển
 
-Dùng .NET SDK 10, SQL Server và dotnet-ef 10. Chạy PowerShell từ thư mục có `SmartParking.csproj`. Cấu hình riêng trong `appsettings.Development.json` đã được Git bỏ qua. Nếu máy đã có cấu hình, kiểm tra tên database trước khi chạy migration. Có thể dùng biến môi trường như ví dụ dưới đây trong cửa sổ PowerShell hiện tại.
+Dùng .NET SDK 10.0.405, SQL Server và dotnet-ef 10.0.8. Chạy PowerShell từ thư mục có `SmartParking.csproj`. Cấu hình riêng trong `appsettings.Development.json` đã được Git bỏ qua. Nếu máy đã có cấu hình, kiểm tra tên database trước khi chạy migration. Có thể dùng biến môi trường như ví dụ dưới đây trong cửa sổ PowerShell hiện tại.
 
 ```powershell
 $env:ASPNETCORE_ENVIRONMENT = 'Development'
@@ -42,6 +42,6 @@ Trang công khai dùng `_PublicNav`. Trang đăng nhập có bố cục độc l
 
 ## Kiểm thử và giới hạn
 
-Chạy `dotnet run --project tests/Rules` để kiểm tra quy tắc nghiệp vụ trong bộ nhớ. Các bước kiểm thử SQL và trình duyệt nằm ở [kết quả nghiệm thu](specs/phase-b.md).
+Chạy `node tests/check.cjs` với Node.js 24.15.0 để [kiểm tra nhanh](specs/testing.md#c02). Nếu chỉ cần kiểm tra quy tắc trong bộ nhớ, dùng `dotnet run --project tests/Rules -c Release`. Các bước kiểm thử SQL và trình duyệt nằm ở [kết quả nghiệm thu](specs/phase-b.md).
 
 Ứng dụng dùng cho đồ án trên localhost. Không đưa tài khoản mẫu hoặc chế độ Development lên máy chủ công khai. Để tích hợp dịch vụ thật, thay `IOtpSender`, đặt khóa riêng ổn định `Security__PhoneKey`, cấu hình `Security__GateApiKey` và `Security__WebhookSecret` ngoài Git. Các API cổng và webhook từ chối khi thiếu khóa. Không dùng thanh toán mô phỏng để ghi nhận thu tiền thật.

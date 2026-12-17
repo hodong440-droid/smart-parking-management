@@ -18,7 +18,9 @@ Tài xế muốn biết bãi nào còn chỗ, chi phí dự kiến và liệu c�
 
 ## Chạy thử và kiểm tra
 
-Mở [SmartParking.csproj](SmartParking.csproj) bằng .NET SDK 10. Cấu hình SQL Server riêng và chạy migration theo [hướng dẫn](HUONG_DAN.md). Chuỗi kết nối trong Git được để trống.
+Chạy `node tests/check.cjs` tại thư mục gốc để [kiểm tra nhanh](specs/testing.md#c02) như trên GitHub Actions. Dùng Node.js 24.15.0 và .NET SDK 10.0.405.
+
+Mở [SmartParking.csproj](SmartParking.csproj) bằng SDK trên. Cấu hình SQL Server riêng và chạy migration theo [hướng dẫn](HUONG_DAN.md). Chuỗi kết nối trong Git được để trống.
 
 - [Kiến trúc](sprints/03.md) · [ERD và dữ liệu](specs/database.md) · [Đặc tả 12 tính năng](specs/README.md)
 - [Bảng nghiệm thu](specs/acceptance-register.md) · [Phép đo và giới hạn](specs/phase-b.md)
