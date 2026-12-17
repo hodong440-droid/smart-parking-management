@@ -146,6 +146,20 @@ assert.equal(base, 'http://localhost:5177');
   } finally {
     await browser.close();
   }
+
+  // Only the disposable ledger fixture is changed, after the paging checks.
+  const missing = sql(`UPDATE PaymentTransactions SET PaidAt=NULL WHERE PaymentRef='B02-101';
+    SELECT SessionId FROM PaymentTransactions WHERE PaymentRef='B02-101'`);
+  assert.match(missing, /^\d+$/);
+  const incomplete = await get(query);
+  assert.ok(incomplete.includes('41 giao dịch · 410.000đ'));
+  assert.ok(incomplete.includes('giao dịch đã hoàn tất thiếu ngày trả'));
+  assert.ok(incomplete.includes('#' + missing + ' · 37A95951'));
+  sql(`UPDATE PaymentTransactions SET PaidAt=CreatedAt WHERE PaymentRef='B02-101'`);
+  const restored = await get(query);
+  assert.ok(restored.includes('42 giao dịch · 420.000đ'));
+  assert.ok(!restored.includes('#' + missing + ' · 37A95951'));
+  console.log('PASS C01 missing payment date, discrepancy and restoration');
 })().catch((e) => {
   console.error(e.stack.slice(0, 500));
   process.exitCode = 1;
