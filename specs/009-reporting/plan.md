@@ -42,3 +42,7 @@ Báo cáo phục vụ đối soát mô phỏng. Xuất bảng tính và chia s�
 [ReportPage](../../Services/ReportPage.cs) giới hạn số trang theo tổng dòng, dùng chung [thanh phân trang](../../Views/Shared/_ReportPager.cshtml). Truy vấn lọc quyền trước khi đếm và cộng, sắp xếp giảm dần theo thời điểm rồi ID, lấy một trang bằng Skip/Take. Tổng thu bao gồm mọi trang của kỳ. Từng lần tải đọc lại dữ liệu hiện hành, số liệu có thể thay đổi nếu có giao dịch mới giữa hai lần tải.
 
 Khoảng ngày gồm cả hai ngày trên biểu mẫu và dùng cận trên loại trừ đầu ngày kế tiếp. Khoản đã thu hiển thị ở lịch sử là tổng cả lượt. Khi đối chiếu theo ngày phải dùng sổ thu. Khoản thiếu ngày thanh toán báo riêng. Kiểm tra lệch tiền trên toàn bộ lịch sử của bãi và đối chiếu hạn hiện tại với chứng từ mới nhất, không cắt theo kỳ.
+
+## C01 · Chi phí báo cáo
+
+Đếm toàn bộ lượt tại SQL, chỉ nhóm theo ngày trong khoảng từ đầu ngày cách đây sáu ngày đến trước ngày mai. Dùng các lượt đang đỗ và đã thanh toán chờ ra đã tải khi tính sức chứa. Với chứng từ hoàn tất, tổng hợp riêng tiền thiếu ngày trả, số tiền theo ca, tháng và toàn kỳ. Đối soát nối trái lượt xe với tổng chứng từ hợp lệ của từng lượt để phát hiện cả trường hợp thiếu chứng từ. Tách truy vấn sơ đồ và thiết bị theo bãi đang chọn. Xem [phương pháp đo và số liệu](performance.md).

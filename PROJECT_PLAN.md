@@ -8,7 +8,7 @@ Mã được công bố tập trung tại [04a6374](https://github.com/hodong440
 
 ## 1. Kế hoạch tối ưu sau rà soát bản 0fcc8b3
 
-**Bước tiếp theo** · Sprint 7 đã hoàn thành trong phạm vi demo. Đã hoàn thành [B01](specs/010-service-plans/tasks.md#b01) và [B02](specs/009-reporting/tasks.md#b02). Đã hoàn thành [B03](specs/010-service-plans/tasks.md#b03). Tiếp tục C01–C02, nghiệm thu tại #9. Xem [ba đợt mở rộng đã duyệt](#mo-rong). Giữ ASP.NET Core MVC, SQL Server và quy trình gửi xe không vé. Ưu tiên đúng lượt, đúng bãi và đúng số tiền. Các ô chưa đánh dấu là việc dự kiến.
+**Bước tiếp theo** · Sprint 7 đã hoàn thành trong phạm vi demo. Đã hoàn thành [B01](specs/010-service-plans/tasks.md#b01), [B02](specs/009-reporting/tasks.md#b02), [B03](specs/010-service-plans/tasks.md#b03) và [C01](specs/009-reporting/performance.md). Tiếp tục C02, nghiệm thu tại #9. Xem [ba đợt mở rộng đã duyệt](#mo-rong). Giữ ASP.NET Core MVC, SQL Server và quy trình gửi xe không vé. Ưu tiên đúng lượt, đúng bãi và đúng số tiền. Các ô chưa đánh dấu là việc dự kiến.
 
 | Mốc đề xuất | Phạm vi | Giờ công | Điều kiện chuyển bước |
 |---|---|---:|---|
@@ -16,7 +16,7 @@ Mã được công bố tập trung tại [04a6374](https://github.com/hodong440
 | 21–27/12 · Sprint 8 | B01–B03, C01–C02 và [#9](https://github.com/hodong440-droid/smart-parking-management/issues/9) | 26–39 | Đối soát đúng, có số đo hiệu năng và kết quả nghiệm thu cùng phiên bản. |
 | 28/12–03/01 · Sprint 9 | [#10](https://github.com/hodong440-droid/smart-parking-management/issues/10) | 10–14 | Cài lại được, khôi phục được và diễn tập đủ ba tình huống. |
 
-**Khối lượng dự kiến cho một người** · Sau B03, còn 28–41 giờ cho Sprint 8 và 9 theo ước lượng ban đầu. Ba đợt mở rộng thêm 34–54 giờ, tổng cộng 62–95 giờ nếu làm đủ cả hai phần. Các số này chưa tính khảo sát #11, R01–R02 và các tính năng chờ điều kiện. Không cộng lại Sprint 7 đã hoàn thành. Lịch triển khai mở rộng chưa chốt ngày.
+**Khối lượng dự kiến cho một người** · Sau C01, còn 24–35 giờ cho Sprint 8 và 9 theo ước lượng ban đầu. Ba đợt mở rộng thêm 34–54 giờ, tổng cộng 58–89 giờ nếu làm đủ cả hai phần. Các số này chưa tính khảo sát #11, R01–R02 và các tính năng chờ điều kiện. Không cộng lại Sprint 7 đã hoàn thành. Lịch triển khai mở rộng chưa chốt ngày.
 
 ### Sprint 7 · Sửa lỗi trước khi tối ưu
 
@@ -41,7 +41,7 @@ Sau A02–A03. Tổng 8–12 giờ. Đối chiếu [009](specs/009-reporting/spe
 
 Tổng 6–9 giờ để đo, sửa điểm tốn kém nhất và tạo kiểm tra tự động tối thiểu. Chạy trước vòng nghiệm thu #9. Nếu cần thay đổi sâu, lập việc riêng sau khi có số liệu.
 
-- [ ] **C01 · 4–6 giờ**. Dùng dữ liệu giả 3, 30, 100 bãi, cùng kịch bản và phần cứng trước/sau. Đo số truy vấn, số dòng, bộ nhớ, trung vị, p95 và thời gian chờ khóa ở trang chủ, dashboard, giữ suất và nhận xe. Ưu tiên tổng hợp ở SQL tại [OwnerController](Controllers/OwnerController.cs), chỉ tải 7 ngày cho biểu đồ. Kiểm tra chi phí tải sơ đồ mỗi 30 giây, truy vấn ô cùng thiết bị và đối soát toàn lịch sử. Công bố bảng đo và chọn thay đổi có hiệu quả, số chỗ và sổ thu phải khớp trước/sau. Chưa chia khóa ghi toàn hệ thống nếu chưa chứng minh nút thắt và bảo toàn tranh suất liên bãi.
+- [x] **C01 · 4–6 giờ**. Dùng dữ liệu giả 3, 30, 100 bãi, cùng kịch bản và phần cứng trước/sau. Đo số truy vấn, số dòng, bộ nhớ, trung vị, p95 và thời gian chờ khóa ở trang chủ, dashboard, giữ suất và nhận xe. Ưu tiên tổng hợp ở SQL tại [OwnerController](Controllers/OwnerController.cs), chỉ tải 7 ngày cho biểu đồ. Kiểm tra chi phí tải sơ đồ mỗi 30 giây, truy vấn ô cùng thiết bị và đối soát toàn lịch sử. Công bố bảng đo và chọn thay đổi có hiệu quả, số chỗ và sổ thu phải khớp trước/sau. Chưa chia khóa ghi toàn hệ thống nếu chưa chứng minh nút thắt và bảo toàn tranh suất liên bãi.
 - [ ] **C02 · 2–3 giờ**. Cố định phiên bản công cụ kiểm thử, thêm lệnh chạy nhanh và GitHub Actions cho build Release, Rules, kiểm tra cú pháp JS và bộ đánh giá ngoại tuyến trên mỗi PR. Kiểm tra xử lý lỗi bằng một ca thất bại có chủ ý trên nhánh thử. Bộ SQL và Edge chạy tách biệt theo #9, không dùng cấu hình cá nhân.
 
 <a id="mo-rong"></a>

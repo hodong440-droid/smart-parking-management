@@ -38,3 +38,13 @@ Chạy [ledger.cjs](../../tests/Acceptance/ledger.cjs) trên localhost:5177 vớ
 Build Release không có lỗi hoặc cảnh báo. Đã chạy 99/99 kiểm tra quy tắc, 5/5 nhóm gia hạn, 24/24 kiểm tra Sprint 7 và hai bộ tích hợp giai đoạn 2–4 thành công. Tất cả database thử đã dọn sau khi chạy.
 
 Số liệu dùng dữ liệu cố định trên SQL thử. Chưa đo hiệu năng nhiều bãi hay tải ghi đồng thời khi lật trang. Phần đo hiệu năng thuộc C01.
+
+## Sprint 8 · C01 · 17/12/2026
+
+[Issue #21](https://github.com/hodong440-droid/smart-parking-management/issues/21) · [Bảng đo và cách chạy](performance.md)
+
+- [x] Đo 7 luồng trước và sau ở 3, 30 và 100 bãi giả lập. Ghi thời gian lấy khóa ứng dụng trong bài đo tuần tự.
+- [x] Tổng hợp biểu đồ theo ngày, giảm lượng dữ liệu khi chọn bãi và đối chiếu sổ thu theo lượt.
+- [x] Đối chiếu số suất, tổng lượt và tổng tiền. Release không cảnh báo, 101 kiểm tra quy tắc và 7 nhóm đối soát đạt. Các bộ tích hợp giai đoạn 2–4 đạt, gồm kiểm tra doanh thu qua nửa đêm và tranh suất. Edge đã kiểm tra 14 màn hình, không ghi nhận lỗi theo tiêu chí tự động.
+
+Chưa có số liệu tải thật. Giữ khóa ghi hiện tại. Cần đo riêng tranh chấp khi nhiều cổng cùng nhận xe trước khi thay đổi phạm vi khóa.
