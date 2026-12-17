@@ -42,6 +42,12 @@ Hết hạn thuê bao không tự đóng lượt, xóa xe hoặc ngăn trả xe.
 
 **SC-01** · Mỗi thay đổi hạn sau triển khai truy được về đúng một chứng từ hoặc điều chỉnh, không tăng doanh thu phí xe.
 
+## Đổi xuống gói thấp hơn
+
+Trước khi xác nhận, chủ bãi và quản trị viên xem tên bãi và các hạn mức bị vượt. Mỗi mục ghi số đang dùng trên giới hạn gói. Bằng hạn mức hoặc không giới hạn thì không cảnh báo. Cho phép tiếp tục đổi gói và giữ nguyên dữ liệu cũ.
+
+Số bãi của chủ và số ô mỗi bãi là hạn mức dự kiến. Giới hạn làn camera và tài khoản nhân viên áp dụng khi thêm mới. Xuất Excel/PDF vẫn là chức năng dự kiến.
+
 ## Quyết định và giới hạn
 
 D02 đã chốt gia hạn mô phỏng và đối soát. Chính sách giới hạn tính năng khi hết hạn vẫn cần chốt riêng.

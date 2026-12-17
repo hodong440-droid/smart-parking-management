@@ -35,3 +35,9 @@ Mỗi thay đổi hạn sau triển khai truy được về đúng một chứng
 D02 đã chốt gia hạn mô phỏng và đối soát. Chính sách giới hạn tính năng khi hết hạn vẫn cần chốt riêng.
 
 Đối chiếu [nguyên tắc](../../.specify/memory/constitution.md) và [cấu trúc SQL hiện hành](../database.md). Chạy các ca của 010 trong [bộ kiểm thử](../testing.md) trên dữ liệu tách biệt. Nếu thay đổi lược đồ, thực hiện quy trình sao lưu và khôi phục trong [kiến trúc](../architecture.md) trước khi cập nhật Local.
+
+## B03 · Cảnh báo hạn mức
+
+[PlanUsage](../../Services/PlanUsage.cs) tổng hợp số bãi cùng chủ và tài nguyên từng bãi bằng truy vấn chỉ đọc. Bãi thường dùng sức chứa cấu hình, bãi có sơ đồ đếm toàn bộ ô kể cả ô bảo trì. Làn và nhân viên tính theo thiết bị nhận diện và tài khoản đã gán, cùng cách đếm với chức năng thêm mới.
+
+Quản trị viên xem số liệu tại thời điểm tải trang. Chủ bãi xem số liệu khi lấy báo giá. Cảnh báo có tính tư vấn, không khóa tài nguyên. Nếu có người thay đổi cấu hình đồng thời, tải lại để xem số liệu mới. Mã trạng thái trong SQL và giá trị biểu mẫu giữ nguyên.

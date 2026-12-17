@@ -44,3 +44,16 @@ Chạy [renewals.cjs](../../tests/Acceptance/renewals.cjs) trên SQL Express dem
 Hồi quy trên database thử mới · sprint7.cjs đạt 24/24, verify-p2-p3.cjs và verify-p4.cjs hoàn tất thành công. Đã đối chiếu phí gửi xe tách biệt với gia hạn và điều chỉnh. Database thử đã được dọn sau khi chạy.
 
 Chỉ dùng thanh toán mô phỏng, một máy chủ và dữ liệu thử. Chưa kiểm thử cụm nhiều máy, đổi kho khóa hoặc tích hợp thanh toán thật. Không sửa lược đồ và không suy luận độ dài kỳ cho chứng từ cũ thiếu thông tin.
+
+<a id="b03"></a>
+## Sprint 8 · B03 · 17/12/2026
+
+[Issue #20](https://github.com/hodong440-droid/smart-parking-management/issues/20) · [Mã kiểm thử 49453e4](https://github.com/hodong440-droid/smart-parking-management/commit/49453e47ea6f4b55d5b7b6f2424e5f724705c95e)
+
+- [x] Việt hóa nhãn trạng thái và bổ sung tên trường, tên bãi trong các biểu mẫu vận hành.
+- [x] Phân biệt tính năng dự kiến và hiện cảnh báo vượt hạn mức khi đổi gói.
+- [x] Kiểm tra trên SQL Server Express tách biệt và Edge với dữ liệu giả lập.
+
+[Ca hạ gói](../../tests/Acceptance/plan-limits.cjs) đạt 4/4. Gán hai bãi cho cùng chủ, chọn bãi thường sức chứa 10 và hạ từ gói giá cao nhất xuống gói thấp nhất đã đặt hạn mức thử 1 bãi, 1 ô. Hai màn hình quản trị và báo giá của chủ bãi cùng hiển thị mức dùng 2/1 bãi, 10/1 ô như mong đợi. Sau xác nhận, mã gói mới đã lưu và cảnh báo vẫn hiển thị. Số dòng của ParkingLots, ParkingMapCells, Users, ParkingDevices và ParkingSessions không đổi. Phép so sánh này chỉ xác nhận số lượng, chưa đối chiếu từng trường của từng bản ghi.
+
+Release không có lỗi hay cảnh báo. Rules đạt 101/101, kiểm tra 14 màn hình không phát hiện lỗi theo tiêu chí tự động. Đã chạy Sprint 7 (24/24), gia hạn (5 nhóm), đối soát (6 nhóm, gồm màn hình rộng 390 và 1440 px), tích hợp giai đoạn 2–4. OCR dùng mẫu tổng hợp. Chưa xác minh tại bãi thật hoặc với dữ liệu sản xuất.
