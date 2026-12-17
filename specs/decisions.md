@@ -24,7 +24,7 @@ Báo giá có hạn 5 phút. Trong hạn ra, xe đã thanh toán được ra mà
 
 ## D02 · Đã chốt với chủ đồ án
 
-Mô phỏng cả thanh toán gửi xe và gia hạn gói. Mỗi loại có chứng từ và báo cáo đối soát riêng. Không gửi tiền thật. Giao dịch mô phỏng phải nhận diện được. Chỉnh hạn thủ công cần lý do, không tạo doanh thu. Hiện sổ gia hạn chưa tồn tại. Xem [008](008-fees-payments/spec.md), [009](009-reporting/spec.md) và [010](010-service-plans/spec.md).
+Mô phỏng cả thanh toán gửi xe và gia hạn gói. Mỗi loại có chứng từ và báo cáo đối soát riêng. Không gửi tiền thật. Giao dịch mô phỏng phải nhận diện được. Chỉnh hạn thủ công cần lý do, không tạo doanh thu. Sổ gia hạn hiện dùng ServiceRenewals. Xem [008](008-fees-payments/spec.md), [009](009-reporting/spec.md) và [010](010-service-plans/spec.md).
 
 ## D03 · Đã chốt với chủ đồ án
 

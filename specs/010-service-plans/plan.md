@@ -10,13 +10,20 @@ Phụ thuộc 003, 004 và 005. Cùng nguyên tắc gửi lặp của 008 nhưng
 
 ## Thiết kế và dữ liệu
 
-Đề xuất ServiceRenewals lưu mã yêu cầu duy nhất, bãi, gói, tên và giá tại lúc xác nhận, số kỳ, số tiền, hạn trước và sau, nguồn demo hoặc điều chỉnh quản trị, tác nhân, thời điểm và kết quả. Không dùng PaymentTransactions vốn cần SessionId.
+ServiceRenewals lưu mã yêu cầu duy nhất, bãi, gói, tên và giá tại lúc xác nhận, số kỳ, số tiền, hạn trước và sau, nguồn demo hoặc điều chỉnh quản trị, tác nhân, thời điểm và kết quả. Không dùng PaymentTransactions vốn cần SessionId.
 
-Đọc gói đang mở. Hiển thị tổng tiền và hạn dự kiến. Xác nhận mô phỏng một lần trong cùng giao dịch với cập nhật hạn. Mốc tính là thời điểm lớn hơn giữa hạn cũ và hiện tại. Giữ quy ước 30 ngày là tháng lịch, gói khác dùng số ngày nhân số kỳ.
+Đọc gói đang mở. Hiển thị tổng tiền và hạn dự kiến. Xác nhận mô phỏng một lần trong cùng giao dịch với cập nhật hạn. Mốc tính là thời điểm lớn hơn giữa hạn cũ và thời điểm phát hành báo giá. Giữ quy ước 30 ngày là tháng lịch, gói khác dùng số ngày nhân số kỳ.
+
+## B01 · Giao dịch gia hạn
+
+1. GET /Owner/RenewalPreview nhận lotId, packageId và periods từ 1 đến 24. Sau khi kiểm tra chủ bãi và gói đang mở, máy chủ tạo RequestId cùng báo giá bảo vệ bằng ASP.NET Core Data Protection. Phản hồi không lưu đệm.
+2. POST /Owner/RenewPlan cần mã yêu cầu, quoteToken, đơn giá, bãi, gói, số kỳ và mã chống giả mạo. Trường months cũ giữ tên để tương thích biểu mẫu, giá trị là số kỳ. Trang mở trước khi nâng cấp phải tải lại để lấy báo giá mới.
+3. Trong giao dịch Serializable, xác nhận lại quyền rồi tra RequestId duy nhất trước khi kiểm tra thời hạn báo giá mới. Với giao dịch mới, đối chiếu danh mục, giá, độ dài kỳ và hạn hiện hành. Ghi hạn và chứng từ cùng lúc. Chứng từ mới ghi mô tả kỳ tại lúc mua trong Reason, không suy diễn kỳ cũ từ danh mục hiện tại. Không cần đổi lược đồ.
+4. Khi triển khai nhiều máy, cần dùng chung kho khóa Data Protection để đọc được báo giá từ máy khác. Khi mất khóa, yêu cầu xem lại sổ trước khi lập báo giá mới.
 
 ## Thứ tự triển khai
 
-1. **US1** · Tạo sổ gia hạn qua Models/Entities.cs và Data/AppDbContext.cs, thay đổi RenewPlan ở Controllers/OwnerController.cs.
+1. **US1** · Tạo sổ gia hạn qua Models/ServiceRenewal.cs và Data/AppDbContext.cs, thay đổi RenewPlan ở Controllers/OwnerController.cs.
 2. **US2** · Đồng bộ UpdateServicePlan và ExpireServicePlan trong Controllers/AdminController.cs, hiển thị nguồn ở Views/Admin/ServicePlans.cshtml và Views/Owner/Billing.cshtml.
 
 ## Kiểm tra nguyên tắc và phát hành

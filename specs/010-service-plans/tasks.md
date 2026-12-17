@@ -16,3 +16,31 @@
 
 - [x] Độc lập bộ lọc sổ thu và bãi gia hạn. Tự chọn khi chỉ có một bãi. Báo giá lại khi đổi gói hoặc kỳ, chỉ bật xác nhận khi có kết quả của yêu cầu mới nhất.
 - [x] Dùng cùng giờ Việt Nam và quy tắc hiển thị hạn cho chủ bãi và quản trị. Giữ nguyên kiểu dữ liệu hạn hiện có. [Kết quả #13 và #14](../phase-b.md#sprint-7).
+
+<a id="b01"></a>
+
+## Sprint 8 · B01 · 17/12/2026
+
+[Issue #18](https://github.com/hodong440-droid/smart-parking-management/issues/18) · Mã và kiểm thử [362fe7f](https://github.com/hodong440-droid/smart-parking-management/commit/362fe7f3120fdd30d9ca7e5c58cc54c64341d80d) · Bổ sung ngoài 53 ca gốc.
+
+- [x] T005 · Gói 30 ngày tính theo tháng lịch. Gói 7 và 90 ngày cộng theo ngày. Đồng bộ màn hình chủ bãi, quản trị và chứng từ mới.
+- [x] T006 · Bắt buộc mã do máy chủ cấp cùng báo giá được bảo vệ. So lại chủ, bãi, gói, kỳ, đơn giá, hạn, từ chối thay đổi và trả chứng từ cũ khi gửi lại đúng yêu cầu.
+- [x] T007 · Kiểm tra biên thời gian, thay đổi gói khi chờ, hai yêu cầu đồng thời và nguồn điều chỉnh quản trị trên SQL tách biệt.
+
+### Bằng chứng
+
+Trên bản 9d25733, bỏ mã yêu cầu vẫn nhận HTTP 302 thay vì 409 khi gửi với Accept application/json. Sau sửa, build Release không có cảnh báo hay lỗi, 99/99 kiểm tra quy tắc đạt. Thử ở mốc 5 phút và khi gói hết hạn sớm bằng đồng hồ giả lập.
+
+Chạy [renewals.cjs](../../tests/Acceptance/renewals.cjs) trên SQL Express demo mới và localhost:5177, đạt 5/5 nhóm.
+
+| Thử nghiệm | Quan sát |
+|---|---|
+| Thiếu mã, báo giá hỏng, đổi mã hoặc kỳ ngoài giới hạn | HTTP 409, giữ nguyên hạn và số chứng từ |
+| Đổi giá, đổi độ dài kỳ, ẩn gói, đổi hạn | Báo giá cũ bị từ chối, không ghi thêm |
+| Gửi đồng thời hai xác nhận cùng mã, mỗi kỳ 123.000đ | Hai yêu cầu thành công, một chứng từ 246.000đ cho hai kỳ 7 ngày. Báo giá của tab khác bị từ chối. Gửi lại đúng yêu cầu sau khi ẩn gói vẫn trả thành công, số dư không đổi |
+| Gia hạn 31/01/2028 một tháng, tiếp theo 90 ngày | Lần lượt đến 29/02 và 29/05. Nhãn kỳ cũ vẫn đúng sau thay đổi danh mục |
+| Gửi báo giá cũ từ biểu mẫu và điều chỉnh quản trị | Quay về Billing kèm thông báo. Quản trị cộng hai kỳ 7 ngày đến 12/06, chứng từ điều chỉnh bằng 0 |
+
+Hồi quy trên database thử mới · sprint7.cjs đạt 24/24, verify-p2-p3.cjs và verify-p4.cjs hoàn tất thành công. Đã đối chiếu phí gửi xe tách biệt với gia hạn và điều chỉnh. Database thử đã được dọn sau khi chạy.
+
+Chỉ dùng thanh toán mô phỏng, một máy chủ và dữ liệu thử. Chưa kiểm thử cụm nhiều máy, đổi kho khóa hoặc tích hợp thanh toán thật. Không sửa lược đồ và không suy luận độ dài kỳ cho chứng từ cũ thiếu thông tin.

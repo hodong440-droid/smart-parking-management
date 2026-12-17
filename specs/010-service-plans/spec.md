@@ -20,6 +20,12 @@ Chủ bãi cần biết rõ hạn mới trước khi xác nhận.
 - **AC-01** · Gói còn hạn đến 15/03/2027, kỳ tháng, gia hạn 2 kỳ thì hạn mới là 15/05/2027. Gửi lại cùng yêu cầu giữ nguyên hạn và chỉ có một chứng từ.
 - **AC-02** · Nếu gói bị ẩn hoặc giá thay đổi sau lúc xem, yêu cầu xác nhận lại, không tự ghi thu.
 
+### B01 · Báo giá trước khi xác nhận
+
+- **AC-05** · Quy ước gói 30 ngày bằng một tháng lịch. Gói khác nhân số ngày với số kỳ. Khi chọn hai tháng từ 31/01/2028, cộng trực tiếp đến 31/03/2028. Nếu chọn một tháng, hạn là 29/02/2028.
+- **AC-06** · Mỗi báo giá mới có mã riêng, hiệu lực tối đa 5 phút theo thiết kế đợt này. Nếu gói đang còn hạn và hết hạn sớm hơn, báo giá dừng ngay tại mốc đó. Với gói đã hết hạn, lấy thời điểm phát hành báo giá làm mốc tính để người dùng nhận đúng hạn đã xem. Hiển thị giờ Việt Nam. Chủ bãi có thể cập nhật báo giá trước khi gửi.
+- **AC-07** · Thiếu mã, đổi nội dung, gói bị ẩn hoặc điều khoản thay đổi thì không ghi chứng từ mới. Hai xác nhận đồng thời cùng nội dung chỉ ghi một lần. Gửi lại đúng yêu cầu đã hoàn thành khi vẫn có quyền thì trả chứng từ cũ, kể cả sau khi ẩn gói. Báo giá khác dựa trên hạn cũ không thể cộng kỳ lần nữa.
+
 ### US2 · Đối soát gói · P1
 
 Quản trị viên cần biết khoản nào là gia hạn mô phỏng, khoản nào là chỉnh hạn thủ công.
