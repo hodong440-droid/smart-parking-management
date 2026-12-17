@@ -1,0 +1,24 @@
+@model SmartParking.Services.ReportPage
+@using Microsoft.AspNetCore.WebUtilities
+@{
+    string PageLink(int next)
+    {
+        var filters = Context.Request.Query
+            .Where(pair => pair.Key is "lotId" or "plate" or "from" or "to" or "page" or "sessionPage"
+                or "renewalPage" or "search" or "status" or "q" or "reconcile")
+            .ToDictionary(pair => pair.Key, pair => (string?)pair.Value.ToString());
+        filters[Model.Key] = next.ToString();
+        return QueryHelpers.AddQueryString(Context.Request.PathBase + Context.Request.Path, filters) + "#" + Model.Anchor;
+    }
+}
+<nav data-pager="@Model.Key" aria-label="@Model.Label" class="d-flex flex-wrap align-items-center justify-content-between gap-2 small mt-3">
+    @if (Model.Number > 1)
+    {
+        <a class="btn btn-sm btn-outline-secondary" href="@PageLink(Model.Number - 1)">Trang trước</a>
+    }
+    <span>@Model.Range dòng · Trang @Model.Number/@Model.Pages</span>
+    @if (Model.Number < Model.Pages)
+    {
+        <a class="btn btn-sm btn-outline-secondary" href="@PageLink(Model.Number + 1)">Trang sau</a>
+    }
+</nav>

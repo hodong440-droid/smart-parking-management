@@ -38,7 +38,7 @@ public class StaffController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> Index(string? status = null, string? search = null, string? reconcile = null)
+    public async Task<IActionResult> Index(string? status = null, string? search = null, string? reconcile = null, int sessionPage = 1)
     {
         var staff = await GetCurrentStaffAsync();
         if (staff?.AssignedParkingLot == null)
@@ -56,7 +56,7 @@ public class StaffController : Controller
         ViewBag.CurrentShift = currentShift;
         ViewBag.StaffShift = staff.Shift ?? ShiftSchedule.MorningLabel;
         ViewBag.CarryOverCount = lot.Sessions.Count(s => s.CheckInAt < currentShift.Start);
-        // Reconstruct each handover from entry and exit times, independently of the 100-row activity list.
+        // Reconstruct each handover from entry and exit times, independently of the current activity page.
         var firstBoundary = currentShift.Start.AddHours(-16);
         var handoverCars = await _context.ParkingSessions.AsNoTracking()
             .Where(s => s.ParkingLotId == lot.Id && s.CheckInAt < currentShift.Start &&
@@ -138,10 +138,8 @@ public class StaffController : Controller
                 query = query.Where(s => s.LicensePlateNormalized.Contains(term));
         }
 
-        var sessions = await query
-            .OrderByDescending(s => s.CheckInAt)
-            .Take(100)
-            .ToListAsync();
+        var (sessions, pagination) = await ReportPage.Sessions(query, sessionPage, "sessions");
+        ViewBag.SessionPage = pagination;
 
         ViewBag.Lot = lot;
         ViewBag.SelectedStatus = status;

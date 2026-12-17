@@ -273,7 +273,7 @@ public class AdminController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> ServicePlans(string? status = null, string? q = null)
+    public async Task<IActionResult> ServicePlans(string? status = null, string? q = null, int renewalPage = 1)
     {
         var allLots = await _context.ParkingLots
             .Include(p => p.Owner)
@@ -296,7 +296,6 @@ public class AdminController : Controller
         ViewBag.SelectedStatus = status;
         ViewBag.SearchQuery = q;
         ViewBag.Packages = packages;
-        ViewBag.PlanLedger = await _reports.GetBillingLedgerAsync(allLots);
 
         IEnumerable<ParkingLot> filtered = allLots;
 
@@ -315,7 +314,9 @@ public class AdminController : Controller
                 (l.Owner != null && (l.Owner.FullName.ToLowerInvariant().Contains(term) || l.Owner.Email.ToLowerInvariant().Contains(term))));
         }
 
-        return View(filtered.ToList());
+        var visibleLots = filtered.ToList();
+        ViewBag.PlanLedger = await _reports.GetBillingLedgerAsync(visibleLots, renewalPage: renewalPage, renewalPageSize: 15);
+        return View(visibleLots);
     }
 
     [HttpPost]
