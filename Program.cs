@@ -11,7 +11,11 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllersWithViews(options=>options.Filters.Add<RuleFilter>());
 
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"))
+#if MEASURE_PARKING
+        .AddInterceptors(new ParkingProbe())
+#endif
+    );
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
@@ -100,6 +104,9 @@ if (!app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
+#if MEASURE_PARKING
+ParkingProbe.Attach(app);
+#endif
 app.UseRateLimiter();
 
 app.UseAuthentication();
