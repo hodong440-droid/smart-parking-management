@@ -22,7 +22,10 @@ public class RuleFilter : IExceptionFilter
         {
             var data=ctx.HttpContext.RequestServices.GetRequiredService<Microsoft.AspNetCore.Mvc.ViewFeatures.ITempDataDictionaryFactory>();
             data.GetTempData(ctx.HttpContext)["Error"]=message;
-            ctx.Result=new RedirectToActionResult("Index",ctx.RouteData.Values["controller"]?.ToString(),null);
+            var controller = ctx.RouteData.Values["controller"]?.ToString();
+            var action = controller == "Owner" && ctx.RouteData.Values["action"]?.ToString() == "RenewPlan"
+                ? "Billing" : "Index";
+            ctx.Result = new RedirectToActionResult(action, controller, null);
         }
         else ctx.Result=new ConflictObjectResult(new {message,openGate=false});
         ctx.ExceptionHandled=true;

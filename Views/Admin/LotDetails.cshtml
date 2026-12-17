@@ -240,7 +240,7 @@
                                     @foreach (var sp in activePackages)
                                     {
                                         <option value="@sp.PackageId" selected="@(Model.ServicePackageId == sp.PackageId)">
-                                            @sp.PackageName (@sp.Price.ToString("N0")đ)
+                                            @sp.PackageName (@sp.Price.ToString("N0")đ / @SmartParking.Services.PricingService.PeriodLabel(sp.DurationDays))
                                         </option>
                                     }
                                 </select>
@@ -248,9 +248,9 @@
                             <div class="d-flex gap-2 mb-2">
                                 <select name="addMonths" class="form-select form-select-sm">
                                     <option value="0">Chỉ đổi gói</option>
-                                    <option value="1">+1 tháng</option>
-                                    <option value="6">+6 tháng</option>
-                                    <option value="12" selected>+12 tháng</option>
+                                    <option value="1">+1 kỳ</option>
+                                    <option value="6">+6 kỳ</option>
+                                    <option value="12" selected>+12 kỳ</option>
                                 </select>
                                 <button type="submit" class="btn btn-sm btn-primary text-nowrap">Lưu gói</button>
                             </div>

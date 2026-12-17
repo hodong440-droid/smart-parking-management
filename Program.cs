@@ -49,6 +49,7 @@ builder.Services.AddHttpClient("driving", c =>
     c.DefaultRequestHeaders.UserAgent.ParseAdd("SmartParkingStudent/1.0");
 }).RemoveAllLoggers();
 builder.Services.AddScoped<RouteService>();
+builder.Services.AddScoped<RenewalQuotes>();
 builder.Services.AddSingleton<StaleSessionCleanupService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<StaleSessionCleanupService>());
 

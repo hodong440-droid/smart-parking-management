@@ -465,7 +465,9 @@ if(require.main===module)(async () => {
 
   // TC-010-1, TC-010-2, TC-010-3, TC-010-4: Renew package on same day -> must NOT inflate 130,000đ parking fee total!
   sql(`UPDATE ParkingLots SET ServicePlanExpiresAt='2027-03-15T12:00:00' WHERE Id=${newLotId}`);
-  const renewReqId = randomUUID();
+  const preview = await owner1.get(`/Owner/RenewalPreview?lotId=${newLotId}&packageId=${proPkgId}&periods=2`);
+  assert.equal(preview.status, 200);
+  const { requestId: renewReqId, quoteToken } = JSON.parse(preview.body);
   const proPrice = sql(`SELECT CAST(Price AS INT) FROM ServicePackages WHERE PackageId=${proPkgId}`);
 
   // Price mismatch rejected (TC-010-2)
@@ -474,7 +476,7 @@ if(require.main===module)(async () => {
     packageId: proPkgId,
     months: 2,
     expectedUnitPrice: 999999,
-    requestId: randomUUID()
+    quoteToken, requestId: renewReqId
   }, '/Owner/Billing', { Accept: 'application/json' });
   assert.equal(badPriceRes.status, 409);
 
@@ -484,14 +486,14 @@ if(require.main===module)(async () => {
     packageId: proPkgId,
     months: 2,
     expectedUnitPrice: proPrice,
-    requestId: renewReqId
+    quoteToken, requestId: renewReqId
   }, '/Owner/Billing');
   await owner1.postForm('/Owner/RenewPlan', {
     parkingLotId: newLotId,
     packageId: proPkgId,
     months: 2,
     expectedUnitPrice: proPrice,
-    requestId: renewReqId
+    quoteToken, requestId: renewReqId
   }, '/Owner/Billing');
   assert.equal(sql(`SELECT CONVERT(varchar(10), ServicePlanExpiresAt, 23) FROM ParkingLots WHERE Id=${newLotId}`), '2027-05-15');
   assert.equal(sql(`SELECT COUNT(*) FROM ServiceRenewals WHERE RequestId='${renewReqId}'`), '1');

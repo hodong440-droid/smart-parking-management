@@ -11,9 +11,9 @@ public class ParkingOperations(AppDbContext db, PricingService pricing, GuestAcc
 {
     // Keep the check and the capacity write in the same short SQL transaction.
     // The lock also serializes requests from the same phone at different lots.
-    public async Task<T> Write<T>(Func<Task<T>> action)
+    public async Task<T> Write<T>(Func<Task<T>> action, System.Data.IsolationLevel isolation = System.Data.IsolationLevel.ReadCommitted)
     {
-        await using var tx = await db.Database.BeginTransactionAsync();
+        await using var tx = await db.Database.BeginTransactionAsync(isolation);
         await db.Database.ExecuteSqlRawAsync("""
             DECLARE @rc int;
             EXEC @rc = sys.sp_getapplock @Resource=N'SmartParking.capacity', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=5000;
@@ -564,59 +564,52 @@ public class ParkingOperations(AppDbContext db, PricingService pricing, GuestAcc
         return s;
     });
 
-    public Task<(ServiceRenewal Renewal, bool Replayed)> RenewServicePlan(
-        int lotId, int ownerId, int packageId, int months, decimal? expectedUnitPrice, Guid requestId) => Write(async () =>
+    public Task<(ServiceRenewal Renewal, bool Replayed)> RenewServicePlan(RenewalQuote quote) => Write(async () =>
     {
-        var lot = await db.ParkingLots.FirstOrDefaultAsync(p => p.Id == lotId && p.OwnerId == ownerId)
+        var lot = await db.ParkingLots.SingleOrDefaultAsync(p => p.Id == quote.LotId && p.OwnerId == quote.OwnerId)
             ?? throw new ParkingRule("Không tìm thấy bãi thuộc quyền sở hữu.");
 
-        if (requestId != Guid.Empty)
+        // A completed receipt survives quote expiry and later changes to the catalog.
+        var replay = await db.ServiceRenewals.SingleOrDefaultAsync(r => r.RequestId == quote.RequestId);
+        if (replay != null)
         {
-            var replay = await db.ServiceRenewals.FirstOrDefaultAsync(r => r.RequestId == requestId);
-            if (replay != null)
-            {
-                if (replay.ParkingLotId != lotId || replay.ActorId != ownerId)
-                    throw new ParkingRule("Mã yêu cầu gia hạn đã được sử dụng cho thao tác khác.");
-                return (replay, true);
-            }
+            if (replay.Source != RenewalSources.DemoRenewal || replay.ParkingLotId != lot.Id ||
+                replay.ActorId != quote.OwnerId || replay.PackageId != quote.PackageId ||
+                replay.Periods != quote.Periods || replay.UnitPrice != quote.Price ||
+                replay.PreviousExpiresAt != quote.PreviousExpiry || replay.NewExpiresAt != quote.NewExpiry)
+                throw new ParkingRule("Mã yêu cầu đã dùng cho nội dung khác.");
+            return (replay, true);
         }
 
-        var pkg = await db.ServicePackages.FirstOrDefaultAsync(sp => sp.PackageId == packageId);
-        if (pkg == null || !pkg.IsActive)
-            throw new ParkingRule("Gói dịch vụ không tồn tại hoặc vừa tạm ẩn. Vui lòng chọn lại gói đang mở.");
-        if (expectedUnitPrice.HasValue && pkg.Price != expectedUnitPrice.Value)
-            throw new ParkingRule($"Giá gói '{pkg.PackageName}' đã thay đổi thành {pkg.Price:N0}đ. Vui lòng kiểm tra và xác nhận lại.");
-
-        var periods = Math.Clamp(months, 1, 24);
+        var pkg = await db.ServicePackages.SingleOrDefaultAsync(sp => sp.PackageId == quote.PackageId)
+            ?? throw new ParkingRule("Gói không còn tồn tại. Vui lòng chọn lại.");
         var now = PlanExpiry.Now;
-        var prevExpiry = lot.ServicePlanExpiresAt;
-        var newExpiry = PricingService.CalculateRenewedExpiry(prevExpiry, now, pkg.DurationDays, periods);
-
+        quote.ValidateCurrent(lot, pkg, now);
         lot.ServicePackageId = pkg.PackageId;
         lot.ServicePlanName = pkg.PackageName;
-        lot.ServicePlanExpiresAt = newExpiry;
+        lot.ServicePlanExpiresAt = quote.NewExpiry;
 
         var renewal = new ServiceRenewal
         {
-            RequestId = requestId == Guid.Empty ? Guid.NewGuid() : requestId,
+            RequestId = quote.RequestId,
             ParkingLotId = lot.Id,
             PackageId = pkg.PackageId,
             PackageName = pkg.PackageName,
             UnitPrice = pkg.Price,
-            Periods = periods,
-            Amount = pkg.Price * periods,
-            PreviousExpiresAt = prevExpiry,
-            NewExpiresAt = newExpiry,
+            Periods = quote.Periods,
+            Amount = pkg.Price * quote.Periods,
+            PreviousExpiresAt = quote.PreviousExpiry,
+            NewExpiresAt = quote.NewExpiry,
             Source = RenewalSources.DemoRenewal,
             IsSimulated = true,
-            ActorId = ownerId,
+            ActorId = quote.OwnerId,
             ActorRole = UserRoles.Owner,
-            Reason = "Gia hạn gói dịch vụ mô phỏng",
+            Reason = "Gia hạn mô phỏng · " + PricingService.PeriodLabel(pkg.DurationDays, quote.Periods),
             CreatedAt = now
         };
         db.ServiceRenewals.Add(renewal);
         return (renewal, false);
-    });
+    }, System.Data.IsolationLevel.Serializable);
 
     public Task<ServiceRenewal> AdjustServicePlan(
         int lotId, int adminId, int? packageId, int addMonths, DateTime? customExpiryDate, bool expireNow, string? reason) => Write(async () =>
@@ -653,7 +646,7 @@ public class ParkingOperations(AppDbContext db, PricingService pricing, GuestAcc
         }
         else if (addMonths > 0)
         {
-            periods = Math.Clamp(addMonths, 1, 60);
+            periods = addMonths;
             newExpiry = PricingService.CalculateRenewedExpiry(prevExpiry, now, pkg?.DurationDays ?? 30, periods);
         }
 

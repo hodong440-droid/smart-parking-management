@@ -184,3 +184,20 @@ Check(Parse("""{"code":"Ok","routes":[{"distance":400,"duration":900.1}]}""").Mi
 foreach (var invalid in new[] { "<html>", "{}", """{"code":"NoRoute"}""", """{"code":"Ok","routes":[]}""",
     """{"code":"Ok","routes":[{"distance":-0.1,"duration":100}]}""", """{"code":"Ok","routes":[{"distance":100}]}""" })
     Check(Rejected(()=>Parse(invalid)), "Không cấp thời gian giữ từ dữ liệu đường đi lỗi");
+
+var endOfMonth = new DateTime(2028,1,31,12,0,0);
+Check(PricingService.CalculateRenewedExpiry(endOfMonth, now, 30, 1) == new DateTime(2028,2,29,12,0,0), "Tháng lịch năm nhuận");
+Check(PricingService.CalculateRenewedExpiry(endOfMonth, now, 30, 2) == endOfMonth.AddMonths(2), "Cộng hai tháng một lần từ cuối tháng");
+Check(PricingService.CalculateRenewedExpiry(now.AddDays(-1), now, 7, 2) == now.AddDays(14), "Gói đã hết hạn, hai kỳ bảy ngày");
+Check(PricingService.CalculateRenewedExpiry(endOfMonth, now, 90, 1) == endOfMonth.AddDays(90), "Kỳ 90 ngày");
+Check(Rejected(()=>PricingService.CalculateRenewedExpiry(now, now, 30, 0)), "Không tự đổi số kỳ sai thành một kỳ");
+var quotedLot = new ParkingLot { Id=7, OwnerId=42, ServicePlanExpiresAt=now.AddDays(-1) };
+var quotedPackage = new ServicePackage { PackageId=3, DurationDays=7, Price=1000 };
+var planQuote = RenewalQuote.Create(quotedLot,42,quotedPackage,2,now);
+planQuote.ValidateCurrent(quotedLot,quotedPackage,now.AddMinutes(4));
+Check(Rejected(()=>planQuote.ValidateCurrent(quotedLot,quotedPackage,now.AddMinutes(5))), "Báo giá mới hết hiệu lực sau năm phút");
+quotedLot.ServicePlanExpiresAt = now.AddMinutes(1);
+var nearExpiry = RenewalQuote.Create(quotedLot,42,quotedPackage,1,now);
+Check(nearExpiry.ValidUntil == now.AddMinutes(1) &&
+    Rejected(()=>nearExpiry.ValidateCurrent(quotedLot,quotedPackage,now.AddMinutes(1))), "Hạn cũ đi qua trong lúc mở báo giá");
+Check(Rejected(()=>RenewalQuote.Create(quotedLot,42,quotedPackage,25,now)), "Từ chối báo giá vượt 24 kỳ");
