@@ -93,14 +93,14 @@ public class StaffController : Controller
                     .Where(r => r.ParkingLotId == lot.Id && (r.Code == guid || r.RequestId == guid))
                     .ToListAsync();
                 foreach (var r in matchedHolds)
-                    results.Add($"Suất đặt #{r.Id} · Biển {r.Plate} · Trạng thái {r.Status} · Hạn {DateTime.SpecifyKind(r.ExpiresUtc, DateTimeKind.Utc).ToLocalTime():dd/MM HH:mm:ss}");
+                    results.Add($"Suất đặt #{r.Id} · Biển {r.Plate} · Trạng thái {DisplayText.Label(r.Status)} · Hạn {DateTime.SpecifyKind(r.ExpiresUtc, DateTimeKind.Utc).ToLocalTime():dd/MM HH:mm:ss}");
             }
             var matchedTxs = await _context.PaymentTransactions.AsNoTracking()
                 .Include(t => t.Session)
                 .Where(t => t.Session != null && t.Session.ParkingLotId == lot.Id && t.PaymentRef == term)
                 .ToListAsync();
             foreach (var t in matchedTxs)
-                results.Add($"Giao dịch {t.PaymentRef} · Lượt #{t.SessionId} ({t.Session!.LicensePlateNormalized}) · {t.Amount:N0}đ · {t.Status} ({t.Method ?? "N/A"})");
+                results.Add($"Giao dịch {t.PaymentRef} · Lượt #{t.SessionId} ({t.Session!.LicensePlateNormalized}) · {t.Amount:N0}đ · {(t.Status == "PENDING" ? "Chờ thanh toán" : DisplayText.Label(t.Status))} ({DisplayText.Label(t.Method)})");
 
             var normPlate = PlateHelper.Normalize(term);
             if (normPlate.Length >= 5)
@@ -109,13 +109,13 @@ public class StaffController : Controller
                     .Where(s => s.ParkingLotId == lot.Id && s.LicensePlateNormalized == normPlate)
                     .OrderByDescending(s => s.Id).Take(3).ToListAsync();
                 foreach (var s in recentPlateSessions)
-                    results.Add($"Lượt #{s.Id} · Biển {s.LicensePlateNormalized} · {s.Status} · Vào {s.CheckInAt:dd/MM HH:mm} · Đã thu {s.AmountPaid:N0}đ");
+                    results.Add($"Lượt #{s.Id} · Biển {s.LicensePlateNormalized} · {DisplayText.Label(s.Status)} · Vào {s.CheckInAt:dd/MM HH:mm} · Đã thu {s.AmountPaid:N0}đ");
 
                 var recentPlateHolds = await _context.Reservations.AsNoTracking()
                     .Where(r => r.ParkingLotId == lot.Id && r.Plate == normPlate)
                     .OrderByDescending(r => r.Id).Take(3).ToListAsync();
                 foreach (var r in recentPlateHolds)
-                    results.Add($"Suất đặt #{r.Id} · Biển {r.Plate} · {r.Status} · Hạn {DateTime.SpecifyKind(r.ExpiresUtc, DateTimeKind.Utc).ToLocalTime():dd/MM HH:mm:ss}");
+                    results.Add($"Suất đặt #{r.Id} · Biển {r.Plate} · {DisplayText.Label(r.Status)} · Hạn {DateTime.SpecifyKind(r.ExpiresUtc, DateTimeKind.Utc).ToLocalTime():dd/MM HH:mm:ss}");
             }
             ViewBag.ReconcileResults = results;
         }
@@ -324,7 +324,7 @@ public class StaffController : Controller
         await _context.SaveChangesAsync();
 
         TempData["Success"] = string.IsNullOrEmpty(device.StreamUrl)
-            ? $"Đã chuyển '{device.Name}' về chế độ mô phỏng ANPR ({device.Status})."
+            ? $"Đã chuyển '{device.Name}' về chế độ mô phỏng ANPR ({DisplayText.Label(device.Status)})."
             : $"Đã lưu kết nối luồng camera '{device.Name}' ({device.StreamUrl}).";
 
         return returnTo == "Cameras" ? RedirectToAction(nameof(Cameras)) : RedirectToAction(nameof(Index));

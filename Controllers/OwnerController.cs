@@ -200,7 +200,7 @@ public class OwnerController : Controller
         device.LastCheckedAt = DateTime.Now;
         await _context.SaveChangesAsync();
 
-        TempData["Success"] = $"Thiết bị '{device.Name}' -> {device.Status}.";
+        TempData["Success"] = $"Thiết bị '{device.Name}' -> {DisplayText.Label(device.Status)}.";
         return RedirectToAction(nameof(Infrastructure), new { lotId });
     }
 
@@ -414,6 +414,7 @@ public class OwnerController : Controller
         }
 
         ViewBag.PlateFilter = plate;
+        ViewBag.PlanUsage = await PlanUsage.LoadAsync(_context, lots.Select(l => l.Id));
         ViewBag.Ledger = ledger;
         if (from.HasValue) sessionsQuery = sessionsQuery.Where(s => s.CheckInAt >= from.Value.Date);
         if (to.HasValue) sessionsQuery = sessionsQuery.Where(s => s.CheckInAt < to.Value.Date.AddDays(1));
@@ -435,7 +436,10 @@ public class OwnerController : Controller
         if (lot == null || package == null || periods is < 1 or > 24)
             return BadRequest();
         var quote = RenewalQuote.Create(lot, CurrentUserId, package, periods, PlanExpiry.Now);
+        var usage = await PlanUsage.LoadAsync(_context, new[] { lot.Id });
+        if (!usage.TryGetValue(lot.Id, out var used)) return BadRequest();
         return Json(new {
+            warning = used.Warning(package),
             lot.Name, lot.Address, current = lot.ServicePlanName, next = package.PackageName,
             quote.RequestId, quoteToken = _quotes.Protect(quote), quote.DurationDays,
             periodLabel = PricingService.PeriodLabel(quote.DurationDays, periods),

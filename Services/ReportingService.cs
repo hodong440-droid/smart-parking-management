@@ -272,7 +272,7 @@ public class ReportingService(AppDbContext db)
                     lot.ServicePlanExpiresAt,
                     last.NewExpiresAt,
                     "MATCHED",
-                    $"Khớp chứng từ #{last.Id} ({last.Source})"));
+                    $"Khớp chứng từ #{last.Id} ({SmartParking.Helpers.DisplayText.Label(last.Source)})"));
             }
         }
 

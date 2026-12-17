@@ -156,7 +156,7 @@ else
                                 }
                                 else
                                 {
-                                    <span class="badge bg-danger">@cam.Status</span>
+                                    <span class="badge bg-danger">@DisplayText.Label(cam.Status)</span>
                                 }
                                 <span class="ms-2 live-clock text-light">--:--:--</span>
                             </span>
@@ -219,18 +219,18 @@ else
                             <input type="hidden" name="deviceId" id="ccDeviceId" />
                             <input type="hidden" name="returnTo" value="@returnTo" />
                             <div class="mb-3">
-                                <label class="form-label fw-semibold">Địa chỉ luồng Camera (HTTP / MJPEG / Snapshot URL)</label>
+                                <label for="ccStreamUrl" class="form-label fw-semibold">Địa chỉ luồng Camera (HTTP / MJPEG / Snapshot URL)</label>
                                 <input type="text" name="streamUrl" id="ccStreamUrl" class="form-control" placeholder="VD: http://192.168.1.100:8080/video (Để trống = Mô phỏng)" />
                                 <div class="form-text">
                                     Hỗ trợ link MJPEG/HTTP từ Camera IP, điện thoại (app IP Webcam) hoặc RTSP qua gateway. Để trống để dùng mô phỏng ANPR.
                                 </div>
                             </div>
                             <div class="mb-3">
-                                <label class="form-label fw-semibold">Trạng thái thiết bị</label>
+                                <label for="ccStatus" class="form-label fw-semibold">Trạng thái thiết bị</label>
                                 <select name="status" id="ccStatus" class="form-select">
-                                    <option value="@DeviceStatuses.Online">ONLINE (Đang hoạt động)</option>
-                                    <option value="@DeviceStatuses.Offline">OFFLINE (Ngắt kết nối)</option>
-                                    <option value="@DeviceStatuses.Maintenance">MAINTENANCE (Bảo trì)</option>
+                                    <option value="@DeviceStatuses.Online">Đang hoạt động</option>
+                                    <option value="@DeviceStatuses.Offline">Ngắt kết nối</option>
+                                    <option value="@DeviceStatuses.Maintenance">Bảo trì</option>
                                 </select>
                             </div>
                             <div class="d-flex justify-content-between">
@@ -247,7 +247,7 @@ else
                     <!-- Tab 2: Chọn Webcam / USB Camera gắn trực tiếp vào máy trực cổng -->
                     <div class="tab-pane fade" id="tab-usb-webcam">
                         <div class="mb-3">
-                            <label class="form-label fw-semibold">Chọn thiết bị Camera trên máy tính</label>
+                            <label for="localCameraSelect" class="form-label fw-semibold">Chọn thiết bị Camera trên máy tính</label>
                             <select id="localCameraSelect" class="form-select">
                                 <option value="">Đang quét thiết bị camera...</option>
                             </select>
@@ -293,7 +293,7 @@ else
                     ctx.fillStyle = '#475569';
                     ctx.font = 'bold 16px monospace';
                     ctx.textAlign = 'center';
-                    ctx.fillText('NO SIGNAL / OFFLINE', w / 2, h / 2);
+                    ctx.fillText('MẤT KẾT NỐI', w / 2, h / 2);
                     return;
                 }
 

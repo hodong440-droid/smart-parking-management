@@ -56,7 +56,7 @@
                                 <span class="badge bg-info-subtle text-info-emphasis border">@(lot.UsesMap ? $"Sơ đồ {lot.MapRows} × {lot.MapCols}" : $"Bãi thường · {lot.Capacity} chỗ")</span>
                             </td>
                             <td>
-                                <span class="badge @stBadge">@lot.Status</span>
+                                <span class="badge @stBadge">@DisplayText.Label(lot.Status)</span>
                                 @if (!string.IsNullOrWhiteSpace(lot.StatusReason))
                                 {
                                     <div class="small text-muted mt-1">@lot.StatusReason</div>
@@ -185,9 +185,9 @@
                                 {
                                     <tr>
                                         <td class="fw-semibold">@d.Name</td>
-                                        <td class="small"><span class="badge bg-light text-dark border">@d.DeviceType</span><br /><span class="text-muted">@d.Location</span></td>
+                                        <td class="small"><span class="badge bg-light text-dark border">@DisplayText.Label(d.DeviceType)</span><br /><span class="text-muted">@d.Location</span></td>
                                         <td>
-                                            <span class="badge @(d.Status == DeviceStatuses.Online ? "bg-success" : "bg-warning text-dark")">@d.Status</span>
+                                            <span class="badge @(d.Status == DeviceStatuses.Online ? "bg-success" : "bg-warning text-dark")">@DisplayText.Label(d.Status)</span>
                                         </td>
                                         <td class="text-end">
                                             <form asp-action="ToggleDeviceStatus" method="post" class="d-inline">
@@ -222,16 +222,16 @@
                     </div>
                     <div class="modal-body">
                         <input type="hidden" name="parkingLotId" value="@selectedLot.Id" />
-                        <div class="mb-3"><label class="form-label fw-semibold">Tên thiết bị</label><input type="text" name="name" class="form-control" placeholder="VD: Camera ANPR Cổng Vào 02" required /></div>
+                        <div class="mb-3"><label for="addDeviceName" class="form-label fw-semibold">Tên thiết bị</label><input id="addDeviceName" type="text" name="name" class="form-control" placeholder="VD: Camera ANPR Cổng Vào 02" required /></div>
                         <div class="mb-3">
-                            <label class="form-label fw-semibold">Loại thiết bị</label>
-                            <select name="deviceType" class="form-select">
+                            <label for="addDeviceType" class="form-label fw-semibold">Loại thiết bị</label>
+                            <select name="deviceType" class="form-select" id="addDeviceType">
                                 <option value="@DeviceTypes.CameraAnpr">Camera ANPR nhận diện biển số</option>
                                 <option value="@DeviceTypes.Barrier">Thanh Barie tự động</option>
                                 <option value="@DeviceTypes.Sensor">Cảm biến ô đỗ</option>
                             </select>
                         </div>
-                        <div class="mb-3"><label class="form-label fw-semibold">Vị trí lắp đặt</label><input type="text" name="location" class="form-control" placeholder="VD: Cổng VÀO, Khu A..." required /></div>
+                        <div class="mb-3"><label for="addDeviceLocation" class="form-label fw-semibold">Vị trí lắp đặt</label><input id="addDeviceLocation" type="text" name="location" class="form-control" placeholder="VD: Cổng VÀO, Khu A..." required /></div>
                     </div>
                     <div class="modal-footer"><button type="submit" class="btn btn-primary">Thêm thiết bị</button></div>
                 </form>
@@ -250,8 +250,8 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
-                    <div class="mb-3"><label class="form-label fw-semibold">Tên bãi đỗ</label><input type="text" name="name" class="form-control" required /></div>
-                    <div class="mb-3"><label class="form-label fw-semibold">Địa chỉ</label><input type="text" name="address" class="form-control" required /></div>
+                    <div class="mb-3"><label for="newLotName" class="form-label fw-semibold">Tên bãi đỗ</label><input id="newLotName" type="text" name="name" class="form-control" required /></div>
+                    <div class="mb-3"><label for="newLotAddress" class="form-label fw-semibold">Địa chỉ</label><input id="newLotAddress" type="text" name="address" class="form-control" required /></div>
                     <partial name="_LotHours" />
                     <div class="row g-2 mb-3">
                         <label class="col-6">Vĩ độ cổng<input name="latitude" type="number" step="any" min="-90" max="90" class="form-control" required /></label>
@@ -260,16 +260,16 @@
                         <label class="col-6">Sức chứa ô tô<input id="lotCapacity" type="number" min="1" max="10000" name="capacity" class="form-control" required /></label>
                     </div>
                     <div class="mb-3" id="mapUpload" hidden>
-                        <label class="form-label fw-semibold">Sơ đồ JSON · bắt buộc với bãi theo ô</label>
-                        <input type="file" name="cadFile" class="form-control" accept=".json" disabled />
+                        <label for="newLotMap" class="form-label fw-semibold">Sơ đồ JSON · bắt buộc với bãi theo ô</label>
+                        <input id="newLotMap" type="file" name="cadFile" class="form-control" accept=".json" disabled />
                         <div class="form-text">Chưa có file? <a href="/samples/bai-do-cad-mau.json" download>Tải file bản đồ CAD mẫu (.json)</a></div>
                     </div>
                     <div class="row g-2">
-                        <div class="col-6"><label class="form-label small fw-semibold">Đơn giá (đ)</label><input type="number" name="pricePerUnit" min="0" class="form-control" value="25000" step="1" required /></div>
-                        <div class="col-6"><label class="form-label small fw-semibold">Đơn vị (phút)</label><input type="number" name="unitMinutes" min="1" class="form-control" value="60" required /></div>
-                        <div class="col-4"><label class="form-label small fw-semibold">Miễn phí (phút)</label><input type="number" name="graceMinutes" min="0" class="form-control" value="15" required /></div>
-                        <div class="col-4"><label class="form-label small fw-semibold">Hạn ra (phút)</label><input type="number" name="exitWindowMinutes" min="1" class="form-control" value="15" required /></div>
-                        <div class="col-4"><label class="form-label small fw-semibold">Trần 24h (đ)</label><input type="number" name="maxDailyPrice" min="1" class="form-control" value="200000" step="1" /></div>
+                        <div class="col-6"><label for="newLotPrice" class="form-label small fw-semibold">Đơn giá (đ)</label><input id="newLotPrice" type="number" name="pricePerUnit" min="0" class="form-control" value="25000" step="1" required /></div>
+                        <div class="col-6"><label for="newLotUnit" class="form-label small fw-semibold">Đơn vị (phút)</label><input id="newLotUnit" type="number" name="unitMinutes" min="1" class="form-control" value="60" required /></div>
+                        <div class="col-4"><label for="newLotGrace" class="form-label small fw-semibold">Miễn phí (phút)</label><input id="newLotGrace" type="number" name="graceMinutes" min="0" class="form-control" value="15" required /></div>
+                        <div class="col-4"><label for="newLotExitWindow" class="form-label small fw-semibold">Hạn ra (phút)</label><input id="newLotExitWindow" type="number" name="exitWindowMinutes" min="1" class="form-control" value="15" required /></div>
+                        <div class="col-4"><label for="newLotDailyLimit" class="form-label small fw-semibold">Trần 24h (đ)</label><input id="newLotDailyLimit" type="number" name="maxDailyPrice" min="1" class="form-control" value="200000" step="1" /></div>
                     </div>
                 </div>
                 <div class="modal-footer"><button type="submit" class="btn btn-primary">Gửi yêu cầu duyệt</button></div>
@@ -290,8 +290,8 @@
                 <div class="modal-body">
                     <input type="hidden" name="parkingLotId" id="cadLotId" />
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">Chọn file sơ đồ CAD (.json)</label>
-                        <input type="file" name="cadFile" class="form-control" accept=".json" required />
+                        <label for="importLotMap" class="form-label fw-semibold">Chọn file sơ đồ CAD (.json)</label>
+                        <input id="importLotMap" type="file" name="cadFile" class="form-control" accept=".json" required />
                         <div class="form-text">Tải mẫu: <a href="/samples/bai-do-cad-mau.json" download>bai-do-cad-mau.json</a></div>
                     </div>
                 </div>
@@ -307,20 +307,20 @@
         <div class="modal-content rounded-4 border-0 shadow">
             <form asp-action="UpdateLot" method="post">
                 <div class="modal-header">
-                    <h5 class="modal-title fw-bold">Cập nhật bãi đỗ & Bảng giá</h5>
+                    <h5 class="modal-title fw-bold">Cập nhật bãi và bảng giá · <span id="editLotTitle"></span></h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
                     <input type="hidden" name="id" id="editLotId" />
-                    <div class="mb-3"><label class="form-label fw-semibold">Tên bãi đỗ</label><input type="text" name="name" id="editLotName" class="form-control" required /></div>
-                    <div class="mb-3"><label class="form-label fw-semibold">Địa chỉ</label><input type="text" name="address" id="editLotAddress" class="form-control" required /></div>
+                    <div class="mb-3"><label for="editLotName" class="form-label fw-semibold">Tên bãi đỗ</label><input type="text" name="name" id="editLotName" class="form-control" required /></div>
+                    <div class="mb-3"><label for="editLotAddress" class="form-label fw-semibold">Địa chỉ</label><input type="text" name="address" id="editLotAddress" class="form-control" required /></div>
                     <partial name="_LotHours" />
                     <div class="row g-2">
-                        <div class="col-6"><label class="form-label small fw-semibold">Đơn giá (đ)</label><input type="number" name="pricePerUnit" min="0" id="editLotPrice" class="form-control" step="1" required /></div>
-                        <div class="col-6"><label class="form-label small fw-semibold">Đơn vị (phút)</label><input type="number" name="unitMinutes" min="1" id="editLotUnit" class="form-control" required /></div>
-                        <div class="col-4"><label class="form-label small fw-semibold">Miễn phí (phút)</label><input type="number" name="graceMinutes" min="0" id="editLotGrace" class="form-control" required /></div>
-                        <div class="col-4"><label class="form-label small fw-semibold">Hạn ra (phút)</label><input type="number" name="exitWindowMinutes" min="1" id="editLotExit" class="form-control" required /></div>
-                        <div class="col-4"><label class="form-label small fw-semibold">Trần 24h (đ)</label><input type="number" name="maxDailyPrice" min="1" id="editLotMaxDaily" class="form-control" step="1" /></div>
+                        <div class="col-6"><label for="editLotPrice" class="form-label small fw-semibold">Đơn giá (đ)</label><input type="number" name="pricePerUnit" min="0" id="editLotPrice" class="form-control" step="1" required /></div>
+                        <div class="col-6"><label for="editLotUnit" class="form-label small fw-semibold">Đơn vị (phút)</label><input type="number" name="unitMinutes" min="1" id="editLotUnit" class="form-control" required /></div>
+                        <div class="col-4"><label for="editLotGrace" class="form-label small fw-semibold">Miễn phí (phút)</label><input type="number" name="graceMinutes" min="0" id="editLotGrace" class="form-control" required /></div>
+                        <div class="col-4"><label for="editLotExit" class="form-label small fw-semibold">Hạn ra (phút)</label><input type="number" name="exitWindowMinutes" min="1" id="editLotExit" class="form-control" required /></div>
+                        <div class="col-4"><label for="editLotMaxDaily" class="form-label small fw-semibold">Trần 24h (đ)</label><input type="number" name="maxDailyPrice" min="1" id="editLotMaxDaily" class="form-control" step="1" /></div>
                     </div>
                 </div>
                 <div class="modal-footer"><button type="submit" class="btn btn-primary">Lưu thay đổi</button></div>
@@ -349,6 +349,7 @@
         }
         const editLotModal = new bootstrap.Modal(document.getElementById('editLotModal'));
         function openEditLotModal(id, name, address, hours, price, grace, unit, maxDaily, exitWin) {
+            document.getElementById('editLotTitle').textContent = name;
             document.getElementById('editLotId').value = id;
             document.getElementById('editLotName').value = name;
             document.getElementById('editLotAddress').value = address;

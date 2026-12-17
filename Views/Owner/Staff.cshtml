@@ -102,7 +102,7 @@
                                 <td class="text-muted">@log.UpdatedAt.ToString("dd/MM/yyyy HH:mm")</td>
                                 <td>@log.ParkingLot?.Name</td>
                                 <td class="fw-bold">@log.LicensePlateNormalized</td>
-                                <td><span class="badge bg-secondary">@log.Status</span></td>
+                                <td><span class="badge bg-secondary">@DisplayText.Label(log.Status)</span></td>
                                 <td>@log.Note</td>
                             </tr>
                         }
@@ -124,23 +124,23 @@
                 </div>
                 <div class="modal-body">
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">Phân công vào bãi đỗ</label>
-                        <select name="parkingLotId" class="form-select" required>
+                        <label for="newStaffLot" class="form-label fw-semibold">Phân công vào bãi đỗ</label>
+                        <select name="parkingLotId" class="form-select" required id="newStaffLot">
                             @foreach (var lot in lots) { <option value="@lot.Id">@lot.Name</option> }
                         </select>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">Ca trực cổng</label>
-                        <select name="shift" class="form-select">
+                        <label for="newStaffShift" class="form-label fw-semibold">Ca trực cổng</label>
+                        <select name="shift" class="form-select" id="newStaffShift">
                             <option value="Sáng (06:00 - 14:00)">Sáng (06:00 - 14:00)</option>
                             <option value="Chiều (14:00 - 22:00)">Chiều (14:00 - 22:00)</option>
                             <option value="Tối (22:00 - 06:00)">Tối (22:00 - 06:00)</option>
                         </select>
                     </div>
-                    <div class="mb-3"><label class="form-label fw-semibold">Họ và tên</label><input type="text" name="fullName" class="form-control" required /></div>
-                    <div class="mb-3"><label class="form-label fw-semibold">Email đăng nhập</label><input type="email" name="email" class="form-control" required /></div>
-                    <div class="mb-3"><label class="form-label fw-semibold">Số điện thoại</label><input type="text" name="phone" class="form-control" /></div>
-                    <div class="mb-3"><label class="form-label fw-semibold">Mật khẩu mới (8–128 ký tự)</label><input type="password" name="password" minlength="8" maxlength="128" autocomplete="new-password" class="form-control" placeholder="8–128 ký tự" required /></div>
+                    <div class="mb-3"><label for="newStaffName" class="form-label fw-semibold">Họ và tên</label><input id="newStaffName" type="text" name="fullName" class="form-control" required /></div>
+                    <div class="mb-3"><label for="newStaffEmail" class="form-label fw-semibold">Email đăng nhập</label><input id="newStaffEmail" type="email" name="email" class="form-control" required /></div>
+                    <div class="mb-3"><label for="newStaffPhone" class="form-label fw-semibold">Số điện thoại</label><input id="newStaffPhone" type="text" name="phone" class="form-control" /></div>
+                    <div class="mb-3"><label for="newStaffPassword" class="form-label fw-semibold">Mật khẩu mới (8–128 ký tự)</label><input id="newStaffPassword" type="password" name="password" minlength="8" maxlength="128" autocomplete="new-password" class="form-control" placeholder="8–128 ký tự" required /></div>
                 </div>
                 <div class="modal-footer"><button type="submit" class="btn btn-success">Tạo nhân viên</button></div>
             </form>
@@ -160,16 +160,16 @@
                 <div class="modal-body">
                     <input type="hidden" name="staffId" id="esId" />
                     <input type="hidden" name="sessionVersion" id="esVersion" />
-                    <div class="mb-3"><label class="form-label fw-semibold">Họ và tên</label><input type="text" name="fullName" id="esName" class="form-control" required /></div>
-                    <div class="mb-3"><label class="form-label fw-semibold">Số điện thoại</label><input type="text" name="phone" id="esPhone" class="form-control" /></div>
+                    <div class="mb-3"><label for="esName" class="form-label fw-semibold">Họ và tên</label><input type="text" name="fullName" id="esName" class="form-control" required /></div>
+                    <div class="mb-3"><label for="esPhone" class="form-label fw-semibold">Số điện thoại</label><input type="text" name="phone" id="esPhone" class="form-control" /></div>
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">Bãi phân công</label>
+                        <label for="esLotId" class="form-label fw-semibold">Bãi phân công</label>
                         <select name="parkingLotId" id="esLotId" class="form-select" required>
                             @foreach (var lot in lots) { <option value="@lot.Id">@lot.Name</option> }
                         </select>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">Ca trực cổng</label>
+                        <label for="esShift" class="form-label fw-semibold">Ca trực cổng</label>
                         <select name="shift" id="esShift" class="form-select">
                             <option value="Sáng (06:00 - 14:00)">Sáng (06:00 - 14:00)</option>
                             <option value="Chiều (14:00 - 22:00)">Chiều (14:00 - 22:00)</option>
@@ -195,8 +195,8 @@
                 <div class="modal-body">
                     <input type="hidden" name="staffId" id="rpId" />
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">Mật khẩu mới</label>
-                        <input type="password" name="newPassword" minlength="8" maxlength="128" autocomplete="new-password" class="form-control" placeholder="8–128 ký tự" required />
+                        <label for="resetStaffPassword" class="form-label fw-semibold">Mật khẩu mới</label>
+                        <input id="resetStaffPassword" type="password" name="newPassword" minlength="8" maxlength="128" autocomplete="new-password" class="form-control" placeholder="8–128 ký tự" required />
                     </div>
                 </div>
                 <div class="modal-footer"><button type="submit" class="btn btn-primary">Xác nhận cấp lại</button></div>

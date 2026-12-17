@@ -1,0 +1,24 @@
+@model List<ServicePackage>
+@{
+    var usage = (Dictionary<int, SmartParking.Services.PlanUsage>)ViewBag.PlanUsage;
+    var warnings = usage.ToDictionary(x => x.Key,
+        x => Model.Where(p => p.IsActive).ToDictionary(p => p.PackageId, p => x.Value.Warning(p)));
+}
+<div class="alert alert-warning mt-2 small" data-plan-warning role="status" hidden></div>
+<script>
+    (() => {
+        const form = document.currentScript.closest('form');
+        const notice = form.querySelector('[data-plan-warning]');
+        const warnings = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(warnings));
+        const picker = form.elements.namedItem('packageId');
+        function update() {
+            const lot = form.elements.namedItem('parkingLotId').value;
+            const message = warnings[lot]?.[picker.value];
+            notice.textContent = message || '';
+            notice.hidden = !message;
+        }
+        picker.addEventListener('change', update);
+        form.closest('.modal')?.addEventListener('show.bs.modal', update);
+        update();
+    })();
+</script>

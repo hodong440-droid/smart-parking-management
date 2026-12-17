@@ -4,6 +4,7 @@
     ViewData["Title"] = "Quản lý Gói dịch vụ";
     var selectedStatus = ViewBag.SelectedStatus as string;
     var searchQuery = ViewBag.SearchQuery as string;
+    var usage = (Dictionary<int, SmartParking.Services.PlanUsage>)ViewBag.PlanUsage;
     var packages = ViewBag.Packages as List<ServicePackage> ?? new List<ServicePackage>();
     int totalCount = (int)(ViewBag.TotalCount ?? 0);
     int activeCount = (int)(ViewBag.ActiveCount ?? 0);
@@ -17,7 +18,7 @@
     <div>
         <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-1 mb-1 fw-semibold">Quản trị viên (Admin)</span>
         <h3 class="fw-bold mb-0"><i class="bi bi-gem text-primary me-2"></i>Quản lý Gói dịch vụ &amp; Phân quyền</h3>
-        <div class="text-muted small">Cấu hình bảng ServicePackages (giới hạn bãi, ô đỗ, làn camera, barie tự động, cảm biến ô) và theo dõi hạn dùng từng bãi</div>
+        <div class="text-muted small">Cấu hình gói dịch vụ (giới hạn bãi, ô đỗ, làn camera, barie tự động, cảm biến ô) và theo dõi hạn dùng từng bãi</div>
     </div>
     <div class="d-flex gap-2">
         <button type="button" class="btn btn-primary btn-sm" onclick="openPackageEditor(0)">
@@ -65,10 +66,10 @@
     </div>
 </div>
 
-<!-- Danh mục Gói dịch vụ (ServicePackages) -->
+<!-- Danh mục Gói dịch vụ -->
 <div class="card border-0 rounded-4 mb-4">
     <div class="card-header bg-white border-0 pt-3 px-4 d-flex justify-content-between align-items-center">
-        <h5 class="fw-bold mb-0"><i class="bi bi-layers text-primary me-2"></i>Danh mục Gói dịch vụ (ServicePackages)</h5>
+        <h5 class="fw-bold mb-0"><i class="bi bi-layers text-primary me-2"></i>Danh mục Gói dịch vụ</h5>
         <span class="text-muted small">Kiểm soát hạn mức &amp; phần cứng kết nối của Chủ bãi</span>
     </div>
     <div class="card-body p-4">
@@ -78,8 +79,8 @@
                     <tr>
                         <th>Tên gói</th>
                         <th>Giá / Chu kỳ</th>
-                        <th>Bãi tối đa</th>
-                        <th>Ô đỗ / bãi</th>
+                        <th>Bãi tối đa (dự kiến)</th>
+                        <th>Ô đỗ / bãi (dự kiến)</th>
                         <th>Làn Camera</th>
                         <th>Nhân viên</th>
                         <th>Quyền phần cứng &amp; Báo cáo</th>
@@ -114,7 +115,7 @@
                                         <i class="bi @(pkg.AllowSlotSensor ? "bi-check-circle-fill text-success" : "bi-x-circle text-muted") me-1"></i>API Cảm biến từng ô
                                     </span>
                                     <span>
-                                        <i class="bi @(pkg.AllowExportReport ? "bi-check-circle-fill text-success" : "bi-x-circle text-muted") me-1"></i>Xuất báo cáo Excel/PDF
+                                        <i class="bi @(pkg.AllowExportReport ? "bi-check-circle-fill text-success" : "bi-x-circle text-muted") me-1"></i>Xuất báo cáo Excel/PDF (dự kiến)
                                     </span>
                                 </div>
                             </td>
@@ -165,7 +166,7 @@
 
             <form method="get" asp-action="ServicePlans" class="d-flex gap-2">
                 <input type="hidden" name="status" value="@selectedStatus" />
-                <input type="text" name="q" value="@searchQuery" class="form-control form-control-sm" style="min-width: 220px;" placeholder="Tìm tên bãi, chủ bãi, email..." />
+                <input type="text" name="q" aria-label="Tìm theo tên bãi, chủ bãi hoặc email" value="@searchQuery" class="form-control form-control-sm" style="min-width: 220px;" placeholder="Tìm tên bãi, chủ bãi, email..." />
                 <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-search"></i></button>
                 @if (!string.IsNullOrEmpty(searchQuery))
                 {
@@ -208,6 +209,10 @@
                                 <td>
                                     <a asp-action="LotDetails" asp-route-id="@lot.Id" class="fw-bold text-decoration-none">@lot.Name</a>
                                     <div class="small text-muted">@lot.Address</div>
+                                    @if (usage.TryGetValue(lot.Id, out var used) && used.Warning(lot.ServicePackage) is string warning)
+                                    {
+                                        <div class="alert alert-warning small mt-2 mb-0">@warning</div>
+                                    }
                                 </td>
                                 <td>
                                     @if (lot.Owner != null)
@@ -303,8 +308,8 @@
                                         <td>@r.CreatedAt.ToString("dd/MM/yyyy HH:mm")</td>
                                         <td><strong>@r.ParkingLot?.Name</strong> · @r.PackageName</td>
                                         <td>
-                                            <span class="badge @(r.Source == RenewalSources.DemoRenewal ? "bg-primary-subtle text-primary" : "bg-warning-subtle text-dark") border">@r.Source</span>
-                                            · @r.ActorRole #@r.ActorId (@r.Reason)
+                                            <span class="badge @(r.Source == RenewalSources.DemoRenewal ? "bg-primary-subtle text-primary" : "bg-warning-subtle text-dark") border">@DisplayText.Label(r.Source)</span>
+                                            · @DisplayText.Label(r.ActorRole) #@r.ActorId (@r.Reason)
                                         </td>
                                         <td>@r.PreviousExpiresAt.ToString("dd/MM/yyyy HH:mm") → @r.NewExpiresAt.ToString("dd/MM/yyyy HH:mm")</td>
                                         <td class="text-end fw-bold">@r.Amount.ToString("N0")đ</td>
@@ -330,16 +335,17 @@
                 <div class="modal-body">
                     <input type="hidden" name="parkingLotId" id="spLotId" />
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">Chọn gói dịch vụ (ServicePackages)</label>
+                        <label for="spPackageId" class="form-label fw-semibold">Chọn gói dịch vụ</label>
                         <select name="packageId" id="spPackageId" class="form-select">
                             @foreach (var pkg in packages.Where(p => p.IsActive))
                             {
                                 <option value="@pkg.PackageId">@pkg.PackageName — @pkg.Price.ToString("N0")đ / @SmartParking.Services.PricingService.PeriodLabel(pkg.DurationDays)</option>
                             }
                         </select>
+                        <partial name="_PlanLimitNotice" model="packages" />
                     </div>
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">Gia hạn thêm thời gian</label>
+                        <label for="spAddMonths" class="form-label fw-semibold">Gia hạn thêm thời gian</label>
                         <select name="addMonths" id="spAddMonths" class="form-select">
                             <option value="0">-- Chỉ đổi gói / dùng ngày hết hạn bên dưới --</option>
                             <option value="1">+1 kỳ</option>
@@ -349,11 +355,11 @@
                         </select>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">Hoặc đặt ngày hết hạn cụ thể (tùy chọn)</label>
+                        <label for="spCustomDate" class="form-label fw-semibold">Hoặc đặt ngày hết hạn cụ thể (tùy chọn)</label>
                         <input type="date" name="customExpiryDate" id="spCustomDate" class="form-control" />
                     </div>
                     <div class="mb-2">
-                        <label class="form-label fw-semibold">Lý do điều chỉnh quản trị (bắt buộc · không tính doanh thu)</label>
+                        <label for="spReason" class="form-label fw-semibold">Lý do điều chỉnh quản trị (bắt buộc · không tính doanh thu)</label>
                         <input type="text" name="reason" id="spReason" class="form-control" minlength="3" maxlength="200" placeholder="Ví dụ: Điều chỉnh hạn dùng thử / đối soát gói" required />
                     </div>
                 </div>
@@ -368,7 +374,7 @@
     </div>
 </div>
 
-<!-- Modal 2: Thêm / Sửa cấu hình Gói dịch vụ (ServicePackages) -->
+<!-- Modal 2: Thêm / Sửa cấu hình Gói dịch vụ -->
 <div class="modal fade" id="packageEditorModal" tabindex="-1">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content rounded-4 border-0 shadow">
@@ -381,54 +387,54 @@
                     <input type="hidden" name="packageId" id="pkgId" value="0" />
                     <div class="row g-3">
                         <div class="col-md-6">
-                            <label class="form-label fw-semibold">Tên gói (PackageName)</label>
+                            <label for="pkgName" class="form-label fw-semibold">Tên gói</label>
                             <input type="text" name="packageName" id="pkgName" class="form-control" required />
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label fw-semibold">Giá (VNĐ)</label>
+                            <label for="pkgPrice" class="form-label fw-semibold">Giá (VNĐ)</label>
                             <input type="number" name="price" id="pkgPrice" class="form-control" min="0" step="10000" required />
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label fw-semibold">Độ dài kỳ (30 = tháng lịch, các giá trị khác tính theo ngày)</label>
+                            <label for="pkgDuration" class="form-label fw-semibold">Độ dài kỳ (30 = tháng lịch, các giá trị khác tính theo ngày)</label>
                             <input type="number" name="durationDays" id="pkgDuration" class="form-control" min="1" max="3650" value="30" required />
                         </div>
                         <div class="col-12">
-                            <label class="form-label fw-semibold">Mô tả gói (Description)</label>
+                            <label for="pkgDesc" class="form-label fw-semibold">Mô tả gói</label>
                             <textarea name="description" id="pkgDesc" class="form-control" rows="2"></textarea>
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label fw-semibold">Số bãi tối đa</label>
-                            <input type="number" name="maxParkingLots" id="pkgMaxLots" class="form-control" min="1" placeholder="Trống = KGH" />
+                            <label for="pkgMaxLots" class="form-label fw-semibold">Số bãi tối đa (dự kiến)</label>
+                            <input type="number" name="maxParkingLots" id="pkgMaxLots" class="form-control" min="1" placeholder="Trống = Không giới hạn" />
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label fw-semibold">Số ô đỗ / bãi</label>
-                            <input type="number" name="maxSlotsPerLot" id="pkgMaxSlots" class="form-control" min="1" placeholder="Trống = KGH" />
+                            <label for="pkgMaxSlots" class="form-label fw-semibold">Số ô đỗ / bãi (dự kiến)</label>
+                            <input type="number" name="maxSlotsPerLot" id="pkgMaxSlots" class="form-control" min="1" placeholder="Trống = Không giới hạn" />
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label fw-semibold">Số làn Camera</label>
-                            <input type="number" name="maxLanes" id="pkgMaxLanes" class="form-control" min="1" placeholder="Trống = KGH" />
+                            <label for="pkgMaxLanes" class="form-label fw-semibold">Số làn Camera</label>
+                            <input type="number" name="maxLanes" id="pkgMaxLanes" class="form-control" min="1" placeholder="Trống = Không giới hạn" />
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label fw-semibold">Tài khoản NV</label>
-                            <input type="number" name="maxStaff" id="pkgMaxStaff" class="form-control" min="1" placeholder="Trống = KGH" />
+                            <label for="pkgMaxStaff" class="form-label fw-semibold">Tài khoản NV</label>
+                            <input type="number" name="maxStaff" id="pkgMaxStaff" class="form-control" min="1" placeholder="Trống = Không giới hạn" />
                         </div>
                         <div class="col-12 pt-2">
                             <div class="d-flex flex-wrap gap-4">
                                 <div class="form-check form-switch">
                                     <input class="form-check-input" type="checkbox" name="allowAutoBarrier" value="true" id="pkgBarrier" />
-                                    <label class="form-check-label fw-semibold" for="pkgBarrier">AllowAutoBarrier (Tự động mở barie)</label>
+                                    <label class="form-check-label fw-semibold" for="pkgBarrier">Tự động mở barie</label>
                                 </div>
                                 <div class="form-check form-switch">
                                     <input class="form-check-input" type="checkbox" name="allowSlotSensor" value="true" id="pkgSensor" />
-                                    <label class="form-check-label fw-semibold" for="pkgSensor">AllowSlotSensor (API cảm biến ô đỗ)</label>
+                                    <label class="form-check-label fw-semibold" for="pkgSensor">API cảm biến ô đỗ</label>
                                 </div>
                                 <div class="form-check form-switch">
                                     <input class="form-check-input" type="checkbox" name="allowExportReport" value="true" id="pkgExport" />
-                                    <label class="form-check-label fw-semibold" for="pkgExport">AllowExportReport (Xuất Excel/PDF)</label>
+                                    <label class="form-check-label fw-semibold" for="pkgExport">Xuất Excel/PDF (dự kiến)</label>
                                 </div>
                                 <div class="form-check form-switch">
                                     <input class="form-check-input" type="checkbox" name="isActive" value="true" id="pkgActive" checked />
-                                    <label class="form-check-label fw-semibold" for="pkgActive">IsActive (Đang mở bán)</label>
+                                    <label class="form-check-label fw-semibold" for="pkgActive">Đang mở bán</label>
                                 </div>
                             </div>
                         </div>
