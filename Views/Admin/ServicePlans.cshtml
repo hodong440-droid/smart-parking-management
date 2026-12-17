@@ -270,7 +270,7 @@
         }
         @if (planLedger != null)
         {
-            <div class="border-top pt-3 mt-3">
+            <div id="renewals" class="border-top pt-3 mt-3">
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                     <h6 class="fw-bold mb-0"><i class="bi bi-journal-check text-primary me-1"></i>Sổ đối soát gia hạn gói dịch vụ (Tách riêng phí đỗ xe)</h6>
                     <span class="small text-muted">Tổng gia hạn mô phỏng: <strong>@planLedger.TotalSimulatedPlanRevenue.ToString("N0")đ</strong> · Điều chỉnh quản trị (0đ): <strong>@planLedger.AdminAdjustmentCount</strong></span>
@@ -296,7 +296,7 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                @foreach (var r in planLedger.Renewals.Take(15))
+                                @foreach (var r in planLedger.Renewals)
                                 {
                                     <tr>
                                         <td><code>#@r.Id</code></td>
@@ -314,6 +314,7 @@
                         </table>
                     </div>
                 }
+                <partial name="_ReportPager" model="planLedger.RenewalPage" />
             </div>
         }
     </div>

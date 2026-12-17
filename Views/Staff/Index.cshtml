@@ -259,17 +259,17 @@
     <div class="card-header bg-white border-0 pt-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
         <h5 class="fw-bold mb-0"><i class="bi bi-list-ul text-primary me-2"></i>Danh sách phiên gửi xe</h5>
         <div class="d-flex flex-wrap gap-2">
-            <form method="get" class="d-flex gap-1">
+            <form method="get" action="#sessions" class="d-flex gap-1">
                 <input type="hidden" name="status" value="@selectedStatus" />
-                <input type="text" name="search" value="@ViewBag.Search" class="form-control form-control-sm" placeholder="Biển số hoặc mã xe" />
+                <input type="text" name="search" aria-label="Biển số hoặc mã xe" value="@ViewBag.Search" class="form-control form-control-sm" placeholder="Biển số hoặc mã xe" />
                 <button type="submit" class="btn btn-sm btn-outline-primary">Tìm</button>
             </form>
             <div class="btn-group btn-group-sm">
-                <a asp-action="Index" class="btn @(string.IsNullOrEmpty(selectedStatus) ? "btn-dark" : "btn-outline-dark")">Tất cả</a>
-                <a asp-action="Index" asp-route-status="@SessionStatuses.Parking" class="btn @(selectedStatus == SessionStatuses.Parking ? "btn-primary" : "btn-outline-primary")">Đang đỗ</a>
-                <a asp-action="Index" asp-route-status="@SessionStatuses.Paid" class="btn @(selectedStatus == SessionStatuses.Paid ? "btn-warning" : "btn-outline-warning text-dark")">Đã trả phí</a>
-                <a asp-action="Index" asp-route-status="@SessionStatuses.Completed" class="btn @(selectedStatus == SessionStatuses.Completed ? "btn-success" : "btn-outline-success")">Đã ra</a>
-                <a asp-action="Index" asp-route-status="@SessionStatuses.Expired" class="btn @(selectedStatus == SessionStatuses.Expired ? "btn-secondary" : "btn-outline-secondary")">Quá hạn</a>
+                <a asp-action="Index" asp-route-search="@ViewBag.Search" asp-fragment="sessions" class="btn @(string.IsNullOrEmpty(selectedStatus) ? "btn-dark" : "btn-outline-dark")">Tất cả</a>
+                <a asp-action="Index" asp-route-search="@ViewBag.Search" asp-fragment="sessions" asp-route-status="@SessionStatuses.Parking" class="btn @(selectedStatus == SessionStatuses.Parking ? "btn-primary" : "btn-outline-primary")">Đang đỗ</a>
+                <a asp-action="Index" asp-route-search="@ViewBag.Search" asp-fragment="sessions" asp-route-status="@SessionStatuses.Paid" class="btn @(selectedStatus == SessionStatuses.Paid ? "btn-warning" : "btn-outline-warning text-dark")">Đã trả phí</a>
+                <a asp-action="Index" asp-route-search="@ViewBag.Search" asp-fragment="sessions" asp-route-status="@SessionStatuses.Completed" class="btn @(selectedStatus == SessionStatuses.Completed ? "btn-success" : "btn-outline-success")">Đã ra</a>
+                <a asp-action="Index" asp-route-search="@ViewBag.Search" asp-fragment="sessions" asp-route-status="@SessionStatuses.Expired" class="btn @(selectedStatus == SessionStatuses.Expired ? "btn-secondary" : "btn-outline-secondary")">Quá hạn</a>
             </div>
         </div>
     </div>
@@ -287,6 +287,7 @@
                     </tr>
                 </thead>
                 <tbody>
+                    @if (!Model.Any()) { <tr><td colspan="6">Không có lượt xe phù hợp.</td></tr> }
                     @foreach (var s in Model)
                     {
                         var badge = s.Status switch
@@ -343,5 +344,6 @@
                 </tbody>
             </table>
         </div>
+        <partial name="_ReportPager" model="(SmartParking.Services.ReportPage)ViewBag.SessionPage" />
     </div>
 </div>

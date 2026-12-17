@@ -382,7 +382,8 @@ public class OwnerController : Controller
 
     // 4. GÓI DỊCH VỤ, CẤU HÌNH VIETQR & ĐỐI SOÁT GIAO DỊCH
     [HttpGet]
-    public async Task<IActionResult> Billing(string? plate = null, int? lotId = null, DateTime? from = null, DateTime? to = null, int page = 1)
+    public async Task<IActionResult> Billing(string? plate = null, int? lotId = null, DateTime? from = null, DateTime? to = null, int page = 1,
+        int sessionPage = 1, int renewalPage = 1)
     {
         var lots = await _context.ParkingLots
             .Include(p => p.ServicePackage)
@@ -394,7 +395,8 @@ public class OwnerController : Controller
             .OrderBy(sp => sp.Price)
             .ToListAsync();
 
-        var ledger = await _reports.GetBillingLedgerAsync(lots, lotId, from, to, plate, page, 20);
+        if (!ModelState.IsValid) throw new ParkingRule("Kiểm tra bãi, ngày và số trang đã nhập.");
+        var ledger = await _reports.GetBillingLedgerAsync(lots, lotId, from, to, plate, page, 20, renewalPage);
         var scopedLotIds = lotId.HasValue ? new List<int> { lotId.Value } : lots.Select(l => l.Id).ToList();
 
         var sessionsQuery = _context.ParkingSessions
@@ -413,7 +415,11 @@ public class OwnerController : Controller
 
         ViewBag.PlateFilter = plate;
         ViewBag.Ledger = ledger;
-        ViewBag.Sessions = await sessionsQuery.OrderByDescending(s => s.CheckInAt).Take(40).ToListAsync();
+        if (from.HasValue) sessionsQuery = sessionsQuery.Where(s => s.CheckInAt >= from.Value.Date);
+        if (to.HasValue) sessionsQuery = sessionsQuery.Where(s => s.CheckInAt < to.Value.Date.AddDays(1));
+        var history = await ReportPage.Sessions(sessionsQuery, sessionPage, "history");
+        ViewBag.Sessions = history.Rows;
+        ViewBag.SessionPage = history.Page;
         ViewBag.Transactions = ledger.TransactionsPage;
 
         return View(lots);

@@ -41,8 +41,8 @@ public record BillingLedger(
     DateTime? ToDate,
     int TotalTransactionsCount,
     decimal TotalTransactionsAmount,
-    int CurrentPage,
-    int TotalPages,
+    ReportPage PaymentPage,
+    ReportPage RenewalPage,
     List<PaymentTransaction> TransactionsPage,
     List<PaymentDiscrepancy> Discrepancies,
     int MissingPaidAtCount,
@@ -122,8 +122,12 @@ public class ReportingService(AppDbContext db)
         DateTime? toDate = null,
         string? plate = null,
         int page = 1,
-        int pageSize = 20)
+        int pageSize = 20,
+        int renewalPage = 1,
+        int renewalPageSize = 20)
     {
+        if (fromDate?.Date > toDate?.Date || toDate?.Date == DateTime.MaxValue.Date)
+            throw new ParkingRule("Khoảng ngày không hợp lệ. Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.");
         var authorizedIds = authorizedLots.Select(l => l.Id).ToHashSet();
         if (filterLotId.HasValue && !authorizedIds.Contains(filterLotId.Value))
             throw new ParkingRule("Bạn không có quyền truy cập báo cáo của bãi này.");
@@ -166,15 +170,12 @@ public class ReportingService(AppDbContext db)
 
         var totalTxCount = await validTxQuery.CountAsync();
         var totalTxAmount = await validTxQuery.SumAsync(t => (decimal?)t.Amount) ?? 0m;
-        var safePageSize = Math.Clamp(pageSize, 5, 100);
-        var totalPages = Math.Max(1, (int)Math.Ceiling(totalTxCount / (double)safePageSize));
-        var safePage = Math.Clamp(page, 1, totalPages);
+        var payments = new ReportPage("page", "payments", "Thu phí gửi xe", totalTxCount, Math.Clamp(pageSize, 5, 100), page);
 
         var txPage = await validTxQuery
             .OrderByDescending(t => t.PaidAt)
             .ThenByDescending(t => t.Id)
-            .Skip((safePage - 1) * safePageSize)
-            .Take(safePageSize)
+            .Skip(payments.Offset).Take(payments.Size)
             .ToListAsync();
 
         // Đối soát toàn lịch sử theo từng lượt trong phạm vi đã chọn: phát hiện lượt thiếu chứng từ hoặc lệch tổng.
@@ -219,10 +220,12 @@ public class ReportingService(AppDbContext db)
         if (toDate.HasValue)
             renewalsQuery = renewalsQuery.Where(r => r.CreatedAt < toDate.Value.Date.AddDays(1));
 
+        var plans = new ReportPage("renewalPage", "renewals", "Chứng từ gia hạn",
+            await renewalsQuery.CountAsync(), Math.Clamp(renewalPageSize, 5, 100), renewalPage);
         var renewals = await renewalsQuery
             .OrderByDescending(r => r.CreatedAt)
             .ThenByDescending(r => r.Id)
-            .Take(50)
+            .Skip(plans.Offset).Take(plans.Size)
             .ToListAsync();
 
         var totalPlanRev = await renewalsQuery
@@ -279,8 +282,8 @@ public class ReportingService(AppDbContext db)
             toDate,
             totalTxCount,
             totalTxAmount,
-            safePage,
-            totalPages,
+            payments,
+            plans,
             txPage,
             discrepancies,
             missingPaid?.Count ?? 0,
