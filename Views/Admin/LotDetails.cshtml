@@ -27,7 +27,7 @@
         <a asp-action="Lots" class="text-decoration-none small"><i class="bi bi-arrow-left me-1"></i>Quay lại Danh sách bãi đỗ</a>
         <div class="d-flex align-items-center gap-2 mt-1">
             <h3 class="fw-bold mb-0">@Model.Name</h3>
-            <span class="badge @stBadge fs-6">@Model.Status</span>
+            <span class="badge @stBadge fs-6">@DisplayText.Label(Model.Status)</span>
         </div>
         <small class="text-muted"><i class="bi bi-geo-alt me-1"></i>@Model.Address &bull; Tọa độ: <code>@coordText</code></small>
         @if (!string.IsNullOrWhiteSpace(Model.StatusReason))
@@ -45,7 +45,7 @@
             </form>
             <form asp-action="RejectLot" method="post" class="d-flex gap-1">
                 <input type="hidden" name="id" value="@Model.Id" />
-                <input type="text" name="reason" class="form-control form-control-sm" maxlength="200" placeholder="Lý do trả hồ sơ" required />
+                <input type="text" aria-label="Lý do trả hồ sơ" name="reason" class="form-control form-control-sm" maxlength="200" placeholder="Lý do trả hồ sơ" required />
                 <button type="submit" class="btn btn-outline-danger text-nowrap">Từ chối</button>
             </form>
         }
@@ -55,7 +55,7 @@
                 <input type="hidden" name="id" value="@Model.Id" />
                 @if (Model.Status == ParkingLotStatuses.Approved)
                 {
-                    <input type="text" name="reason" class="form-control form-control-sm" maxlength="200" placeholder="Lý do tạm khóa" />
+                    <input type="text" aria-label="Lý do tạm khóa" name="reason" class="form-control form-control-sm" maxlength="200" placeholder="Lý do tạm khóa" />
                 }
                 <button type="submit" class="btn text-nowrap @(Model.Status == ParkingLotStatuses.Suspended ? "btn-success" : "btn-outline-secondary")">
                     <i class="bi @(Model.Status == ParkingLotStatuses.Suspended ? "bi-play-circle" : "bi-pause-circle") me-1"></i>
@@ -112,7 +112,7 @@
                                 <span class="text-muted">Giờ mở cửa:</span><strong>@Model.OpenHours</strong>
                             </li>
                             <li class="list-group-item d-flex justify-content-between px-0">
-                                <span class="text-muted">Trạng thái hoạt động:</span><span class="badge @stBadge">@Model.Status</span>
+                                <span class="text-muted">Trạng thái hoạt động:</span><span class="badge @stBadge">@DisplayText.Label(Model.Status)</span>
                             </li>
                         </ul>
                     </div>
@@ -236,7 +236,8 @@
                                 @{
                                     var activePackages = ViewBag.ServicePackages as List<ServicePackage> ?? new List<ServicePackage>();
                                 }
-                                <select name="packageId" class="form-select form-select-sm">
+                                <div class="small fw-semibold">Điều chỉnh gói cho @Model.Name</div>
+                                <select aria-label="Gói dịch vụ" name="packageId" class="form-select form-select-sm">
                                     @foreach (var sp in activePackages)
                                     {
                                         <option value="@sp.PackageId" selected="@(Model.ServicePackageId == sp.PackageId)">
@@ -244,9 +245,10 @@
                                         </option>
                                     }
                                 </select>
+                        <partial name="_PlanLimitNotice" model="activePackages" />
                             </div>
                             <div class="d-flex gap-2 mb-2">
-                                <select name="addMonths" class="form-select form-select-sm">
+                                <select aria-label="Số chu kỳ" name="addMonths" class="form-select form-select-sm">
                                     <option value="0">Chỉ đổi gói</option>
                                     <option value="1">+1 kỳ</option>
                                     <option value="6">+6 kỳ</option>
@@ -254,7 +256,7 @@
                                 </select>
                                 <button type="submit" class="btn btn-sm btn-primary text-nowrap">Lưu gói</button>
                             </div>
-                            <input type="text" name="reason" class="form-control form-control-sm" minlength="3" maxlength="200" placeholder="Lý do điều chỉnh quản trị (không tính doanh thu)" required />
+                            <input type="text" aria-label="Lý do điều chỉnh quản trị (không tính doanh thu)" name="reason" class="form-control form-control-sm" minlength="3" maxlength="200" placeholder="Lý do điều chỉnh quản trị (không tính doanh thu)" required />
                         </form>
                     </div>
                 </div>
@@ -380,9 +382,9 @@
                                         @foreach (var inc in lotIncidents)
                                         {
                                             <tr>
-                                                <td><code>#@inc.Id</code> · @inc.Kind</td>
+                                                <td><code>#@inc.Id</code> · @DisplayText.Label(inc.Kind)</td>
                                                 <td>@inc.Summary</td>
-                                                <td><span class="badge @(inc.Status == IncidentStatuses.Resolved ? "bg-success" : "bg-warning text-dark")">@inc.Status</span></td>
+                                                <td><span class="badge @(inc.Status == IncidentStatuses.Resolved ? "bg-success" : "bg-warning text-dark")">@DisplayText.Label(inc.Status)</span></td>
                                                 <td>@(inc.Conclusion ?? "Đang chờ xử lý")</td>
                                             </tr>
                                         }
@@ -412,7 +414,7 @@
                                             <tr>
                                                 <td class="text-muted">@log.UpdatedAt.ToString("dd/MM HH:mm")</td>
                                                 <td class="fw-bold">@log.LicensePlateNormalized</td>
-                                                <td><span class="badge bg-secondary">@log.Status</span></td>
+                                                <td><span class="badge bg-secondary">@DisplayText.Label(log.Status)</span></td>
                                                 <td>@log.Note</td>
                                             </tr>
                                         }

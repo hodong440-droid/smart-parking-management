@@ -14,6 +14,14 @@ for(int i=0;i<14;i++)
     lot.Sessions.Add(new ParkingSession {Status=i<12 ? SessionStatuses.Parking : SessionStatuses.Paid});
 for(int i=0;i<3;i++) lot.Reservations.Add(new Reservation {ExpiresUtc=now.AddMinutes(12)});
 Availability State() => Availability.For(lot,now);
+var planUsage = new PlanUsage(2, 10, 2, 3);
+Check(planUsage.Warning(null) == null && planUsage.Warning(new ServicePackage {
+    MaxParkingLots = 2, MaxSlotsPerLot = 10, MaxStaff = 3, MaxLanes = 2 }) == null,
+    "Không cảnh báo khi vừa đủ hạn mức hoặc chưa gán gói");
+Check(planUsage.Warning(new ServicePackage { MaxLanes = 1, MaxStaff = 2 }) is string excess &&
+    excess.Contains("2/1 làn") && excess.Contains("3/2 tài khoản") && !excess.Contains("dự kiến"),
+    "Chỉ cảnh báo các tài nguyên vượt giới hạn");
+
 Check(State() is {Free:3,Inside:14,Held:3,Verified:true}, "Ô tô đã trả phí vẫn chiếm chỗ");
 var hold = lot.Reservations.First();
 Check(hold.Active(now.AddMinutes(12).AddTicks(-1)) && !hold.Active(now.AddMinutes(12)), "Loại đúng tại hạn giữ");

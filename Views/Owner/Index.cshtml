@@ -157,7 +157,7 @@
                     <div class="p-3 rounded-4 border bg-white h-100 d-flex flex-column">
                         <div class="d-flex justify-content-between align-items-start mb-1">
                             <h6 class="fw-bold mb-0">@lot.Name</h6>
-                            <span class="badge @(lot.Status == ParkingLotStatuses.Approved ? "bg-success" : "bg-warning text-dark")">@lot.Status</span>
+                            <span class="badge @(lot.Status == ParkingLotStatuses.Approved ? "bg-success" : "bg-warning text-dark")">@DisplayText.Label(lot.Status)</span>
                         </div>
                         <small class="text-muted mb-3">@lot.Address</small>
                         <div class="d-flex justify-content-between small mb-1">

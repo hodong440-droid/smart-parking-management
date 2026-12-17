@@ -103,7 +103,7 @@
             <div class="card-body p-3">
                 <h5 class="fw-bold mb-2"><i class="bi bi-search text-success me-1"></i>Đối chiếu sau mất kết nối &amp; Báo sự cố</h5>
                 <form method="get" asp-action="Index" class="d-flex gap-1 mb-2">
-                    <input type="text" name="reconcile" value="@reconcileTerm" class="form-control form-control-sm" placeholder="Nhập biển số, mã đặt chỗ, RequestId hoặc PaymentRef" />
+                    <input type="text" aria-label="Tra cứu biển số hoặc mã giao dịch" name="reconcile" value="@reconcileTerm" class="form-control form-control-sm" placeholder="Nhập biển số, mã đặt chỗ, RequestId hoặc PaymentRef" />
                     <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">Đối chiếu</button>
                 </form>
                 @if (!string.IsNullOrWhiteSpace(reconcileTerm))
@@ -124,11 +124,11 @@
                 }
                 <form method="post" asp-action="ReportIncident" class="d-flex flex-wrap gap-1">
                     <input type="hidden" name="expectedLotId" value="@lot.Id" />
-                    <select name="kind" class="form-select form-select-sm" style="width: auto;">
+                    <select aria-label="Loại sự cố" name="kind" class="form-select form-select-sm" style="width: auto;">
                         <option value="@IncidentKinds.GateDispute">Sự cố tại cổng</option>
                         <option value="@IncidentKinds.CapacityMismatch">Chênh lệch ô / sức chứa</option>
                     </select>
-                    <input type="text" name="summary" class="form-control form-control-sm flex-fill" minlength="5" maxlength="200" placeholder="Mô tả ngắn sự cố cần theo dõi (không ghi SĐT/OTP)" required />
+                    <input type="text" aria-label="Mô tả sự cố" name="summary" class="form-control form-control-sm flex-fill" minlength="5" maxlength="200" placeholder="Mô tả ngắn sự cố cần theo dõi (không ghi SĐT/OTP)" required />
                     <button type="submit" class="btn btn-sm btn-outline-danger text-nowrap">Ghi sự cố</button>
                 </form>
             </div>
@@ -159,9 +159,9 @@
                         {
                             <tr>
                                 <td><code>#@inc.Id</code></td>
-                                <td><span class="badge bg-light text-dark border">@inc.Kind</span></td>
+                                <td><span class="badge bg-light text-dark border">@DisplayText.Label(inc.Kind)</span></td>
                                 <td>@inc.Summary</td>
-                                <td><span class="badge @(inc.Status == IncidentStatuses.InProgress ? "bg-info text-dark" : "bg-warning text-dark")">@inc.Status</span></td>
+                                <td><span class="badge @(inc.Status == IncidentStatuses.InProgress ? "bg-info text-dark" : "bg-warning text-dark")">@DisplayText.Label(inc.Status)</span></td>
                                 <td>
                                     @if (inc.TargetType == "Reservation" && inc.Resolution == IncidentResolutions.EscalateOwner)
                                     {
@@ -173,7 +173,7 @@
                                         <input type="hidden" name="expectedLotId" value="@lot.Id" />
                                         <input type="hidden" name="incidentId" value="@inc.Id" />
                                         <input type="hidden" name="version" value="@inc.Version" />
-                                        <select name="resolution" class="form-select form-select-sm" style="width: auto;">
+                                        <select aria-label="Hướng xử lý" name="resolution" class="form-select form-select-sm" style="width: auto;">
                                             @if (inc.Kind == IncidentKinds.HoldSuspended)
                                             {
                                                 <option value="@IncidentResolutions.CancelHold">Không tiếp nhận · Hủy suất</option>
@@ -194,7 +194,7 @@
                                                 <option value="@IncidentResolutions.EscalateOwner">Chuyển chủ bãi</option>
                                             }
                                         </select>
-                                        <input type="text" name="conclusion" class="form-control form-control-sm" style="width: 180px;" minlength="3" maxlength="200" placeholder="Kết luận / lý do" required />
+                                        <input type="text" aria-label="Kết luận xử lý" name="conclusion" class="form-control form-control-sm" style="width: 180px;" minlength="3" maxlength="200" placeholder="Kết luận / lý do" required />
                                         <button type="submit" class="btn btn-sm btn-primary">Lưu</button>
                                     </form>
                                     }
@@ -316,7 +316,7 @@
                                     <div class="text-danger">Cần thu: <strong>@currentDue.ToString("N0")đ</strong></div>
                                 }
                             </td>
-                            <td><span class="badge @badge">@s.Status</span></td>
+                            <td><span class="badge @badge">@DisplayText.Label(s.Status)</span></td>
                             <td class="small text-muted">@s.Note
                         @if(s.NeedsReview){<span class="badge text-bg-warning">Kiểm tra xe ở lâu</span>}
                         @if(s.Status is SessionStatuses.Parking or SessionStatuses.Paid){

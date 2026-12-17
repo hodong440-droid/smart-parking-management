@@ -47,7 +47,7 @@
                             <td class="fw-semibold">@u.FullName</td>
                             <td class="small">@u.Email<br /><span class="text-muted">@u.Phone</span></td>
                             <td class="small">
-                                <span class="badge @roleBadge">@u.Role</span>
+                                <span class="badge @roleBadge">@DisplayText.Label(u.Role)</span>
                                 @if (u.AssignedParkingLot != null)
                                 {
                                     <div class="text-muted mt-1">@u.AssignedParkingLot.Name</div>

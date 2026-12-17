@@ -522,7 +522,7 @@ if(require.main===module)(async () => {
 
   // 005-US2 & 012-US2: Handover carry-over, connection-loss reconciliation & PII-free AuditEvents
   const reconcileHtml = (await staff1.get('/Staff?reconcile=37A63001')).body;
-  assert.ok(reconcileHtml.includes('37A63001') && reconcileHtml.includes('COMPLETED'),
+  assert.ok(reconcileHtml.includes('37A63001') && reconcileHtml.includes('Hoàn tất'),
     'Staff reconciliation finds committed session after simulated disconnect');
 
   // TC-012-3: Stale >24h session (30A99999 seeded at -30h) can be flagged NeedsReview, still occupies capacity, and exits after fee payment

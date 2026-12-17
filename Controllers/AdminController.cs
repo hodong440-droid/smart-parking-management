@@ -168,6 +168,7 @@ public class AdminController : Controller
 
         ViewBag.ServicePlanName = lot.ServicePackage?.PackageName ?? lot.ServicePlanName;
         ViewBag.ServicePlanExpiry = lot.ServicePlanExpiresAt;
+        ViewBag.PlanUsage = await PlanUsage.LoadAsync(_context, new[] { lot.Id });
         ViewBag.ServicePackages = await _context.ServicePackages
             .Where(sp => sp.IsActive)
             .OrderBy(sp => sp.Price)
@@ -315,6 +316,7 @@ public class AdminController : Controller
         }
 
         var visibleLots = filtered.ToList();
+        ViewBag.PlanUsage = await PlanUsage.LoadAsync(_context, visibleLots.Select(l => l.Id));
         ViewBag.PlanLedger = await _reports.GetBillingLedgerAsync(visibleLots, renewalPage: renewalPage, renewalPageSize: 15);
         return View(visibleLots);
     }

@@ -76,7 +76,7 @@
                                     </div>
                                 </div>
                                 <span class="badge @(s.Status == SessionStatuses.Parking ? "bg-primary" : s.Status == SessionStatuses.Paid ? "bg-warning text-dark" : "bg-success")">
-                                    @s.Status
+                                    @DisplayText.Label(s.Status)
                                 </span>
                             </div>
                         }
@@ -109,7 +109,7 @@
                                     <div class="text-muted" style="font-size: 0.75rem;">@dev.Location</div>
                                 </div>
                                 <span class="badge @(dev.Status == DeviceStatuses.Online ? "bg-success-subtle text-success" : "bg-danger-subtle text-danger")">
-                                    @dev.Status
+                                    @DisplayText.Label(dev.Status)
                                 </span>
                             </li>
                         }
