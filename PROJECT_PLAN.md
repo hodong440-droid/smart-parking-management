@@ -8,7 +8,7 @@ Mã được công bố tập trung tại [04a6374](https://github.com/hodong440
 
 ## 1. Kế hoạch tối ưu sau rà soát bản 0fcc8b3
 
-**Bước tiếp theo** · Sprint 7 đã hoàn thành trong phạm vi demo. Đã hoàn thành [B01](specs/010-service-plans/tasks.md#b01). Tiếp tục B02–B03 và C01–C02, nghiệm thu tại #9. Xem [ba đợt mở rộng đã duyệt](#mo-rong). Giữ ASP.NET Core MVC, SQL Server và quy trình gửi xe không vé. Ưu tiên đúng lượt, đúng bãi và đúng số tiền. Các ô chưa đánh dấu là việc dự kiến.
+**Bước tiếp theo** · Sprint 7 đã hoàn thành trong phạm vi demo. Đã hoàn thành [B01](specs/010-service-plans/tasks.md#b01) và [B02](specs/009-reporting/tasks.md#b02). Tiếp tục B03 và C01–C02, nghiệm thu tại #9. Xem [ba đợt mở rộng đã duyệt](#mo-rong). Giữ ASP.NET Core MVC, SQL Server và quy trình gửi xe không vé. Ưu tiên đúng lượt, đúng bãi và đúng số tiền. Các ô chưa đánh dấu là việc dự kiến.
 
 | Mốc đề xuất | Phạm vi | Giờ công | Điều kiện chuyển bước |
 |---|---|---:|---|
@@ -16,7 +16,7 @@ Mã được công bố tập trung tại [04a6374](https://github.com/hodong440
 | 21–27/12 · Sprint 8 | B01–B03, C01–C02 và [#9](https://github.com/hodong440-droid/smart-parking-management/issues/9) | 26–39 | Đối soát đúng, có số đo hiệu năng và kết quả nghiệm thu cùng phiên bản. |
 | 28/12–03/01 · Sprint 9 | [#10](https://github.com/hodong440-droid/smart-parking-management/issues/10) | 10–14 | Cài lại được, khôi phục được và diễn tập đủ ba tình huống. |
 
-**Khối lượng dự kiến cho một người** · Sau B01, còn 32–47 giờ cho Sprint 8 và 9 theo ước lượng ban đầu. Ba đợt mở rộng thêm 34–54 giờ, tổng cộng 66–101 giờ nếu làm đủ cả hai phần. Các số này chưa tính khảo sát #11, R01–R02 và các tính năng chờ điều kiện. Không cộng lại Sprint 7 đã hoàn thành. Lịch triển khai mở rộng chưa chốt ngày.
+**Khối lượng dự kiến cho một người** · Sau B02, còn 29–43 giờ cho Sprint 8 và 9 theo ước lượng ban đầu. Ba đợt mở rộng thêm 34–54 giờ, tổng cộng 63–97 giờ nếu làm đủ cả hai phần. Các số này chưa tính khảo sát #11, R01–R02 và các tính năng chờ điều kiện. Không cộng lại Sprint 7 đã hoàn thành. Lịch triển khai mở rộng chưa chốt ngày.
 
 ### Sprint 7 · Sửa lỗi trước khi tối ưu
 
@@ -34,7 +34,7 @@ Mã được công bố tập trung tại [04a6374](https://github.com/hodong440
 Sau A02–A03. Tổng 8–12 giờ. Đối chiếu [009](specs/009-reporting/spec.md) và [010](specs/010-service-plans/spec.md).
 
 - [x] **B01 · 4–6 giờ** · [#18](https://github.com/hodong440-droid/smart-parking-management/issues/18) · [Kết quả](specs/010-service-plans/tasks.md#b01). Thống nhất kỳ theo tháng lịch hoặc số ngày cố định trên màn hình, báo giá và chứng từ. Giữ tương thích quy tắc hiện tại cho gói 30 ngày tính theo tháng lịch. Máy chủ xác nhận lại gói, bãi, kỳ, giá và hạn trước khi ghi. Bắt buộc mã yêu cầu, gửi lặp cùng nội dung trả chứng từ cũ, đổi nội dung cùng mã phải bị từ chối. Thử gói 7, 30, 90 ngày, cuối tháng, năm nhuận, đổi giá, đổi độ dài kỳ và ẩn gói giữa chừng.
-- [ ] **B02 · 3–4 giờ**. Tách rõ gia hạn, lịch sử xe và đối soát trong [Billing](Views/Owner/Billing.cshtml). Giữ bộ lọc theo bãi, biển, ngày và trang. Phân biệt ngày vào với ngày thanh toán, tách hai sổ thu. Phân trang lịch sử và gia hạn, ghi số dòng trên tổng. Thử 41 lượt, 51 gia hạn, xe qua nửa đêm và nhân viên có hơn 100 lượt. Tổng toàn kỳ không thay đổi khi chuyển trang.
+- [x] **B02 · 3–4 giờ** · [#19](https://github.com/hodong440-droid/smart-parking-management/issues/19) · [Kết quả](specs/009-reporting/tasks.md#b02). Tách rõ gia hạn, lịch sử xe và đối soát trong [Billing](Views/Owner/Billing.cshtml). Giữ bộ lọc theo bãi, biển, ngày và trang. Phân biệt ngày vào với ngày thanh toán, tách hai sổ thu. Phân trang lịch sử và gia hạn, ghi số dòng trên tổng. Thử 41 lượt, 51 gia hạn, xe qua nửa đêm và nhân viên có hơn 100 lượt. Tổng toàn kỳ không thay đổi khi chuyển trang.
 - [ ] **B03 · 1–2 giờ**. Việt hóa trạng thái, thêm nhãn nhập, hiện rõ bãi đang thao tác. Ẩn hoặc ghi “Dự kiến” với xuất Excel/PDF, giới hạn số bãi và ô chưa thực thi đầy đủ. Khi hạ gói, giữ dữ liệu hiện có và cảnh báo vượt hạn mức.
 
 ### Sprint 8 · Hiệu năng và kiểm thử tự động

@@ -28,3 +28,17 @@ Tổng các bãi cùng phạm vi, cùng kỳ và cùng nguồn khớp tổng chi
 Báo cáo phục vụ đối soát mô phỏng. Xuất bảng tính và chia sẻ ra bên ngoài chưa được chốt.
 
 Đối chiếu [nguyên tắc](../../.specify/memory/constitution.md) và [cấu trúc SQL hiện hành](../database.md). Chạy các ca của 009 trong [bộ kiểm thử](../testing.md) trên dữ liệu tách biệt. Nếu thay đổi lược đồ, thực hiện quy trình sao lưu và khôi phục trong [kiến trúc](../architecture.md) trước khi cập nhật Local.
+
+## B02 · Thiết kế tra cứu
+
+| Danh sách | Mốc lọc | Khóa trang | Số dòng |
+|---|---|---|---:|
+| Chủ bãi xem lượt | CheckInAt | sessionPage | 20 |
+| Chủ bãi xem phí xe | PaidAt của giao dịch hoàn tất | page | 20 |
+| Chủ bãi xem gia hạn | CreatedAt của chứng từ | renewalPage | 20 |
+| Nhân viên xem lượt tại bãi được giao | Trạng thái và từ khóa | sessionPage | 20 |
+| Quản trị xem gia hạn | Phạm vi bãi theo từ khóa và trạng thái gói | renewalPage | 15 |
+
+[ReportPage](../../Services/ReportPage.cs) giới hạn số trang theo tổng dòng, dùng chung [thanh phân trang](../../Views/Shared/_ReportPager.cshtml). Truy vấn lọc quyền trước khi đếm và cộng, sắp xếp giảm dần theo thời điểm rồi ID, lấy một trang bằng Skip/Take. Tổng thu bao gồm mọi trang của kỳ. Từng lần tải đọc lại dữ liệu hiện hành, số liệu có thể thay đổi nếu có giao dịch mới giữa hai lần tải.
+
+Khoảng ngày gồm cả hai ngày trên biểu mẫu và dùng cận trên loại trừ đầu ngày kế tiếp. Khoản đã thu hiển thị ở lịch sử là tổng cả lượt. Khi đối chiếu theo ngày phải dùng sổ thu. Khoản thiếu ngày thanh toán báo riêng. Kiểm tra lệch tiền trên toàn bộ lịch sử của bãi và đối chiếu hạn hiện tại với chứng từ mới nhất, không cắt theo kỳ.

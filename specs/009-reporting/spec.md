@@ -45,3 +45,10 @@ Xem [sổ quyết định](../decisions.md) và [ma trận phân quyền](../per
 ## Giai đoạn A · 16/12/2026
 
 Kiểm tra hai bộ dữ liệu biệt lập gồm chứng từ khớp và ngoại lệ lịch sử. Xem [A4](../phase-a.md).
+
+## Sprint 8 · B02 · Tra cứu và phân trang
+
+- **AC-05** · Chủ bãi chọn bãi, ngày đầu, ngày cuối và biển số hoặc mã xe trong một lần lọc. Lịch sử xe dựa vào ngày vào. Phí gửi dựa vào ngày trả của từng giao dịch thành công. Sổ gia hạn theo ngày lập chứng từ, độc lập với xe. Chọn lại bộ lọc về trang đầu. Chuyển trang trong một bảng giữ nguyên hai bảng còn lại.
+- **AC-06** · Hiển thị số dòng đang xem trên tổng số dòng cùng điều kiện. Tổng tiền tính trên toàn kỳ. Với 41 lượt, 42 khoản thu và 51 gia hạn thì trang 3 của từng bảng lần lượt có 1, 2 và 11 dòng. Hai khoản thu cùng thời điểm vẫn sắp xếp ổn định.
+- **AC-07** · Nhân viên được phép tra lượt thứ 101 của bãi đang làm việc, giữ bộ lọc trạng thái và từ khóa. Quản trị xem được chứng từ gia hạn sau 15 dòng đầu trong phạm vi bãi đã lọc.
+- **AC-08** · Khi không có lượt xe phù hợp, lịch sử và giao dịch báo không có dữ liệu. Chứng từ gói vẫn hiển thị nếu thỏa bãi và thời gian. Từ chối khoảng ngày đảo ngược hoặc bãi ngoài quyền.
