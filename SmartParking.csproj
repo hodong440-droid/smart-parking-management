@@ -17,10 +17,10 @@
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.0-rc.3.26522.148" />
   </ItemGroup>
 
-  <PropertyGroup Condition="'$(MeasureParking)' == 'true'">
+  <PropertyGroup Condition="'$(MeasureParking)' == 'true' and Exists('tests/Performance/Probe.cs')">
     <DefineConstants>$(DefineConstants);MEASURE_PARKING</DefineConstants>
   </PropertyGroup>
-  <ItemGroup Condition="'$(MeasureParking)' == 'true'">
+  <ItemGroup Condition="'$(MeasureParking)' == 'true' and Exists('tests/Performance/Probe.cs')">
     <Compile Include="tests/Performance/Probe.cs" />
   </ItemGroup>
 </Project>
