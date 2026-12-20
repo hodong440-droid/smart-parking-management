@@ -178,9 +178,6 @@ public class StaffController : Controller
         return assigned;
     }
 
-    private string? Correction(string plate, string? ocr, string? reason) =>
-        ParkingOperations.OcrCorrectionNote($"NV {CurrentUserId}", plate, ocr, reason);
-
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Arrival(Guid code, bool release = false, string? reason = null, int? expectedLotId = null)
     {
@@ -217,7 +214,7 @@ public class StaffController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> GateCheckIn(string licensePlate,string? bookingCode,string? ocrPlate,string? reason,string? phone,string? snapshot,int? expectedLotId=null)
+    public async Task<IActionResult> GateCheckIn(string licensePlate,string? bookingCode,string? ocrPlate,string? reason,string? phone,string? snapshot,int? expectedLotId=null,Guid? requestId=null,int? confidence=null)
     {
         Guid? code=null;
         if(!string.IsNullOrWhiteSpace(bookingCode))
@@ -231,7 +228,8 @@ public class StaffController : Controller
             if(photo.Length<4 || photo[0]!=255 || photo[1]!=216 || photo[^2]!=255 || photo[^1]!=217)
                 throw new ParkingRule("Ảnh không hợp lệ.");
         }
-        var s=await _ops.Enter(await StaffLot(expectedLotId),licensePlate,code,note:Correction(licensePlate,ocrPlate,reason),phone:phone,photo:photo);
+        var s=await _ops.Enter(await StaffLot(expectedLotId),licensePlate,code,
+            new(CurrentUserId,ocrPlate,reason,requestId,confidence),phone:phone,photo:photo);
         TempData["Success"]=$"Xe {s.LicensePlateNormalized} · {s.VehicleCode} đã vào. " + (s.Slot==null ? "" : $"Gợi ý tầng {s.Slot.Floor} · ô {s.Slot.SlotCode}.");
         TempData["Success"] += s.PhoneKey==null ? " Thanh toán tại cổng." : " Có thể tra phí bằng SĐT và OTP.";
         return RedirectToAction(nameof(Index));
@@ -253,18 +251,27 @@ public class StaffController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Collect(long sessionId,decimal expected,string method,int? expectedLotId=null)
+    public async Task<IActionResult> Collect(long sessionId,decimal expected,string method,int? expectedLotId=null,string? ocrPlate=null,string? reason=null,bool verified=false)
     {
-        var amount=await _ops.Collect(await StaffLot(expectedLotId),sessionId,CurrentUserId,expected,method);
+        var lotId=await StaffLot(expectedLotId);
+        if (!string.IsNullOrWhiteSpace(ocrPlate))
+        {
+            var plate=await _context.ParkingSessions.Where(s=>s.Id==sessionId && s.ParkingLotId==lotId)
+                .Select(s=>s.LicensePlateNormalized).SingleOrDefaultAsync()
+                ?? throw new ParkingRule("Không tìm thấy xe đang gửi ở bãi này.");
+            ParkingOperations.CorrectionReason(plate,ocrPlate,reason,verified);
+        }
+        var amount=await _ops.Collect(lotId,sessionId,CurrentUserId,expected,method);
         TempData["Success"]=$"Đã ghi nhận {amount:N0}đ tại cổng. Đối chiếu xe trước khi xác nhận ra.";
         return RedirectToAction(nameof(Index));
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> GateCheckOut(string licensePlate,string? ocrPlate,string? reason,long? inspectedId,int? expectedLotId=null)
+    public async Task<IActionResult> GateCheckOut(string licensePlate,string? ocrPlate,string? reason,long? inspectedId,int? expectedLotId=null,bool verified=false,Guid? requestId=null,int? confidence=null)
     {
         if(!inspectedId.HasValue) throw new ParkingRule("Hãy kiểm tra xe trước khi cho ra.");
-        var s=await _ops.Exit(await StaffLot(expectedLotId),licensePlate,note:Correction(licensePlate,ocrPlate,reason),inspectedId:inspectedId);
+        var s=await _ops.Exit(await StaffLot(expectedLotId),licensePlate,
+            new(CurrentUserId,ocrPlate,reason,requestId,confidence,verified),inspectedId:inspectedId);
         TempData["Success"]=$"Xe {s.LicensePlateNormalized} · {s.VehicleCode} đã ra. Đã trả chỗ.";
         return RedirectToAction(nameof(Index));
     }

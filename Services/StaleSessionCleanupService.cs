@@ -38,6 +38,8 @@ public class StaleSessionCleanupService : BackgroundService
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         var now = DateTime.Now;
+        var cutoff = now.AddDays(-GateReading.RetentionDays);
+        await db.GateReadings.Where(r => r.Session.CheckOutAt <= cutoff).ExecuteDeleteAsync(ct);
         var utc = DateTime.UtcNow;
         var openSessions = await db.ParkingSessions
             .Include(s => s.ParkingLot)

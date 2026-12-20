@@ -33,7 +33,11 @@ public class ApiController : ControllerBase
         return Request.Headers.TryGetValue("X-Api-Key", out var actual) && actual == expected;
     }
 
-    public record GateRequest(string LicensePlate,int ParkingLotId,string? BookingCode=null,string? EntryImageUrl=null,string? ExitImageUrl=null,string? Phone=null,string? OcrPlate=null,string? Reason=null);
+    public record GateRequest(string LicensePlate,int ParkingLotId,string? BookingCode=null,string? EntryImageUrl=null,string? ExitImageUrl=null,string? Phone=null,string? OcrPlate=null,string? Reason=null,
+        Guid? RequestId=null,int? Confidence=null,bool Verified=false)
+    {
+        public ParkingOperations.Confirmation Confirmation() => new(null,OcrPlate,Reason,RequestId,Confidence,Verified);
+    }
     [HttpPost("gate/check-in")]
     public async Task<IActionResult> GateCheckIn([FromBody] GateRequest req,[FromServices] ParkingOperations ops)
     {
@@ -41,8 +45,7 @@ public class ApiController : ControllerBase
         Guid? code = null;
         if (!string.IsNullOrWhiteSpace(req.BookingCode))
             code = Guid.TryParse(req.BookingCode.Trim(), out var parsed) ? parsed : throw new ParkingRule("Mã đặt chỗ không đúng.");
-        var note = ParkingOperations.OcrCorrectionNote("API cổng", req.LicensePlate, req.OcrPlate, req.Reason);
-        var s=await ops.Enter(req.ParkingLotId,req.LicensePlate,code,req.EntryImageUrl,note:note,phone:req.Phone);
+        var s=await ops.Enter(req.ParkingLotId,req.LicensePlate,code,req.Confirmation(),req.EntryImageUrl,phone:req.Phone);
         return Ok(new {sessionId=s.Id,s.VehicleCode,s.ParkingLotId,plate=s.LicensePlateNormalized,s.CheckInAt,s.Status,slot=s.Slot?.SlotCode});
     }
 
@@ -50,8 +53,7 @@ public class ApiController : ControllerBase
     public async Task<IActionResult> GateCheckOut([FromBody] GateRequest req,[FromServices] ParkingOperations ops)
     {
         if(!IsValidGateKey()) return Unauthorized();
-        var note = ParkingOperations.OcrCorrectionNote("API cổng", req.LicensePlate, req.OcrPlate, req.Reason);
-        var s=await ops.Exit(req.ParkingLotId,req.LicensePlate,req.ExitImageUrl,note:note);
+        var s=await ops.Exit(req.ParkingLotId,req.LicensePlate,req.Confirmation());
         return Ok(new {openGate=true,sessionId=s.Id});
     }
     public record LookupForm(string? Plate, string? Phone, string? Pin);

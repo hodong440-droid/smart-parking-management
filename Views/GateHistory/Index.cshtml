@@ -1,0 +1,42 @@
+@model IReadOnlyList<SmartParking.Controllers.GateHistoryController.Row>
+@{
+    ViewData["Title"] = "Lịch sử nhận diện";
+    int number = ViewBag.Number;
+}
+<h1 class="h3">Lịch sử nhận diện</h1>
+<p class="text-secondary">Lượt đang gửi và lượt đã ra trong @GateReading.RetentionDays ngày gần đây. Điểm OCR do bộ đọc cung cấp.</p>
+<form method="get" class="d-flex flex-wrap gap-2 mb-3">
+    <input class="form-control w-auto" name="plate" maxlength="12" value="@ViewBag.Filter" placeholder="Ví dụ 37A12345" aria-label="Biển OCR hoặc biển đã xác nhận" />
+    <button class="btn btn-primary">Tìm biển số</button>
+    <a class="btn btn-outline-secondary" asp-action="Index">Xem tất cả</a>
+</form>
+@if (Model.Count == 0)
+{
+    <p role="status">Không có lượt phù hợp trong phạm vi bãi của bạn.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead><tr><th>Thời gian</th><th>Bãi và lượt</th><th>Chiều</th><th>Biển OCR</th><th>Xác nhận</th><th>Người ghi</th><th>Lý do sửa</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model)
+            {
+                <tr>
+                    <td>@DateTime.SpecifyKind(row.Time, DateTimeKind.Utc).ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")</td>
+                    <td>@row.Lot · #@row.SessionId</td>
+                    <td>@(row.IsExit ? "Ra" : "Vào")</td>
+                    <td>@(row.Read ?? "Nhập tay") @if (row.Score != null) { <small>(@row.Score/100)</small> }</td>
+                    <td><strong>@row.Plate</strong></td>
+                    <td>@(row.StaffId == null ? "API cổng" : $"NV #{row.StaffId}")</td>
+                    <td class="text-break">@(row.Reason ?? "—")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+<nav class="d-flex gap-2" aria-label="Phân trang lịch sử">
+    @if (number > 1) { <a class="btn btn-outline-secondary" asp-route-plate="@ViewBag.Filter" asp-route-page="@(number-1)">Trang trước</a> }
+    @if (ViewBag.More) { <a class="btn btn-outline-primary" asp-route-plate="@ViewBag.Filter" asp-route-page="@(number+1)">Trang sau</a> }
+</nav>

@@ -23,17 +23,20 @@
     <div class="row g-3">
         <div class="col-md-6">
             <div class="bg-dark rounded-3 overflow-hidden position-relative">
-                <video id="gate-video" hidden muted autoplay playsinline style="width:100%"></video>
-                <canvas id="gate-image" width="720" height="210" class="w-100" hidden></canvas>
-                <div id="gate-help" class="p-4 text-white">Đưa biển ô tô vào giữa khung hoặc chọn ảnh đã cắt sát biển. Ảnh được đọc trên trình duyệt.</div>
+                <video id="gate-video" class="align-top" hidden muted autoplay playsinline style="width:100%"></video>
+                <canvas id="gate-image" width="720" height="210" class="w-100 align-top" hidden></canvas>
+                <div id="plate-region" class="position-absolute border border-3 border-success rounded pe-none" aria-hidden="true" hidden></div>
+                <div id="gate-help" class="p-4 text-white">Chụp hoặc chọn ảnh có một biển ô tô rõ nét. Khung xanh đánh dấu vùng đọc trên thiết bị.</div>
             </div>
             <div class="d-flex gap-2 my-2 flex-wrap">
                 <button class="btn btn-outline-primary" type="button" id="camera-start">Bật webcam</button>
+                <button class="btn btn-outline-primary" type="button" id="camera-live" aria-pressed="false">Đọc liên tục</button>
                 <button class="btn btn-primary" type="button" id="capture" disabled>Chụp và đọc</button>
                 <button class="btn btn-outline-secondary" type="button" id="camera-stop" disabled>Tắt</button>
             </div>
             <input class="form-control" id="plate-photo" aria-label="Chọn ảnh biển số" type="file" accept="image/png,image/jpeg,image/webp"/>
             <div class="small mt-2" id="ocr-message" role="status">Đối chiếu kết quả OCR với ảnh trước khi xác nhận.</div>
+            <button type="button" class="btn btn-success mt-2" id="accept-reading" hidden></button>
         </div>
         <div class="col-md-6">
             <form asp-action="GateCheckIn" method="post">
@@ -41,6 +44,8 @@
                 <label for="plate-confirm" class="form-label">Biển số đã kiểm tra · 2 số, 1 chữ, 5 số</label>
                 <input id="plate-confirm" class="form-control form-control-lg mb-3 text-uppercase" name="licensePlate" required placeholder="37A12345" autocomplete="off" />
                 <input type="hidden" name="ocrPlate" id="ocr-plate" />
+                <input type="hidden" name="requestId" value="@Guid.NewGuid()" />
+                <input type="hidden" name="confidence" id="ocr-score" />
                 <label class="form-label w-100" id="correction" hidden>Lý do sửa kết quả OCR
                     <input class="form-control" aria-label="Lý do" name="reason" maxlength="140" placeholder="Ví dụ ảnh bị chói, đã đối chiếu với xe" />
                 </label>
@@ -50,17 +55,38 @@
                 <input type="hidden" name="snapshot" id="snapshot"/>
                 <label class="small my-2"><input id="keep-image" type="checkbox"/> Lưu ảnh đối chiếu đến khi xe ra nếu khách đồng ý</label>
                 <div class="d-flex gap-2 flex-wrap">
-                    <button type="submit" class="btn btn-success" disabled="@suspended">Xác nhận xe vào</button>
+                    <button type="submit" id="allow-entry" class="btn btn-success" disabled="@suspended">Xác nhận xe vào</button>
                     <button type="button" id="inspect" class="btn btn-dark">Kiểm tra xe ra</button>
                 </div>
                 <input type="hidden" name="inspectedId" id="inspected-id"/>
                 <div id="exit-review" class="mt-3 p-3 border rounded" hidden>
                     <div id="exit-info" role="status"></div>
-                    <img hidden id="entry-picture" alt="Ảnh lúc xe vào" class="w-100 my-2"/>
+                    <div id="exit-comparison" hidden>
+                        <div class="row g-2 my-2">
+                            <figure class="col-6 mb-0">
+                                <figcaption class="small fw-bold mb-1" id="entry-label"></figcaption>
+                                <img hidden id="entry-picture" alt="Ảnh lúc xe vào" class="w-100 rounded"/>
+                                <span class="small" id="no-entry-photo">Không có ảnh vào. Đối chiếu trực tiếp tại cổng.</span>
+                            </figure>
+                            <figure class="col-6 mb-0">
+                                <figcaption class="small fw-bold mb-1" id="current-label"></figcaption>
+                                <canvas hidden id="exit-current" class="w-100 rounded">Ảnh xe hiện tại</canvas>
+                                <span class="small" id="no-current-photo">Chưa có ảnh ra. Kiểm tra xe trực tiếp hoặc chụp lại.</span>
+                            </figure>
+                        </div>
+                        <div class="alert alert-warning mb-2" id="plate-mismatch" hidden>
+                            <p class="mb-1" role="alert">Biển OCR khác biển lúc vào. Kiểm tra xe và ghi lý do sửa ở trên. Nếu chọn nhầm xe, hãy kiểm tra lại biển số.</p>
+                            <label><input type="checkbox" name="verified" value="true" id="exit-verified"/> Tôi đã kiểm tra đúng xe tại cổng</label>
+                        </div>
+                    </div>
+                    <button type="button" id="cancel-review" class="btn btn-outline-secondary mt-2">Hủy kiểm tra</button>
                     <button type="submit" id="allow-exit" formaction="/Staff/GateCheckOut" class="btn btn-dark mt-2" hidden>Đã đối chiếu, xác nhận xe ra</button>
                 </div>
             </form>
             <form asp-action="Collect" method="post" id="gate-payment" hidden class="mt-3">
+                <input type="hidden" name="ocrPlate"/>
+                <input type="hidden" name="reason"/>
+                <input type="hidden" name="verified"/>
                 <input type="hidden" name="expectedLotId" value="@lot.Id" />
                 <input type="hidden" name="sessionId"/>
                 <input type="hidden" name="expected"/>
@@ -118,4 +144,5 @@
 </section>
 <script src="/lib/plate-ocr/tesseract.min.js"></script>
 <script src="/js/input-rules.js" asp-append-version="true"></script>
-<script src="/js/plate.js" asp-append-version="true"></script>
+<script src="/js/plate-region.js" asp-append-version="true"></script>
+<script defer src="/js/plate.js" asp-append-version="true"></script>

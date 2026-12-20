@@ -2,7 +2,7 @@
     var controller = ViewContext.RouteData.Values["controller"]?.ToString();
     var action = ViewContext.RouteData.Values["action"]?.ToString();
     var login = controller == "Account" && action == "Login";
-    var dashboard = controller is "Admin" or "Owner" or "Staff" or "Audit"
+    var dashboard = controller is "Admin" or "Owner" or "Staff" or "Audit" or "GateHistory"
         || (controller == "Account" && action == "Profile");
     var role = User.IsInRole(UserRoles.Admin) ? "Admin" : User.IsInRole(UserRoles.Owner) ? "Owner" : "Staff";
     var shell = login ? "signin" : dashboard ? "workspace " + role : "public-site";

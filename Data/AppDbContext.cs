@@ -14,6 +14,7 @@ public partial class AppDbContext : DbContext
     public DbSet<User> Users => Set<User>();
     public DbSet<ParkingLot> ParkingLots => Set<ParkingLot>();
     public DbSet<GatePhoto> GatePhotos => Set<GatePhoto>();
+    public DbSet<GateReading> GateReadings => Set<GateReading>();
     public DbSet<Vehicle> Vehicles => Set<Vehicle>();
     public DbSet<ParkingSession> ParkingSessions => Set<ParkingSession>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
@@ -112,6 +113,9 @@ public partial class AppDbContext : DbContext
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
+        modelBuilder.Entity<GateReading>().HasKey(r => new { r.SessionId, r.IsExit });
+        modelBuilder.Entity<GateReading>().HasIndex(r => r.RequestId).IsUnique();
+        modelBuilder.Entity<GateReading>().HasIndex(r => r.RecordedUtc);
         modelBuilder.Entity<GatePhoto>().HasOne(p => p.Session).WithOne()
             .HasForeignKey<GatePhoto>(p => p.SessionId);
         modelBuilder.Entity<PaymentTransaction>(entity =>

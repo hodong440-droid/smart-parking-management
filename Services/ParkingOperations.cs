@@ -55,14 +55,33 @@ public class ParkingOperations(AppDbContext db, PricingService pricing, GuestAcc
         return clean;
     }
 
-    public static string? OcrCorrectionNote(string actorLabel, string confirmedPlate, string? ocrPlate, string? reason)
+    public record Confirmation(int? StaffId, string? OcrPlate, string? Reason, Guid? RequestId,
+        int? Confidence, bool Verified = false);
+
+    public static string? CorrectionReason(string confirmedPlate, string? ocrPlate, string? reason, bool verified)
     {
-        if (string.IsNullOrWhiteSpace(ocrPlate) ||
-            Helpers.PlateHelper.Normalize(confirmedPlate) == Helpers.PlateHelper.Normalize(ocrPlate))
+        if (string.IsNullOrWhiteSpace(ocrPlate) || Plate(confirmedPlate) == Plate(ocrPlate))
             return null;
         if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 140)
             throw new ParkingRule("Hãy ghi lại lý do sửa kết quả OCR, tối đa 140 ký tự.");
-        return $"{actorLabel} sửa OCR {Plate(ocrPlate)} thành {Plate(confirmedPlate)} · {reason.Trim()}";
+        if (!verified) throw new ParkingRule("Hãy xác minh xe tại cổng vì biển OCR khác biển lúc vào.");
+        return reason.Trim();
+    }
+
+    private async Task RecordReading(ParkingSession session, Confirmation input, bool isExit)
+    {
+        var requestId = input.RequestId ?? Guid.NewGuid();
+        if (requestId == Guid.Empty || await db.GateReadings.AnyAsync(r => r.RequestId == requestId))
+            throw new ParkingRule("Yêu cầu đã xử lý hoặc không hợp lệ. Hãy kiểm tra lại lượt gửi.");
+        var plate = session.LicensePlateNormalized;
+        var read = string.IsNullOrWhiteSpace(input.OcrPlate) ? null : Plate(input.OcrPlate);
+        if (input.Confidence is < 0 or > 100) throw new ParkingRule("Điểm OCR phải từ 0 đến 100.");
+        db.GateReadings.Add(new GateReading {
+            Session = session, IsExit = isExit, RequestId = requestId, StaffId = input.StaffId,
+            RecordedUtc = DateTime.UtcNow, OcrPlate = read, ConfirmedPlate = plate,
+            Confidence = read == null ? null : input.Confidence,
+            Reason = CorrectionReason(plate, read, input.Reason, !isExit || input.Verified)
+        });
     }
 
     public async Task<ParkingLot> Lot(int id) => await db.ParkingLots.WithCapacity().SingleOrDefaultAsync(p=>p.Id==id)
@@ -449,8 +468,12 @@ public class ParkingOperations(AppDbContext db, PricingService pricing, GuestAcc
         return "Đã lưu kết luận sự cố.";
     });
 
-    public Task<ParkingSession> Enter(int lotId,string raw,Guid? code,string? image=null,string? note=null,string? phone=null,byte[]? photo=null) =>
-        Write(() => EnterCore(lotId, raw, code, image, note, phone, photo, null));
+    public Task<ParkingSession> Enter(int lotId,string raw,Guid? code,Confirmation confirmation,string? image=null,string? phone=null,byte[]? photo=null) =>
+        Write(async () => {
+            var session = await EnterCore(lotId, raw, code, image, null, phone, photo, null);
+            await RecordReading(session, confirmation, false);
+            return session;
+        });
 
     // The caller owns the capacity lock and transaction, including incident resolution.
     private async Task<ParkingSession> EnterCore(int lotId, string raw, Guid? code, string? image,
@@ -528,7 +551,7 @@ public class ParkingOperations(AppDbContext db, PricingService pricing, GuestAcc
         return due;
     });
 
-    public Task<ParkingSession> Exit(int lotId,string raw,string? image=null,string? note=null,long? inspectedId=null) => Write(async () =>
+    public Task<ParkingSession> Exit(int lotId,string raw,Confirmation confirmation,string? image=null,long? inspectedId=null) => Write(async () =>
     {
         var plate=Plate(raw);
         var s=await db.ParkingSessions.Include(x=>x.ParkingLot).SingleOrDefaultAsync(x=>x.ParkingLotId==lotId &&
@@ -551,12 +574,7 @@ public class ParkingOperations(AppDbContext db, PricingService pricing, GuestAcc
         }
         s.Status=SessionStatuses.Completed;
         s.AmountDue=0;
-        if (note!=null)
-        {
-            var history=string.IsNullOrWhiteSpace(s.Note) ? note : s.Note+" | "+note;
-            if (history.Length>500) throw new ParkingRule("Ghi chú quá dài. Vui lòng rút gọn lý do.");
-            s.Note=history;
-        }
+        await RecordReading(s, confirmation, true);
         s.ExitImageUrl=image;
         s.CheckOutAt=s.UpdatedAt=now;
         s.SlotId=null;

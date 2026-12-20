@@ -100,6 +100,49 @@ namespace SmartParking.Migrations
                     b.ToTable("GatePhotos");
                 });
 
+            modelBuilder.Entity("SmartParking.Models.GateReading", b =>
+                {
+                    b.Property<long>("SessionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("IsExit")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("Confidence")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ConfirmedPlate")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("nvarchar(12)");
+
+                    b.Property<string>("OcrPlate")
+                        .HasMaxLength(12)
+                        .HasColumnType("nvarchar(12)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(140)
+                        .HasColumnType("nvarchar(140)");
+
+                    b.Property<DateTime>("RecordedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("StaffId")
+                        .HasColumnType("int");
+
+                    b.HasKey("SessionId", "IsExit");
+
+                    b.HasIndex("RecordedUtc");
+
+                    b.HasIndex("RequestId")
+                        .IsUnique();
+
+                    b.ToTable("GateReadings");
+                });
+
             modelBuilder.Entity("SmartParking.Models.Incident", b =>
                 {
                     b.Property<long>("Id")
@@ -862,6 +905,17 @@ namespace SmartParking.Migrations
                     b.HasOne("SmartParking.Models.ParkingSession", "Session")
                         .WithOne()
                         .HasForeignKey("SmartParking.Models.GatePhoto", "SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Session");
+                });
+
+            modelBuilder.Entity("SmartParking.Models.GateReading", b =>
+                {
+                    b.HasOne("SmartParking.Models.ParkingSession", "Session")
+                        .WithMany()
+                        .HasForeignKey("SessionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
