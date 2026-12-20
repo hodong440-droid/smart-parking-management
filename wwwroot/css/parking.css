@@ -5,6 +5,17 @@
 #parking h2{font-size:1.26rem;line-height:1.4;font-weight:720;margin:0}
 #parking p,.sp-geo{font-size:.91rem;color:#51667a;margin:0;line-height:1.55}
 .sp-tools{margin-top:22px;padding:12px;background:white;border-radius:16px;border:1px solid #dbe4ef;gap:9px}
+.stay-picker{display:flex;align-items:center;gap:8px;padding:5px 12px;border:1px solid #cedff4;border-radius:11px;background:white;color:#124d9f;font-weight:600;flex-wrap:wrap}
+#parking .stay-picker input{width:5rem;min-width:0;flex:1 1 4rem;padding:4px 6px;border:1px solid #b4c9e4;border-radius:7px;color:#122e50;font-weight:700}
+#parking .stay-picker input:invalid{border-color:#bd4418}
+#stay-status:not(:empty){font-size:.9rem;margin-bottom:12px;color:#804015}
+.stay-quote{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;color:#154988;font-size:.88rem}
+.stay-quote strong{font-size:1.15rem;color:#102f57}
+.stay-quote small{border-radius:6px;background:#e7f1ff;padding:4px 7px;color:#144e97;font-weight:600}
+.stay-quote .recommended{background:#086752;color:white}
+.stay-quote .recommended summary{padding:4px 8px;cursor:pointer;font-weight:600}
+.stay-quote details{border-radius:7px;font-size:.8rem}
+#parking .stay-quote details p{margin:0;padding:0 8px 7px;color:white;font-size:.85rem}
 .sp-tools input{flex:1 1 230px}.sp-tools select{width:auto;flex:0 1 auto}
 #parking .btn,#parking input,#parking select{border-radius:10px;padding:.62rem .9rem;font-size:.92rem}
 #parking .btn{font-weight:600}

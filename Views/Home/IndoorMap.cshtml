@@ -127,6 +127,7 @@
     <div>
         <a asp-action="Map" class="text-decoration-none small"><i class="bi bi-arrow-left me-1"></i>Quay lại Bản đồ</a>
         <h3 class="fw-bold mb-0 mt-1"><i class="bi bi-box-seam-fill text-primary me-2"></i>@Model.Name</h3>
+        <small id="sync-status" role="status"></small>
         <small class="text-muted"><i class="bi bi-geo-alt me-1"></i>@Model.Address &bull; Mặt bằng @Model.MapRows x @Model.MapCols (2D / 3D Real-time)</small>
     </div>
 
@@ -916,10 +917,13 @@
         if (!threeReady) setViewMode('2D');
         else { focusCameraOnCar(false); rebuild3DScene(); }
 
-        setInterval(async () => {
-            try {
-                const res = await fetch('/Home/GetIndoorMapState/@Model.Id');
-                if (!res.ok) return;
+        ParkingSync.watch(async () => {
+                const res = await fetch('/Home/GetIndoorMapState/@Model.Id', {cache:'no-store'});
+                if (res.status === 404) {
+                    location.replace('/Home/Map');
+                    return false;
+                }
+                if (!res.ok) return false;
                 cells = await res.json();
                 const current = cells.find(c => c.id === selectedSlotId);
                 if (!current || (current.status !== 'AVAILABLE' && !(current.id===assignedSlot && current.status==='OCCUPIED'))) {
@@ -929,7 +933,6 @@
                     renderGrid();
                     if (viewMode === '3D') rebuild3DScene();
                 }
-            } catch (e) { }
         }, 3000);
     </script>
 }

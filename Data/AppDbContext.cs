@@ -5,9 +5,12 @@ namespace SmartParking.Data;
 
 public partial class AppDbContext : DbContext
 {
-    public AppDbContext(DbContextOptions<AppDbContext> options, IHttpContextAccessor? http = null) : base(options)
+    internal Services.ParkingUpdates? Updates { get; }
+    public AppDbContext(DbContextOptions<AppDbContext> options, IHttpContextAccessor? http = null,
+        Services.ParkingUpdates? updates = null) : base(options)
     {
         _http = http;
+        Updates = updates;
     }
 
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
@@ -23,11 +26,17 @@ public partial class AppDbContext : DbContext
     public DbSet<ServicePackage> ServicePackages => Set<ServicePackage>();
     public DbSet<Reservation> Reservations => Set<Reservation>();
     public DbSet<Incident> Incidents => Set<Incident>();
+    public DbSet<AlertRead> AlertReads => Set<AlertRead>();
+    public DbSet<CapacityPoint> CapacityPoints => Set<CapacityPoint>();
     public DbSet<ServiceRenewal> ServiceRenewals => Set<ServiceRenewal>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<CapacityPoint>().HasIndex(p => new { p.ParkingLotId, p.EffectiveUtc });
+        modelBuilder.Entity<CapacityPoint>().HasOne<ParkingLot>().WithMany().HasForeignKey(p => p.ParkingLotId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<AlertRead>().HasOne<User>().WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<AlertRead>().HasOne<ParkingLot>().WithMany().HasForeignKey(a => a.ParkingLotId).OnDelete(DeleteBehavior.Restrict);
 
         modelBuilder.Entity<AuditEvent>(entity =>
         {

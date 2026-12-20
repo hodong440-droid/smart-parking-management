@@ -33,23 +33,24 @@
     </div>
 </header>
 
+<p id="sync-status" data-dashboard="STAFF" data-lot="@lot.Id" role="status" class="small text-secondary"></p>
 <div class="row g-3 mb-4 metrics">
     <div class="col-md-4">
         <div class="card border-0 shadow-sm rounded-4 p-3">
             <i class="metric-icon bi bi-car-front"></i><div class="metric-title small text-muted">Xe đang đỗ · chưa thanh toán</div>
-            <div class="fs-3 fw-bold text-primary">@ViewBag.ParkingCount xe</div>
+            <div class="fs-3 fw-bold text-primary" data-stat="parking">@ViewBag.ParkingCount xe</div>
         </div>
     </div>
     <div class="col-md-4">
         <div class="card border-0 shadow-sm rounded-4 p-3">
             <i class="metric-icon bi bi-check-circle"></i><div class="metric-title small text-muted">Đã thanh toán, chờ ra cổng</div>
-            <div class="fs-3 fw-bold text-warning">@ViewBag.PaidCount xe</div>
+            <div class="fs-3 fw-bold text-warning" data-stat="paid">@ViewBag.PaidCount xe</div>
         </div>
     </div>
     <div class="col-md-4">
         <div class="card border-0 shadow-sm rounded-4 p-3">
             <i class="metric-icon bi bi-wallet2"></i><div class="metric-title small text-muted">Doanh thu hôm nay</div>
-            <div class="fs-3 fw-bold text-success">@(((decimal)ViewBag.TodayRevenue).ToString("N0"))đ</div>
+            <div class="fs-3 fw-bold text-success" data-stat="todayRevenue">@(((decimal)ViewBag.TodayRevenue).ToString("N0"))đ</div>
         </div>
     </div>
 </div>
@@ -69,9 +70,9 @@
                     (@currentShift.Start.ToString("dd/MM HH:mm") – @currentShift.End.ToString("dd/MM HH:mm"))
                 </div>
                 <div class="row g-2 small mb-3">
-                    <div class="col-6"><div class="p-2 bg-light rounded-3 border">Đang đỗ: <strong>@ViewBag.ParkingCount xe</strong></div></div>
-                    <div class="col-6"><div class="p-2 bg-light rounded-3 border">PAID chờ ra: <strong>@ViewBag.PaidCount xe</strong></div></div>
-                    <div class="col-6"><div class="p-2 bg-light rounded-3 border">Suất giữ / Đã đến: <strong>@holds.Count suất</strong></div></div>
+                    <div class="col-6"><div class="p-2 bg-light rounded-3 border">Đang đỗ: <strong data-stat="parking">@ViewBag.ParkingCount xe</strong></div></div>
+                    <div class="col-6"><div class="p-2 bg-light rounded-3 border">PAID chờ ra: <strong data-stat="paid">@ViewBag.PaidCount xe</strong></div></div>
+                    <div class="col-6"><div class="p-2 bg-light rounded-3 border">Suất giữ / Đã đến: <strong data-stat="held">@holds.Count suất</strong></div></div>
                     <div class="col-6"><div class="p-2 bg-light rounded-3 border">Sự cố / Xe ở lâu: <strong>@openIncidents.Count sự cố · @(ViewBag.ReviewCount ?? 0) lượt</strong></div></div>
                 </div>
                 <details class="small mb-3" id="shift-history">
@@ -91,9 +92,9 @@
                     }
                 </details>
                 <div class="d-flex flex-wrap justify-content-between small border-top pt-2 gap-2">
-                    <span>Sáng (06–14h): <strong>@(((decimal)(ViewBag.ShiftMorningRev ?? 0m)).ToString("N0"))đ</strong></span>
-                    <span>Chiều (14–22h): <strong>@(((decimal)(ViewBag.ShiftAfternoonRev ?? 0m)).ToString("N0"))đ</strong></span>
-                    <span>Đêm (22–06h): <strong>@(((decimal)(ViewBag.ShiftNightRev ?? 0m)).ToString("N0"))đ</strong></span>
+                    <span>Sáng (06–14h): <strong data-stat="morningRevenue">@(((decimal)(ViewBag.ShiftMorningRev ?? 0m)).ToString("N0"))đ</strong></span>
+                    <span>Chiều (14–22h): <strong data-stat="afternoonRevenue">@(((decimal)(ViewBag.ShiftAfternoonRev ?? 0m)).ToString("N0"))đ</strong></span>
+                    <span>Đêm (22–06h): <strong data-stat="nightRevenue">@(((decimal)(ViewBag.ShiftNightRev ?? 0m)).ToString("N0"))đ</strong></span>
                 </div>
             </div>
         </div>
@@ -302,7 +303,7 @@
                             <td>#@s.Id</td>
                             <td>
                                 <strong class="fs-6">@s.LicensePlateNormalized</strong><br />
-                                <small class="text-muted">Mã xe @s.VehicleCode</small>
+                                <a class="small" asp-controller="Visits" asp-action="Details" asp-route-id="@s.Id">Mã xe @s.VehicleCode</a>
                             </td>
                             <td class="small">
                                 <div>Vào: @s.CheckInAt.ToString("dd/MM HH:mm")</div>

@@ -5,7 +5,11 @@ using System.Text.RegularExpressions;
 
 namespace SmartParking.Services;
 
-public sealed class ParkingRule(string message) : Exception(message);
+public sealed class ParkingRule(string message, string? code = null) : Exception(message)
+{
+    public string? Code { get; } = code;
+    public static ParkingRule LotUnavailable(string message) => new(message, "LOT_UNAVAILABLE");
+}
 
 public class ParkingOperations(AppDbContext db, PricingService pricing, GuestAccess access)
 {
@@ -14,17 +18,16 @@ public class ParkingOperations(AppDbContext db, PricingService pricing, GuestAcc
     public async Task<T> Write<T>(Func<Task<T>> action, System.Data.IsolationLevel isolation = System.Data.IsolationLevel.ReadCommitted)
     {
         await using var tx = await db.Database.BeginTransactionAsync(isolation);
-        await db.Database.ExecuteSqlRawAsync("""
-            DECLARE @rc int;
-            EXEC @rc = sys.sp_getapplock @Resource=N'SmartParking.capacity', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=5000;
-            IF @rc < 0 THROW 51000, 'Parking is busy', 1;
-            """);
+        await CapacityHistory.LockAsync(db);
         var utc=DateTime.UtcNow;
         await db.Reservations.Where(r=>r.Status==Reservation.Held && r.ExpiresUtc<=utc)
             .ExecuteUpdateAsync(p=>p.SetProperty(r=>r.Status,Reservation.Expired));
         var value=await action();
+        var capacityChanges = CapacityHistory.ChangedLots(db);
         await db.SaveChangesAsync();
+        await CapacityHistory.RecordAsync(db, capacityChanges);
         await tx.CommitAsync();
+        if (db.Updates != null) await db.Updates.PublishAsync();
         return value;
     }
 
@@ -87,7 +90,7 @@ public class ParkingOperations(AppDbContext db, PricingService pricing, GuestAcc
     public async Task<ParkingLot> Lot(int id) => await db.ParkingLots.WithCapacity().SingleOrDefaultAsync(p=>p.Id==id)
         ?? throw new ParkingRule("Không tìm thấy bãi.");
 
-    public Task<Reservation> Reserve(int lotId,string plate,string phoneKey,Journey trip,int expectedMinutes,Guid requestId,string? revision=null) => Write(async () =>
+    public Task<Reservation> Reserve(int lotId,string plate,string phoneKey,Journey trip,int expectedMinutes,Guid requestId,string? revision=null,bool lastSpaceOnly=false) => Write(async () =>
     {
         var lot=await Lot(lotId);
         var now=DateTime.UtcNow;
@@ -102,10 +105,17 @@ public class ParkingOperations(AppDbContext db, PricingService pricing, GuestAcc
             (s.Status==SessionStatuses.Parking || s.Status==SessionStatuses.Paid)))
             throw new ParkingRule("Xe đã có lượt gửi đang mở.");
         var state=Availability.For(lot,now);
+        if (lot.Status!=ParkingLotStatuses.Approved)
+            throw ParkingRule.LotUnavailable("Bãi đã tạm ngừng nhận xe.");
+        if (!state.Verified || state.Free<1)
+            throw ParkingRule.LotUnavailable(state.Verified ? "Bãi vừa hết chỗ." : "Bãi đang xác minh số chỗ.");
+        if (lastSpaceOnly && state.Free != 1)
+            throw new ParkingRule("Cần đúng một chỗ trống để diễn tập.");
+        if (!Availability.Open(lot.OpenHours,DateTime.Now,trip.Minutes))
+            throw ParkingRule.LotUnavailable("Bãi không còn nhận xe trong thời gian giữ chỗ.");
         LotTerms.RequireCurrent(lot, revision);
         if ((trip.Demo && !lot.DemoLocation) || trip.Lat!=lot.GateLatitude || trip.Lng!=lot.GateLongitude || trip.Minutes!=expectedMinutes ||
-            trip.Minutes==0 || !Availability.Open(lot.OpenHours,DateTime.Now,trip.Minutes) ||
-            lot.Status!=ParkingLotStatuses.Approved || !state.Verified || state.Free<1)
+            trip.Minutes==0)
             throw new ParkingRule("Điều kiện giữ chỗ đã thay đổi. Hãy cập nhật lộ trình hoặc chọn bãi khác.");
         var hold=new Reservation{RequestId=requestId,ParkingLotId=lotId,PhoneKey=phoneKey,Plate=plate,
             CreatedUtc=now,ExpiresUtc=now.AddMinutes(trip.Minutes),TravelSeconds=trip.Seconds,
@@ -232,12 +242,20 @@ public class ParkingOperations(AppDbContext db, PricingService pricing, GuestAcc
         throw new ParkingRule("Thao tác xử lý suất không hợp lệ.");
     });
 
-    public Task<ParkingLot> ChangeLotStatus(int lotId, string action, string? reason = null) => Write(async () =>
+    public Task<ParkingLot> ChangeLotStatus(int lotId, string action, string? reason = null, Guid? simulationRun = null) => Write(async () =>
     {
         var utc = DateTime.UtcNow;
         var lot = await Lot(lotId);
         var state = Availability.For(lot, utc);
 
+        if (simulationRun.HasValue)
+        {
+            var marker = $"Mô phỏng khóa bãi · {simulationRun:D}";
+            if (!lot.DemoLocation || (action == "SUSPEND" && state.Held > 0) ||
+                (action == "REOPEN" && lot.StatusReason != marker))
+                throw new ParkingRule("Bãi đã thay đổi. Kiểm tra suất giữ và lý do khóa trước khi tiếp tục.");
+            reason = marker;
+        }
         switch (action)
         {
             case "APPROVE":
@@ -468,21 +486,27 @@ public class ParkingOperations(AppDbContext db, PricingService pricing, GuestAcc
         return "Đã lưu kết luận sự cố.";
     });
 
-    public Task<ParkingSession> Enter(int lotId,string raw,Guid? code,Confirmation confirmation,string? image=null,string? phone=null,byte[]? photo=null) =>
+    public Task<ParkingSession> Enter(int lotId,string raw,Guid? code,Confirmation confirmation,string? image=null,string? phone=null,byte[]? photo=null,Guid? simulationRun=null) =>
         Write(async () => {
-            var session = await EnterCore(lotId, raw, code, image, null, phone, photo, null);
+            var session = await EnterCore(lotId, raw, code, image, null, phone, photo, null, simulationRun);
             await RecordReading(session, confirmation, false);
             return session;
         });
 
     // The caller owns the capacity lock and transaction, including incident resolution.
     private async Task<ParkingSession> EnterCore(int lotId, string raw, Guid? code, string? image,
-        string? note, string? phone, byte[]? photo, long? reconciledHoldId)
+        string? note, string? phone, byte[]? photo, long? reconciledHoldId, Guid? simulationRun = null)
     {
         var lot=await Lot(lotId);
         var plate=Plate(raw);
         var utc=DateTime.UtcNow;
         var hold=lot.Reservations.SingleOrDefault(r=>r.Plate==plate && r.Active(utc));
+        if (simulationRun.HasValue)
+        {
+            if (!lot.DemoLocation || (hold != null && (code != hold.Code || !hold.IsDemo)))
+                throw new ParkingRule("Cần bãi mẫu và biển mô phỏng chưa giữ suất.");
+            note = $"Mô phỏng cổng · {simulationRun:D}";
+        }
         if (reconciledHoldId.HasValue)
         {
             if (hold?.Id != reconciledHoldId || hold?.Status != Reservation.Arrived ||

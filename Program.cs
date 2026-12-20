@@ -41,9 +41,18 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     });
 
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddSignalR();
+builder.Services.AddScoped<ParkingUpdates>();
+builder.Services.AddScoped<ParkingAlerts>();
 builder.Services.AddScoped<PricingService>();
 builder.Services.AddScoped<ReportingService>();
+builder.Services.AddScoped<OccupancyReport>();
+builder.Services.AddHostedService<CapacityHistory>();
 builder.Services.AddScoped<ParkingOperations>();
+builder.Services.AddSingleton<SimulationGate>();
+builder.Services.AddScoped<SimulationRestore>();
+builder.Services.AddSingleton<GateSimulation>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<GateSimulation>());
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<GuestAccess>();
 builder.Services.AddSingleton<IOtpSender, DemoOtpSender>();
@@ -89,10 +98,23 @@ if (app.Environment.IsDevelopment() && args.Contains("--seed-demo"))
     if (balanced && exceptions) throw new InvalidOperationException("Chỉ chọn một bộ dữ liệu thử.");
     if ((balanced || exceptions) && !db.Database.GetDbConnection().Database.StartsWith("SmartParking_Test_", StringComparison.OrdinalIgnoreCase))
         throw new InvalidOperationException("Chỉ tạo bộ thử trong database SmartParking_Test_ mới.");
-    using var seedTransaction = db.Database.BeginTransaction();
+    var simulation = scope.ServiceProvider.GetRequiredService<SimulationGate>();
+    var markSample = simulation.Eligible(db);
+    if (app.Configuration.GetValue<bool>("Simulation:Enabled") && !markSample)
+        throw new InvalidOperationException("Chỉ nạp dữ liệu mô phỏng vào database demo riêng.");
+    using var seedTransaction = db.Database.BeginTransaction(System.Data.IsolationLevel.Serializable);
+    if (markSample && (db.Users.Any() || db.ParkingLots.Any()))
+        throw new InvalidOperationException("Chỉ đánh dấu mô phỏng khi nạp lần đầu vào database trống.");
     DbInitializer.Initialize(db, balanced, exceptions);
+    if (markSample) SimulationGate.MarkNewSample(db);
     seedTransaction.Commit();
     return;
+}
+
+using (var scope = app.Services.CreateScope())
+{
+    await scope.ServiceProvider.GetRequiredService<SimulationGate>()
+        .InitializeAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
 }
 
 if (!app.Environment.IsDevelopment())
@@ -119,6 +141,8 @@ app.Use(async (context, next) =>
 });
 
 app.MapStaticAssets();
+app.MapHub<CapacityHub>("/live/capacity");
+app.MapHub<DashboardHub>("/live/dashboard", options => options.CloseOnAuthenticationExpiration = true);
 
 app.MapControllerRoute(
     name: "default",

@@ -11,6 +11,7 @@ public partial class AppDbContext
     private readonly Guid _correlation = Guid.NewGuid();
     // Only set after the administrator's target was matched to this lot.
     internal int? AuditLotId { get; set; }
+    internal Guid? SimulationRun { get; set; }
 
     private sealed record PendingAudit(EntityEntry Entry, AuditEvent Event);
 
@@ -41,8 +42,31 @@ public partial class AppDbContext
                 var p = entry.Property(field);
                 details.Add(FormattableString.Invariant($"{label} {p.OriginalValue ?? "—"} → {p.CurrentValue ?? "—"}"));
             }
+            string SlotLabel(ParkingSession s) =>
+                s.Slot is { } cell && cell.Id == s.SlotId && cell.ParkingLotId == s.ParkingLotId
+                    ? $"Tầng {cell.Floor} · Ô {cell.SlotCode ?? $"#{cell.Id}"}"
+                    : $"Ô #{s.SlotId}";
+            // A separate event keeps the assignment even when entry also records a note.
+            if (added && entry.Entity is ParkingSession { SlotId: not null } assigned)
+                pending.Add(new PendingAudit(entry, new AuditEvent {
+                    ActorId = actor, ActorRole = role, CorrelationId = _correlation,
+                    TargetType = nameof(ParkingSession), ParkingLotId = assigned.ParkingLotId,
+                    Action = "Session.Assign", Reason = "Gán ô khi nhận xe", Changes = SlotLabel(assigned)
+                }));
             switch (entry.Entity)
             {
+                case ParkingSession sample when added && SimulationRun.HasValue:
+                    ev.ParkingLotId = sample.ParkingLotId;
+                    ev.CorrelationId = SimulationRun.Value;
+                    ev.Action = "Simulation.Entry";
+                    ev.Reason = "Nhận xe mô phỏng";
+                    break;
+                case Reservation sampleHold when added && SimulationRun.HasValue && sampleHold.IsDemo:
+                    ev.ParkingLotId = sampleHold.ParkingLotId;
+                    ev.CorrelationId = SimulationRun.Value;
+                    ev.Action = "Simulation.Hold";
+                    ev.Reason = "Giữ suất mô phỏng";
+                    break;
                 case User user:
                     ev.ParkingLotId = AuditLotId ?? user.ParkingLotId;
                     if (added)
@@ -186,6 +210,7 @@ public partial class AppDbContext
                     ev.Action = "Session.Slot";
                     ev.Reason = "Cập nhật ô đỗ của lượt gửi";
                     Diff(nameof(ParkingSession.SlotId), "Ô");
+                    if (session.SlotId != null) details.Add(SlotLabel(session));
                     break;
                 case ParkingSession session when session.NeedsReview && Changed(nameof(ParkingSession.NeedsReview)):
                     ev.ParkingLotId = session.ParkingLotId;
@@ -206,6 +231,16 @@ public partial class AppDbContext
         return pending;
     }
 
+    internal async Task RecordRestoreAsync(Guid run, int lotId, int actor, int sessions, int holds)
+    {
+        AuditEvents.Add(new AuditEvent {
+            ActorId = actor, ActorRole = UserRoles.Admin, ParkingLotId = lotId, CorrelationId = run,
+            Action = "Simulation.Restore", TargetType = nameof(ParkingLot), TargetId = lotId,
+            Reason = "Khôi phục dữ liệu diễn tập", Changes = $"{sessions} lượt · {holds} suất"
+        });
+        await base.SaveChangesAsync(true, CancellationToken.None);
+    }
+
     // Synchronous SaveChanges is used only by the offline demo seeder.
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
@@ -218,6 +253,15 @@ public partial class AppDbContext
     {
         if (!acceptAllChangesOnSuccess)
             throw new NotSupportedException("Cần xác nhận thay đổi để ghi nhật ký.");
+        var outer = Database.CurrentTransaction;
+        Updates?.Capture(ChangeTracker.Entries(), outer?.TransactionId);
+        var result = await SaveAuditedAsync(cancellationToken);
+        if (outer == null && Updates != null) await Updates.PublishAsync();
+        return result;
+    }
+
+    private async Task<int> SaveAuditedAsync(CancellationToken cancellationToken)
+    {
         var pending = CaptureChanges();
         if (pending.Count == 0) return await base.SaveChangesAsync(true, cancellationToken);
 

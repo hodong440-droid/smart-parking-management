@@ -1,6 +1,7 @@
 @model List<ParkingLot>
 @using SmartParking.Services
 @inject IWebHostEnvironment Env
+@inject PricingService Pricing
 @{
     ViewData["FullWidth"]=true;
     ViewData["Title"]="Tìm bãi và giữ chỗ";
@@ -8,7 +9,7 @@
     var lots=Model.Select(l=>new {id=l.Id, name=l.Name,address=l.Address, price=l.PricePerUnit,unit=l.UnitMinutes,
         hours=l.OpenHours,grace=l.GraceMinutes, map=l.UsesMap,lat=l.GateLatitude,lng=l.GateLongitude,
         sample=l.DemoLocation,label=availability[l.Id].Label,free=availability[l.Id].Free,verified=availability[l.Id].Verified,
-        cap=l.MaxDailyPrice,revision=availability[l.Id].Revision,open=availability[l.Id].Open});
+        total=Pricing.EstimateStay(l,60),revision=availability[l.Id].Revision,open=availability[l.Id].Open});
 }
 @section Styles {
     <link href="/lib/leaflet/leaflet.css" rel="stylesheet"/>
@@ -35,7 +36,10 @@
         <label class="search-box"><i class="bi bi-search"></i>
             <input type="search" placeholder="Tìm theo tên bãi hoặc địa chỉ" id="search" aria-label="Tìm bãi">
         </label>
-        <select id="order" class="form-select" aria-label="Sắp xếp"><option value="seconds">Đến nhanh nhất</option><option value="meters">Đường ngắn nhất</option><option value="price">Giá theo giờ thấp nhất</option></select>
+        <select id="order" class="form-select" aria-label="Sắp xếp"><option value="seconds">Đến sớm nhất</option><option value="meters">Gần nhất</option><option value="price">Phí thấp nhất</option></select>
+        <label class="stay-picker"><span>Gửi</span>
+            <input id="stay" type="number" inputmode="numeric" min="1" max="1440" required value="60" aria-label="Thời gian gửi dự kiến theo phút" aria-describedby="stay-status"/> phút
+        </label>
         <button id="gps" type="button" class="btn btn-primary"><i class="bi bi-crosshair"></i> Dùng vị trí xe</button>
         @if(Env.IsDevelopment()){<button type="button" id="demo" class="btn btn-outline-primary"><i class="bi bi-signpost-split"></i> Lộ trình mẫu</button>}
     </form>
@@ -43,6 +47,7 @@
         <button id="find-code"><i class="bi bi-qr-code"></i> Suất đã đặt</button>
         <button id="pay"><i class="bi bi-wallet2"></i> Tra phí và thanh toán</button>
     </div>
+    <div id="stay-status" role="status"></div>
     <div class="result-head"><h2 id="bai-do" tabindex="-1">Bãi đỗ ô tô <span id="resultCount" aria-live="polite"></span></h2>
         <p id="source" role="status" aria-atomic="true"></p>
         <button type="button" id="view-map" aria-controls="map-box" aria-expanded="false">Xem bản đồ</button>
@@ -56,6 +61,7 @@
             </div>
         </section>
     </div>
+    <p id="sync-status" class="small mt-2" role="status"></p>
     <section class="home-section" id="huong-dan">
         <span class="kicker">Hướng dẫn sử dụng</span>
         <h2>Từ lúc tìm bãi đến khi xe ra</h2>

@@ -21,8 +21,13 @@ async function post(path,fields,json=false,grant=null,signal){
     if(grant)headers['X-Parking-Access']=grant;
     if(json) headers['Content-Type']='application/json';
     const response=await fetch(path,{method:'POST',headers,signal,body:json?JSON.stringify(fields):new URLSearchParams(fields)});
-    const result=await response.json().catch(()=>({}));
-    if(!response.ok) throw new Error(result.message || (response.status===429?'Thao tác quá nhanh. Vui lòng chờ một phút.':'Kiểm tra thông tin hoặc tải lại trang.'));
+    const result=await response.json().catch(()=>null);
+    if(!response.ok || !result){
+        const error=new Error(result?.message || (response.status===429?'Thao tác quá nhanh. Vui lòng chờ một phút.':'Kiểm tra thông tin hoặc tải lại trang.'));
+        error.code=result?.code;
+        error.uncertain=response.status>=500 || response.status===408 || response.ok;
+        throw error;
+    }
     return result;
 }
 let mode='browse',locationFields={},generation=0,focusId=Number(new URLSearchParams(location.search).get('lotId'));
@@ -68,17 +73,70 @@ function reason(l){
     if(!l.route.open)return 'Sắp dừng nhận xe';
     return '';
 }
+const stay=$('stay');
+let quoteTimer,quoteRequest,quoteMessage='';
+function updateDialogQuote(){
+    const result=$('dialog-quote');
+    if(!result)return;
+    const lot=lots.find(l=>l.id===Number(result.dataset.lot));
+    result.textContent=quoteMessage || (lot.total==null?'Chưa có giá dự kiến.':
+        'Tạm tính '+money(lot.total)+' · '+money(lot.price)+' / '+lot.unit+' phút, miễn '+lot.grace+' phút đầu. Giá được chốt khi xe vào.');
+}
+function changeStay(){
+    clearTimeout(quoteTimer);
+    quoteRequest?.abort();
+    for(const l of lots)l.total=null;
+    const valid=stay.checkValidity();
+    quoteMessage=valid?'Đang tính phí…':'Nhập số phút nguyên từ 1 đến 1.440.';
+    render();updateDialogQuote();
+    if(!valid)return;
+    const minutes=stay.valueAsNumber;
+    quoteTimer=setTimeout(async()=>{
+        quoteRequest=new AbortController();
+        const {signal}=quoteRequest;
+        try{
+            const response=await fetch('/Home/Quotes?minutes='+minutes,{signal,cache:'no-store'});
+            if(!response.ok)throw Error();
+            const prices=await response.json();
+            if(signal.aborted)return;
+            if(prices.length!==lots.length || lots.some((l,i)=>prices[i]?.id!==l.id || prices[i].revision!==l.revision)){
+                quoteMessage='Thông tin bãi đã đổi. Đóng cửa sổ giữ chỗ để xem giá mới.';
+                if(!panel.open)refresh();
+            }else{
+                if(!prices.every(p=>Number.isFinite(p.total) && p.total>=0))throw Error();
+                lots.forEach((l,i)=>l.total=prices[i].total);
+                quoteMessage='';
+            }
+        }catch{
+            if(signal.aborted)return;
+            quoteMessage='Chưa tải được phí. Kiểm tra kết nối và nhập lại thời gian.';
+        }
+        render();updateDialogQuote();
+    },250);
+}
+stay.oninput=changeStay;
+function recommendations(list){
+    if(!routeSummary)return {};
+    const eligible=list.filter(l=>!reason(l) && l.total!=null);
+    if(!eligible.length)return {};
+    const fastest=Math.min(...eligible.map(l=>l.route.seconds));
+    const nearest=eligible.reduce((a,b)=>a.route.meters<=b.route.meters?a:b);
+    eligible.sort((a,b)=>a.total-b.total || a.route.seconds-b.route.seconds || a.route.meters-b.route.meters || a.id-b.id);
+    return {nearest,cheapest:eligible[0],best:eligible.find(l=>l.route.seconds<=fastest+300)};
+}
 function render(){
     const root=$('results'),key=$('order').value;
     const focused=document.activeElement;
     const activeLot=focused?.closest('.sp-lot')?.id;
     const position=activeLot?[...$(activeLot).querySelectorAll('button,a')].indexOf(focused):-1;
     const compare=(a,b)=>key==='price'
-        ? a.price/a.unit-b.price/b.unit
+        ? (a.total??Infinity)-(b.total??Infinity) || (a.route?.seconds??Infinity)-(b.route?.seconds??Infinity)
         : (a.route?.[key]??Infinity)-(b.route?.[key]??Infinity);
     const list=lots.filter(l=>!l.hidden && norm(l.name+' '+l.address).includes(norm($('search').value.trim())))
         .sort((a,b)=>(key==='price'?0:Number(!!reason(a))-Number(!!reason(b))) || compare(a,b) ||
           (a.route?.meters??Infinity)-(b.route?.meters??Infinity) || b.free-a.free);
+    const {nearest,cheapest,best}=recommendations(list);
+    $('stay-status').textContent=quoteMessage;
     if($('resultCount').textContent!==String(list.length))$('resultCount').textContent=list.length;
     if(routeSummary){
         const count=list.filter(l=>!reason(l)).length;
@@ -102,6 +160,18 @@ function render(){
         const info=make('div','','lot-info');
         info.append(facts,heading,make('p',l.address));
         article.append(photo,info,rate);
+        if(l.total!=null){
+            const quote=make('div','','stay-quote');
+            quote.append(make('span','Dự kiến '+stay.valueAsNumber+' phút'),make('strong',money(l.total)));
+            if(l===nearest)quote.append(make('small','Gần nhất'));
+            if(l===cheapest)quote.append(make('small','Rẻ nhất'));
+            if(l===best){
+                const why=make('details','','recommended');
+                why.append(make('summary','Gợi ý cho bạn'),make('p','Trong các bãi có thể giữ, đây là bãi có phí thấp nhất trong nhóm đến chậm hơn bãi nhanh nhất tối đa 5 phút. Nếu bằng giá, ưu tiên nơi đến sớm hơn.'));
+                quote.append(why);
+            }
+            article.append(quote);
+        }
         if(l.route){
             const bar=make('div','','sp-line');
             bar.append(make('span',(l.route.meters/1000).toLocaleString('vi-VN',{maximumFractionDigits:2})+' km · '+Math.ceil(l.route.seconds/60)+' phút lái xe'),
@@ -131,24 +201,39 @@ function render(){
         (node?.textContent===focused.textContent?node:$('search')).focus({preventScroll:true});
     }
 }
+let refreshVersion=0;
 async function refresh(){
+    const version=++refreshVersion;
     try{
         const res=await fetch('/Home/Capacity',{cache:'no-store'});
         if(!res.ok)throw Error();
         const data=await res.json();
+        if(version!==refreshVersion)return false;
         const changed=data.length!==lots.length || data.some((v,i)=>v.id!==lots[i].id || v.revision!==lots[i].revision);
         if(changed && !panel.open){
-            try{sessionStorage.setItem('parking-search',JSON.stringify([$('search').value,$('order').value,mode]))}catch{}
+            try{sessionStorage.setItem('parking-search',JSON.stringify([$('search').value,$('order').value,mode,stay.value]))}catch{}
             location.reload();
             return;
+        }
+        if(changed && data.some(v=>lots.some(l=>l.id===v.id && l.revision!==v.revision))){
+            clearTimeout(quoteTimer);
+            quoteRequest?.abort();
+            quoteMessage='Thông tin bãi đã đổi. Đóng cửa sổ để xem giá mới.';
+            for(const l of lots)l.total=null;
+            updateDialogQuote();
         }
         for(const l of lots){
             const found=data.find(v=>v.id===l.id);
             if(found && found.revision===l.revision)Object.assign(l,found,{hidden:false});
             else Object.assign(l,{free:0,verified:false,hidden:true,label:'Tạm ngừng nhận xe'});
         }
-    }catch{for(const l of lots)Object.assign(l,{free:0,verified:false,label:'Đang xác minh'})}
+    }catch{
+        if(version!==refreshVersion)return false;
+        for(const l of lots)Object.assign(l,{free:0,verified:false,label:'Đang xác minh'});
+        render();return false;
+    }
     render();
+    return true;
 }
 function updateModeButtons(){
     const gpsBtn=$('gps'), demoBtn=$('demo');
@@ -173,6 +258,14 @@ function setUserPin(coords){
     else userMarker=L.marker(pt,{icon,title:'Vị trí xe của bạn'}).addTo(map);
     userMarker.unbindTooltip().bindTooltip(make('span',`Vị trí xe (${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)})`));
     fitLots(pt);
+}
+async function routeFor(l,signal){
+    const route=await post('/Booking/Estimate',{lotId:l.id,...locationFields},true,null,signal);
+    if(![route.meters,route.seconds,route.minutes].every(n=>Number.isSafeInteger(n) && n>=0)
+        || typeof route.open!=='boolean' || route.demo!==locationFields.demo
+        || (route.minutes && (route.minutes<10 || route.minutes>20 || route.meters>5000 || route.seconds>900)))
+        throw Error('Dữ liệu tuyến không hợp lệ. Hãy thử lại.');
+    return route;
 }
 async function estimate(demo,coords){
     routeSummary=null;
@@ -204,12 +297,8 @@ async function estimate(demo,coords){
         if(signal.aborted)return;
         if(demo && !l.sample){l.error='Cổng thật · Dùng vị trí xe để tính đường';continue}
         try{
-            const route=await post('/Booking/Estimate',{lotId:l.id,...locationFields},true,null,signal);
+            const route=await routeFor(l,signal);
             if(signal.aborted)return;
-            if(![route.meters,route.seconds,route.minutes].every(n=>Number.isSafeInteger(n) && n>=0)
-                || typeof route.open!=='boolean' || route.demo!==demo
-                || (route.minutes && (route.minutes<10 || route.minutes>20 || route.meters>5000 || route.seconds>900)))
-                throw Error('Dữ liệu tuyến không hợp lệ. Hãy thử lại.');
             l.route=route;
         }catch(e){
             if(signal.aborted)return;
@@ -301,29 +390,81 @@ function field(label,placeholder,type='text'){
     const wrap=make('label',label,'form-label mb-0');const el=make('input','','form-control');
     el.placeholder=placeholder;el.type=type;wrap.append(el);content.append(wrap);return el;
 }
-function start(l,fees=false){
-    previousFocus=document.activeElement;
+function checkBooking(request){
+    open('Kiểm tra yêu cầu vừa gửi');
+    $('feedback').textContent='Mất kết nối hoặc chưa nhận được xác nhận. Kiểm tra kết quả trước khi đặt tiếp.';
+    const check=btn('Kiểm tra kết quả',async()=>{
+        const rows=await post('/Booking/Confirm',{...request,checkOnly:true},true);
+        if(panel.open && check.isConnected)receipts(rows);
+    });
+    content.append(check,btn('Tìm suất bằng OTP mới',()=>start(null),'btn btn-outline-primary'));
+}
+async function alternatives(original,request,message){
+    open('Chọn bãi khác');
+    const status=make('p','Đang kiểm tra chỗ trống và lộ trình…');
+    status.role='status';
+    content.append(make('strong',message),status);
+    const active=()=>panel.open && status.isConnected;
+    const retry=()=>content.append(btn('Kiểm tra lại các bãi',()=>alternatives(original,request,message),'btn btn-outline-primary'));
+    const updated=await refresh();
+    if(!active())return;
+    if(!updated){
+        status.textContent='Chưa cập nhật được số chỗ. Kiểm tra kết nối rồi thử lại.';
+        retry();return;
+    }
+    const candidates=lots.filter(l=>l!==original && !l.hidden && l.accepting && pins.includes(l) && (!request.demo || l.sample))
+        .sort((a,b)=>(a.route?.seconds??Infinity)-(b.route?.seconds??Infinity));
+    const choices=[];
+    for(const lot of candidates){
+        if(!active())return;
+        try{
+            const route=await routeFor(lot);
+            if(!active())return;
+            lot.route=route;
+            lot.error='';
+            if(!reason(lot))choices.push(lot);
+            if(choices.length===3)break;
+        }catch{
+            if(!active())return;
+            lot.route=null;lot.error='Chưa tính được lộ trình';
+        }
+    }
+    render();
+    if(!choices.length){
+        status.textContent='Chưa có bãi khác đủ điều kiện. Đóng cửa sổ để xem lại bản đồ hoặc thử lại.';
+        retry();return;
+    }
+    status.textContent='Chưa giữ suất mới. Chọn bãi rồi nhận OTP mới. Hai lần gửi mã cách nhau ít nhất 30 giây.';
+    for(const lot of choices){
+        const option=btn('Chọn '+lot.name,async()=>{
+            if(!await refresh() || !active() || lot.hidden || reason(lot)){
+                if(active())await alternatives(original,request,'Số chỗ vừa thay đổi.');
+                return;
+            }
+            start(lot,false,request);
+        },'btn btn-outline-primary text-start');
+        const fee=lot.total==null?'':' · '+money(lot.total)+' / '+stay.valueAsNumber+' phút gửi';
+        option.append(make('small',lot.label+' · '+Math.ceil(lot.route.seconds/60)+' phút lái xe'+fee,'d-block'));
+        content.append(option);
+    }
+}
+function start(l,fees=false,details=null){
+    if(!panel.open)previousFocus=document.activeElement;
     previousLot=l?'lot-'+l.id:null;
     open(fees?'Tra phí và thanh toán':l?'Giữ một suất':'Tìm suất đã đặt');
     if(fees)content.append(make('p','Dùng số điện thoại đã đăng ký cho lần gửi này. Nếu không đăng ký số, vui lòng thanh toán tại cổng.'));
     if(l)content.append(make('strong',l.name),make('p',(mode==='demo'?'Mô phỏng · ':l.sample?'Cổng vị trí mẫu · ':'')+'Giữ '+l.route.minutes+' phút sau khi xác nhận. Chưa trừ suất trong lúc chờ OTP.'));
     if(l){
         const minutes=field('Thời gian dự kiến (phút)','60','number');
-        minutes.min='1';minutes.max='1440';minutes.value='60';
+        minutes.min=stay.min;minutes.max=stay.max;minutes.value=stay.value;
         const result=make('p','');
-        const price=()=>{
-            if(!minutes.value || !minutes.checkValidity()){
-                result.textContent='Nhập từ 1 đến 1.440 phút để ước tính phí trong 24 giờ đầu.';
-                return;
-            }
-            const units=Math.ceil(Math.max(0,minutes.valueAsNumber-l.grace)/l.unit);
-            result.textContent='Tạm tính '+money(Math.min(l.cap??Infinity,units*l.price))+
-                ' · '+money(l.price)+' / '+l.unit+' phút, miễn '+l.grace+' phút đầu. Giá được chốt khi xe vào.';
-        };
-        minutes.oninput=price;price();content.append(result);
+        result.id='dialog-quote';result.dataset.lot=l.id;result.role='status';
+        minutes.oninput=()=>{stay.value=minutes.value;changeStay()};
+        content.append(result);updateDialogQuote();
     }
     const plate=(l||fees)?field('Biển ô tô · 2 số, 1 chữ, 5 số','37A12345'):null;
     const phone=field('Số điện thoại',dev?'Số thử gồm 10 chữ số':'Số di động','tel');
+    if(details){plate.value=details.plate;phone.value=details.phone}
     const checkPlate=plate ? ParkingInputs.bind(plate,ParkingInputs.plate) : ()=>true;
     const checkPhone=ParkingInputs.bind(phone,ParkingInputs.phone);
     function validDetails(){
@@ -357,7 +498,20 @@ function start(l,fees=false){
             await lookup(activeGrant);
             return;
         }
-        const rows=await post('/Booking/Confirm',{...values(),pin:pin.value.trim()},true);
+        const request={...values(),pin:pin.value.trim()};
+        const controls=[phone,plate,pin,send].filter(Boolean);
+        controls.forEach(el=>el.disabled=true);
+        let rows;
+        try{
+            rows=await post('/Booking/Confirm',request,true);
+        }catch(e){
+            if(!panel.open || !action.isConnected)return;
+            if(l && e.code==='LOT_UNAVAILABLE')return alternatives(l,{plate:request.plate,phone:request.phone,demo:request.demo},e.message);
+            if(l && (e instanceof TypeError || e.uncertain))return checkBooking(request);
+            throw e;
+        }finally{
+            controls.forEach(el=>el.disabled=false);
+        }
         if(panel.open && action.isConnected)receipts(rows);
     });
     action.disabled=true;content.append(action);
@@ -430,10 +584,13 @@ try{
     const saved=sessionStorage.getItem('parking-search');
     if(saved){
         sessionStorage.removeItem('parking-search');
-        [$('search').value,$('order').value,restoreMode]=JSON.parse(saved);
+        const filters=JSON.parse(saved);
+        [$('search').value,$('order').value,restoreMode]=filters;
+        stay.value=filters[3]??'60';
     }
 }catch{}
+if(stay.value!=='60')changeStay();
 render();if(dev && (!restoreMode || restoreMode==='demo') && pins.some(l=>l.sample))estimate(true);
 if(focusId){const lot=lots.find(l=>l.id===focusId);if(lot)selectLot(lot)}
-setInterval(()=>{if(!document.hidden)refresh()},30000);
+ParkingSync.watch(refresh);
 })();

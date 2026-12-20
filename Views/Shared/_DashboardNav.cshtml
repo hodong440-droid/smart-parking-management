@@ -1,3 +1,4 @@
+@inject SmartParking.Services.SimulationGate Simulation
 @{
     var admin = User.IsInRole(UserRoles.Admin);
     var owner = User.IsInRole(UserRoles.Owner);
@@ -12,9 +13,11 @@
         ("Owner","Index","bar-chart-line","Hiệu quả kinh doanh"), ("Owner","Infrastructure","buildings","Bãi đỗ và hạ tầng"),
         ("Owner","Staff","people","Nhân viên và ca trực"), ("Owner","Billing","credit-card","Gói và thanh toán"),
         ("Audit","Index","journal-text","Nhật ký bãi"),
+        ("Visits","Index","car-front","Lịch sử gửi xe"),
         ("GateHistory","Index","clock-history","Lịch sử nhận diện")
     ] : [
         ("Staff","Index","car-front","Điều hành cổng"), ("Staff","Cameras","camera-video","Camera"),
+        ("Visits","Index","card-list","Lịch sử gửi xe"),
         ("GateHistory","Index","clock-history","Lịch sử nhận diện")
     ];
 }
@@ -32,9 +35,14 @@
     <nav aria-label="@title">
         @foreach (var link in links)
         {
-            var selected = link.area==controller && (link.pageName==action || link.pageName=="Lots" && action=="LotDetails");
+            var selected = link.area==controller && (link.pageName==action || link.pageName=="Lots" && action=="LotDetails" || controller=="Visits" && action=="Details");
             <a asp-controller="@link.area" asp-action="@link.pageName" aria-current="@(selected?"page":null)"><i class="bi bi-@link.icon"></i>@link.label</a>
         }
+        @if (admin && Simulation.Enabled)
+        {
+            <a asp-controller="Simulation" asp-action="Index" aria-current="@(controller=="Simulation"?"page":null)"><i class="bi bi-play-circle"></i>Mô phỏng cổng</a>
+        }
+        <a asp-controller="Alerts" asp-action="Index" aria-current="@(controller=="Alerts"?"page":null)"><i class="bi bi-bell"></i>Thông báo <span id="alert-count" class="badge bg-danger ms-auto" hidden></span></a>
     </nav>
     <div class="desk-bottom">
         <a href="/"><i class="bi bi-house"></i>Trang chủ</a>

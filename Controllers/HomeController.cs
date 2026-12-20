@@ -18,6 +18,16 @@ public class HomeController : Controller
     [HttpGet]
     public async Task<IActionResult> Index() => View(await Lots());
 
+    [HttpGet, ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
+    public async Task<IActionResult> Quotes(int minutes, [FromServices] PricingService pricing, CancellationToken ct)
+    {
+        if (!ModelState.IsValid || minutes is < 1 or > 1440)
+            return BadRequest(new { message = "Nhập số phút từ 1 đến 1.440." });
+        var lots = await _context.ParkingLots.AsNoTracking()
+            .Where(l => l.Status == ParkingLotStatuses.Approved).OrderBy(l => l.Id).ToListAsync(ct);
+        return Json(lots.Select(l => new { l.Id, revision = LotTerms.Revision(l), total = pricing.EstimateStay(l, minutes) }));
+    }
+
     [HttpGet]
     public IActionResult About() => View();
 

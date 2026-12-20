@@ -1,8 +1,11 @@
+@inject SmartParking.Services.SimulationGate Simulation
 @{
     var controller = ViewContext.RouteData.Values["controller"]?.ToString();
     var action = ViewContext.RouteData.Values["action"]?.ToString();
     var login = controller == "Account" && action == "Login";
-    var dashboard = controller is "Admin" or "Owner" or "Staff" or "Audit" or "GateHistory"
+    var sync = controller == "Home" && action is "Index" or "Map" or "Pricing" or "IndoorMap"
+        || action == "Index" && controller is "Owner" or "Staff" or "Admin" or "Alerts";
+    var dashboard = controller is "Admin" or "Owner" or "Staff" or "Audit" or "GateHistory" or "Visits" or "Alerts" or "Simulation"
         || (controller == "Account" && action == "Profile");
     var role = User.IsInRole(UserRoles.Admin) ? "Admin" : User.IsInRole(UserRoles.Owner) ? "Owner" : "Staff";
     var shell = login ? "signin" : dashboard ? "workspace " + role : "public-site";
@@ -32,6 +35,10 @@
         <partial name="_PublicNav" />
     }
     <main id="main-content" tabindex="-1" class="@(dashboard ? "desk" : login || ViewData["FullWidth"] as bool? == true ? "" : "public-content")">
+        @if (Simulation.Enabled)
+        {
+            <div class="text-center text-bg-warning py-1 small fw-semibold" id="simulation-banner">Môi trường mô phỏng · Dữ liệu mẫu</div>
+        }
         @foreach (var key in new[] {"Success","Error"})
         {
             if (TempData[key] is string message)
@@ -44,6 +51,11 @@
         @RenderBody()
     </main>
     <script src="/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    @if (sync)
+    {
+        <script src="/lib/signalr/signalr.min.js" asp-append-version="true"></script>
+        <script src="/js/parking-sync.js" asp-append-version="true"></script>
+    }
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

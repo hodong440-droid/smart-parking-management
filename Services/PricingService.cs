@@ -15,6 +15,12 @@ public record FeeBreakdown(
 public class PricingService
 {
     public const int LegacyVersion = 0;
+    public decimal EstimateStay(ParkingLot lot, int minutes)
+    {
+        if (minutes is < 1 or > 1440) throw new ParkingRule("Nhập từ 1 đến 1.440 phút.");
+        return CalculateD01Fee(DateTime.UnixEpoch, DateTime.UnixEpoch.AddMinutes(minutes),
+            lot.PricePerUnit, lot.UnitMinutes, lot.GraceMinutes, lot.MaxDailyPrice);
+    }
     public const int CurrentVersion = 1; // D01: trừ miễn một lần ở đầu lượt, chia chu kỳ 24h từ lúc vào
 
     public static DateTime CalculateRenewedExpiry(DateTime currentExpiry, DateTime now, int durationDays, int periods)

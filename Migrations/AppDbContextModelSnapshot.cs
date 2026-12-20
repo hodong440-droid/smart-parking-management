@@ -22,6 +22,33 @@ namespace SmartParking.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("SmartParking.Models.AlertRead", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ParkingLotId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<DateTime>("ReadUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Revision")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("UserId", "ParkingLotId", "Kind");
+
+                    b.HasIndex("ParkingLotId");
+
+                    b.ToTable("AlertReads");
+                });
+
             modelBuilder.Entity("SmartParking.Models.AuditEvent", b =>
                 {
                     b.Property<long>("Id")
@@ -84,6 +111,30 @@ namespace SmartParking.Migrations
                     b.HasIndex("ParkingLotId", "OccurredUtc", "Id");
 
                     b.ToTable("AuditEvents");
+                });
+
+            modelBuilder.Entity("SmartParking.Models.CapacityPoint", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("EffectiveUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("ParkingLotId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Spaces")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ParkingLotId", "EffectiveUtc");
+
+                    b.ToTable("CapacityPoints");
                 });
 
             modelBuilder.Entity("SmartParking.Models.GatePhoto", b =>
@@ -898,6 +949,30 @@ namespace SmartParking.Migrations
                         {
                             t.HasCheckConstraint("CK_Vehicles_Plate", "DATALENGTH([Plate]) = 16 AND [Plate] COLLATE Latin1_General_100_BIN2 LIKE '[0-9][0-9][A-Z][0-9][0-9][0-9][0-9][0-9]'");
                         });
+                });
+
+            modelBuilder.Entity("SmartParking.Models.AlertRead", b =>
+                {
+                    b.HasOne("SmartParking.Models.ParkingLot", null)
+                        .WithMany()
+                        .HasForeignKey("ParkingLotId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SmartParking.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SmartParking.Models.CapacityPoint", b =>
+                {
+                    b.HasOne("SmartParking.Models.ParkingLot", null)
+                        .WithMany()
+                        .HasForeignKey("ParkingLotId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("SmartParking.Models.GatePhoto", b =>

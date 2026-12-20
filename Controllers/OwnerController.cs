@@ -29,6 +29,17 @@ public class OwnerController : Controller
 
     private int CurrentUserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
+    [HttpGet, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Occupancy([FromServices] OccupancyReport report, int? lotId,
+        DateOnly? date, CancellationToken ct)
+    {
+        var now = PlanExpiry.Now;
+        var day = date?.ToDateTime(TimeOnly.MinValue) ?? now.Date;
+        if (!ModelState.IsValid || day > now.Date || day < new DateTime(1753, 1, 1)) return BadRequest();
+        var model = await report.GetAsync(CurrentUserId, lotId, day, now, ct);
+        return model == null ? NotFound() : View(model);
+    }
+
     public record HoldReview(long Id, Guid Version, int LotId, string LotName,
         string Plate, string Status, long? SessionId, string? Reason);
 

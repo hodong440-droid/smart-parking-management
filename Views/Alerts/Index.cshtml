@@ -1,0 +1,36 @@
+@{
+    ViewData["Title"] = "Thông báo";
+    var target = User.IsInRole(UserRoles.Owner) ? "/Owner?lotId=" :
+        User.IsInRole(UserRoles.Admin) ? "/Admin/LotDetails/" : "/Staff";
+}
+<section class="mx-auto py-3" style="max-width:900px">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+        <h1 class="h3 fw-bold mb-0">Thông báo</h1>
+        <span id="sync-status" data-alerts role="status" class="small text-secondary"></span>
+    </div>
+    <p class="text-secondary">Cảnh báo tự ẩn khi bãi trở lại bình thường. Đánh dấu đã đọc chỉ thay đổi danh sách của bạn.</p>
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <strong id="alert-summary" aria-live="polite">Đang kiểm tra các bãi…</strong>
+        <label class="form-check form-switch mb-0"><input type="checkbox" class="form-check-input" id="only-unread" /> Chỉ hiện chưa đọc</label>
+    </div>
+    <p role="alert" id="alert-error" class="text-danger"></p>
+    <form id="alert-list" method="post" asp-controller="Alerts" asp-action="Read" data-target="@target">
+        <div class="d-grid gap-3" id="alert-rows"></div>
+    </form>
+    <template id="alert-row">
+        <article class="bg-white border rounded-4 shadow-sm p-3 p-md-4">
+            <div class="d-flex gap-2 align-items-center flex-wrap">
+                <strong class="badge"></strong><span class="small text-secondary"></span>
+            </div>
+            <h2 class="h5 fw-bold mt-3"></h2>
+            <p class="text-secondary"></p>
+            <div class="d-flex align-items-center gap-3 flex-wrap">
+                <button class="btn btn-outline-primary btn-sm" type="button">Đánh dấu đã đọc</button>
+                <a class="small">Xem bãi <i class="bi bi-arrow-right"></i></a>
+            </div>
+        </article>
+    </template>
+</section>
+@section Scripts {
+    <script src="/js/alerts.js" asp-append-version="true"></script>
+}

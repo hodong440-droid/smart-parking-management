@@ -1,0 +1,37 @@
+@model SmartParking.Controllers.VisitsController.Results
+@{
+    ViewData["Title"] = "Lịch sử gửi xe";
+}
+<h1 class="h3">Lịch sử gửi xe</h1>
+<p class="text-secondary">Tra từng lượt trong phạm vi bãi của bạn. Dùng mã xe để xem các lần gửi của cùng một xe.</p>
+<form method="get" class="d-flex gap-2 flex-wrap mb-2">
+    <input class="form-control w-auto" type="search" name="q" value="@Model.Query" maxlength="21"
+           aria-label="Mã xe hoặc số lượt" placeholder="XE000123 hoặc #123" />
+    <button class="btn btn-primary">Tra cứu</button>
+    <a class="btn btn-outline-secondary" asp-action="Index">Tất cả</a>
+</form>
+@Html.ValidationMessage("q", null, new { @class = "text-danger" })
+@if (Model.Rows.Count == 0 && ViewData.ModelState.IsValid)
+{
+    <p role="status" class="mt-4">Không tìm thấy lượt phù hợp tại bãi của bạn.</p>
+}
+<div class="list-group my-3">
+    @foreach (var row in Model.Rows)
+    {
+        <a class="list-group-item list-group-item-action p-3" asp-action="Details" asp-route-id="@row.Id">
+            <div class="d-flex justify-content-between flex-wrap gap-2">
+                <strong>@row.Plate · @row.Code</strong>
+                <span class="text-primary">Lượt #@row.Id <i class="bi bi-chevron-right"></i></span>
+            </div>
+            <div class="my-1">@row.Lot</div>
+            <div class="small text-secondary d-flex justify-content-between flex-wrap gap-1">
+                <span>Vào @row.Entry.ToString("dd/MM/yyyy HH:mm") · @row.Label</span>
+                <span>Đã thu @row.Paid.ToString("N0") đ</span>
+            </div>
+        </a>
+    }
+</div>
+<nav aria-label="Trang lịch sử" class="d-flex gap-2">
+    @if (Model.Number > 1) { <a class="btn btn-outline-primary" asp-route-q="@Model.Query" asp-route-number="@(Model.Number-1)">Trang trước</a> }
+    @if (Model.More) { <a class="btn btn-outline-primary" asp-route-q="@Model.Query" asp-route-number="@(Model.Number+1)">Trang sau</a> }
+</nav>
