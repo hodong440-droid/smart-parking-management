@@ -20,6 +20,30 @@ Với một database thử hoàn toàn trống đã chạy migration, có thể 
 
 Tài khoản đã có giữ mật khẩu cũ và được nâng cấp định dạng khi đăng nhập thành công. Nên đổi mật khẩu mẫu trong Hồ sơ. Quản trị viên và chủ bãi xem [nhật ký](http://localhost:5075/Audit) theo quyền.
 
+### Mô phỏng xe vào và ra
+
+Chỉ dùng trên máy phát triển với database riêng `SmartParking_Demo`. Trước khi nạp dữ liệu mẫu lần đầu, kiểm tra chuỗi kết nối ở trên và chạy `$env:Simulation__Enabled = 'true'` trong cùng cửa sổ PowerShell. Chạy migration, nạp mẫu bằng `--seed-demo` rồi khởi động ứng dụng. Lệnh nạp chỉ đánh dấu database trống. Nếu đã có dữ liệu, giữ nguyên database và dùng một SQL Server riêng cho buổi diễn tập.
+
+Đăng nhập quản trị, chọn **Mô phỏng cổng**, chọn bãi mẫu đang mở và kịch bản. Chọn ×1, ×5 hoặc ×10 để phát mỗi 5 giây, 1 giây hoặc 0,5 giây. Tốc độ phát không thay đổi đồng hồ tính phí. Nếu có phí, nhân viên xử lý tại cổng rồi quản trị chọn **Tiếp tục**.
+
+| Kịch bản | Diễn biến cần quan sát |
+|---|---|
+| Xe vào và ra | Ba xe vào lần lượt rồi ra theo thứ tự đến. |
+| Giờ cao điểm | Tối đa 10 xe vào rồi ra. Thử ngắt mạng riêng màn hình nhân viên, nối lại và kiểm tra số xe đang gửi. |
+| Hai khách tranh suất cuối | Khi còn một chỗ, hai yêu cầu đặt chạy đồng thời. Chỉ một suất được giữ và chuyển thành lượt xe. Chọn bãi có 1–100 chỗ trống, còn mở ít nhất 10 phút. |
+| Đối chiếu biển số | OCR giả lập đọc 37D97007 ở cổng ra. Kiểm tra lại biển lúc vào 37D97001 và bấm xác nhận. |
+| Tạm khóa bãi | Chọn bãi chưa có suất giữ. Xe vào, bãi tạm khóa, xe ra rồi bãi mở lại. |
+
+Dùng các hồ sơ trình duyệt riêng cho khách, nhân viên và quản trị để tách tài khoản. Đối chiếu số chỗ trên trang khách, số xe và tiền thu tại cổng với bảng tổng quan quản trị. Kết quả OCR mẫu chỉ dùng để minh họa quy trình.
+
+Đóng tab vẫn giữ kịch bản chạy trên máy chủ. Chọn **Tạm dừng** trước khi rời màn hình. Khởi động lại ứng dụng sẽ mất tiến độ phát, các lượt đã ghi vẫn còn trong SQL. Sau buổi diễn tập, dừng ứng dụng và đóng cửa sổ PowerShell riêng trước khi quay lại cấu hình phát triển.
+
+### Khôi phục một lần diễn tập
+
+Trong **Mô phỏng cổng**, chờ chạy xong hoặc tạm dừng. Chọn **Khôi phục theo mã lần chạy**, nhập mã đã lưu hoặc chọn **Dùng mã hiện tại**. Kiểm tra mã trước khi xác nhận. Thao tác xóa các lượt, suất giữ, dữ liệu cổng và giao dịch mẫu gắn với lần chạy trong database riêng. Mã xe, cấu hình bãi và nhật ký kiểm toán vẫn còn.
+
+Nếu bãi bị khóa, xử lý sự cố và mở lại bãi theo quy trình quản trị trước. Không khôi phục bằng ghi chú tự nhập hoặc mã cũ thiếu dấu nguồn trong nhật ký. Chức năng này dành cho một máy chủ demo. Hãy lưu mã trước khi khởi động lại.
+
 ## Giao diện theo vai trò
 
 | Đường dẫn | Nội dung chính |

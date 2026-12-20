@@ -2,7 +2,14 @@
 
 [Kiến trúc](03.md) · [Mục lục](../README.md)
 
-Đối chiếu danh mục SQL Server ngày 15/12/2026 với [mô hình EF](../Data/AppDbContext.cs). Có 169 cột trên 13 bảng nghiệp vụ và 15 khóa ngoại (bổ sung `Incidents` và `ServiceRenewals`, cùng các cột lý do trạng thái bãi, xử lý suất giữ, bản chụp biểu giá D01 và cờ giao dịch mô phỏng). Bảng kỹ thuật `__EFMigrationsHistory` lưu 14 migration đến `20261215141638_PhaseThreePricingReconciliation`. Danh sách dưới đây mô tả cấu trúc, không chứa dữ liệu khách.
+Đối chiếu ngày 20/12/2026 với SQL Server và [mô hình EF Core](../Migrations/AppDbContextModelSnapshot.cs). Có **16 bảng nghiệp vụ, 187 cột và 19 khóa ngoại**. Bảng kỹ thuật `__EFMigrationsHistory` ghi 17 migration, mới nhất là [CapacityPoints](../Migrations/20261220094655_CapacityPoints.cs). Sơ đồ hiển thị các khóa và trường chính. Các bảng bên dưới liệt kê đầy đủ từng cột.
+
+| Nhóm | Bảng |
+|---|---|
+| Tài khoản và bãi | [Users](#users), [ParkingLots](#parkinglots), [ParkingDevices](#parkingdevices), [ParkingMapCells](#parkingmapcells) |
+| Giữ chỗ và gửi xe | [Reservations](#reservations), [Vehicles](#vehicles), [ParkingSessions](#parkingsessions), [GatePhotos](#gatephotos), [GateReadings](#gatereadings) |
+| Thu phí và gói | [PaymentTransactions](#paymenttransactions), [ServicePackages](#servicepackages), [ServiceRenewals](#servicerenewals) |
+| Giám sát và báo cáo | [Incidents](#incidents), [AlertReads](#alertreads), [CapacityPoints](#capacitypoints), [AuditEvents](#auditevents) |
 
 ## Sơ đồ quan hệ
 
@@ -22,27 +29,50 @@ erDiagram
     ParkingLots ||--o{ Incidents : "ParkingLotId"
     ParkingLots ||--o{ ServiceRenewals : "ParkingLotId"
     ServicePackages |o--o{ ServiceRenewals : "PackageId"
+    ParkingSessions ||--o{ GateReadings : "SessionId"
+    Users ||--o{ AlertReads : "UserId"
+    ParkingLots ||--o{ AlertReads : "ParkingLotId"
+    ParkingLots ||--o{ CapacityPoints : "ParkingLotId"
+    GatePhotos {
+        bigint SessionId PK, FK
+    }
+    GateReadings {
+        bigint SessionId PK, FK
+        bit IsExit PK
+        uniqueidentifier RequestId UK
+    }
+    AlertReads {
+        int UserId PK, FK
+        int ParkingLotId PK, FK
+        nvarchar Kind PK
+    }
+    CapacityPoints {
+        bigint Id PK
+        int ParkingLotId FK
+        datetime2 EffectiveUtc
+        int Spaces
+    }
     Incidents {
         bigint Id PK
         int ParkingLotId FK
-        guid Version
+        uniqueidentifier Version
         nvarchar Status
     }
     ServiceRenewals {
         bigint Id PK
         int ParkingLotId FK
         int PackageId FK
-        guid RequestId UK
+        uniqueidentifier RequestId UK
         decimal Amount
     }
     AuditEvents {
         bigint Id PK
         int ActorId
         int ParkingLotId
-        guid CorrelationId
+        uniqueidentifier CorrelationId
     }
     Users {
-        guid SessionVersion
+        uniqueidentifier SessionVersion
         int Id PK
         nvarchar Role
         int ParkingLotId FK
@@ -73,23 +103,24 @@ erDiagram
     }
     ParkingSessions {
         bigint VehicleId FK
+        nvarchar LicensePlateNormalized FK
         bigint Id PK
         int ParkingLotId FK
         nvarchar Status
         bigint SlotId FK
         int PricingVersion
         nvarchar PhoneKey
-        uniqueidentifier Ticket
+        uniqueidentifier Ticket UK
     }
     PaymentTransactions {
         bigint Id PK
         bigint SessionId FK
-        nvarchar PaymentRef
+        nvarchar PaymentRef UK
         nvarchar Status
     }
     Reservations {
         bigint Id PK
-        uniqueidentifier Code
+        uniqueidentifier Code UK
         int ParkingLotId FK
         nvarchar Status
         bigint SessionId FK
@@ -108,7 +139,7 @@ NN là cột bắt buộc trong SQL, NULL là cột cho phép thiếu. IDENTITY 
 
 ## AuditEvents
 
-Lưu lịch sử từ giai đoạn 1. Mã tác nhân, bãi và đối tượng là tham chiếu lịch sử, không ràng buộc khóa ngoại. Chỉ mục theo (ParkingLotId, OccurredUtc, Id), (Action, OccurredUtc) và CorrelationId.
+Lưu lịch sử thao tác. Khi diễn tập, các sự kiện `Simulation.Entry`, `Simulation.Hold` và `Simulation.Restore` dùng chung `CorrelationId` theo lần chạy. Mã tác nhân, bãi và đối tượng là tham chiếu lịch sử, không ràng buộc khóa ngoại. Chỉ mục theo (ParkingLotId, OccurredUtc, Id), (Action, OccurredUtc) và CorrelationId.
 
 | Cột | Kiểu SQL | Ràng buộc | Ý nghĩa |
 |---|---|---|---|
@@ -133,7 +164,7 @@ Tài khoản nội bộ
 |---|---|---|---|
 | `Id` | int | NN · PK IDENTITY | Mã tài khoản |
 | `Email` | nvarchar(150) | NN | Email đăng nhập duy nhất |
-| `SessionVersion` | uniqueidentifier | NN · NEWID() | Kiểm tra phiên và cập nhật đồng thời |
+| `SessionVersion` | uniqueidentifier | NN · DEFAULT `(newid())` | Kiểm tra phiên và cập nhật đồng thời |
 | `PasswordHash` | nvarchar(max) | NN | Giá trị băm mật khẩu, không hiển thị |
 | `FullName` | nvarchar(120) | NN | Tên hiển thị |
 | `Phone` | nvarchar(20) | NN | Số liên hệ |
@@ -235,7 +266,7 @@ Lượt xe đã qua cổng
 
 | Cột | Kiểu SQL | Ràng buộc | Ý nghĩa |
 |---|---|---|---|
-| `PricingVersion` | int | NN | 0 cho lượt cũ, 1 cho D01 |
+| `PricingVersion` | int | NN · DEFAULT `((0))` | 0 cho lượt cũ, 1 cho D01 |
 | `AppliedUnitMinutes` | int | NULL | Phút mỗi đơn vị tính lúc vào |
 | `AppliedPricePerUnit` | decimal(18,2) | NULL | Đơn giá lúc vào |
 | `AppliedMaxDailyPrice` | decimal(18,2) | NULL | Trần mỗi 24 giờ lúc vào, trống nếu không giới hạn |
@@ -244,7 +275,7 @@ Lượt xe đã qua cổng
 | `Id` | bigint | NN · PK IDENTITY | Mã lượt nội bộ |
 | `ParkingLotId` | int | NN · ParkingLots.Id · ON DELETE NO_ACTION | Bãi đã nhận xe |
 | `VehicleId` | bigint | NN · Vehicles.Id cùng biển · ON DELETE NO_ACTION | Mã xe dùng lại giữa các lượt |
-| `LicensePlateNormalized` | nvarchar(20) | NN | Biển dùng cho đối chiếu |
+| `LicensePlateNormalized` | nvarchar(20) | NN · Vehicles.Plate cùng mã xe · ON DELETE NO_ACTION | Biển liền, viết hoa, thuộc khóa ngoại ghép với VehicleId |
 | `Status` | nvarchar(20) | NN | PARKING, PAID, COMPLETED và trạng thái cũ EXPIRED, CANCELLED |
 | `CheckInAt` | datetime2(7) | NN | Thời điểm vào |
 | `PaidAt` | datetime2(7) | NULL | Lần trả gần nhất |
@@ -263,7 +294,7 @@ Lượt xe đã qua cổng
 | `PhoneKey` | nvarchar(64) | NULL | HMAC của SĐT cho riêng lượt này, trống nếu chỉ thu tại cổng |
 | `Ticket` | uniqueidentifier | NN · DEFAULT `(newid())` | Mã nội bộ cũ, không cấp quyền tra cứu |
 
-- Chỉ mục trên `LicensePlateNormalized`.
+- Chỉ mục trên `LicensePlateNormalized` và chỉ mục ghép `VehicleId, LicensePlateNormalized`. Hai cột cùng tham chiếu `Vehicles(Id, Plate)` bằng một khóa ngoại.
 - Chỉ mục trên `ParkingLotId`.
 - Duy nhất trên `ParkingLotId, LicensePlateNormalized` khi `([Status] IN ('PARKING', 'PAID'))`.
 - Duy nhất trên `SlotId` khi `([SlotId] IS NOT NULL AND ([Status] IN ('PARKING', 'PAID')))`.
@@ -277,13 +308,29 @@ Lượt xe đã qua cổng
 | `SessionId` | bigint | NN · PK · ParkingSessions.Id · ON DELETE CASCADE | Một ảnh tùy chọn khi xe còn gửi |
 | `Jpeg` | varbinary(max) | NN | Ảnh đã thu nhỏ, xóa khi xác nhận ra |
 
+## GateReadings
+
+Mỗi lượt có tối đa một bản ghi vào và một bản ghi ra. Khóa chính ghép `SessionId, IsExit`. Chỉ mục duy nhất trên `RequestId`, chỉ mục thời gian trên `RecordedUtc`. Nhân viên được phân công và chủ bãi xem theo quyền. Tác vụ nền dọn bản ghi khi xe đã ra đủ 30 ngày.
+
+| Cột | Kiểu SQL | Ràng buộc | Ý nghĩa |
+|---|---|---|---|
+| `SessionId` | bigint | NN · PK · ParkingSessions.Id · ON DELETE CASCADE | Lượt gửi |
+| `IsExit` | bit | NN · PK | 0 khi vào, 1 khi ra |
+| `RequestId` | uniqueidentifier | NN · UNIQUE | Chặn ghi lại cùng yêu cầu |
+| `StaffId` | int | NULL | Mã nhân viên nếu có, không ràng buộc FK |
+| `RecordedUtc` | datetime2(7) | NN | Thời điểm ghi nhận |
+| `OcrPlate` | nvarchar(12) | NULL | Biển do bộ đọc trả về trước khi sửa |
+| `ConfirmedPlate` | nvarchar(12) | NN | Biển đã xác nhận |
+| `Confidence` | int | NULL | Điểm bộ đọc từ 0 đến 100 khi có, không phải độ chính xác đo được |
+| `Reason` | nvarchar(140) | NULL | Lý do sửa kết quả đọc |
+
 ## PaymentTransactions
 
 Từng lần báo giá và thu phí gửi xe
 
 | Cột | Kiểu SQL | Ràng buộc | Ý nghĩa |
 |---|---|---|---|
-| `IsSimulated` | bit | NN | Giao dịch mô phỏng |
+| `IsSimulated` | bit | NN · DEFAULT `(CONVERT([bit],(0)))` | Giao dịch mô phỏng |
 | `Id` | bigint | NN · PK IDENTITY | Mã giao dịch |
 | `SessionId` | bigint | NN · ParkingSessions.Id · ON DELETE CASCADE | Lượt gửi liên quan |
 | `Method` | nvarchar(20) | NULL | CASH, TRANSFER hoặc ONLINE, dữ liệu cũ có thể trống |
@@ -362,7 +409,7 @@ Danh mục gói dịch vụ bãi
 | `ResolvedById` | int | NULL | Người kết luận |
 | `ClaimedById` | int | NULL | Người tiếp nhận |
 | `Summary` | nvarchar(200) | NN | Mô tả sự cố |
-| `Version` | uniqueidentifier | NN | Phiên bản để chặn kết luận trùng |
+| `Version` | uniqueidentifier | NN · DEFAULT `(newid())` | Phiên bản để chặn kết luận trùng |
 | `Status` | nvarchar(16) | NN | OPEN, IN_PROGRESS hoặc RESOLVED |
 | `TargetId` | bigint | NN | Mã đối tượng |
 | `TargetType` | nvarchar(32) | NN | Loại đối tượng |
@@ -390,6 +437,29 @@ Danh mục gói dịch vụ bãi
 | `ParkingLotId` | int | NN · ParkingLots.Id · ON DELETE NO_ACTION | Bãi liên quan |
 | `RequestId` | uniqueidentifier | NN · UNIQUE | Khóa chống ghi trùng |
 | `Id` | bigint | NN · PK IDENTITY | Khóa chính |
+
+## AlertReads
+
+Mỗi người có một dòng cho mỗi bãi và loại cảnh báo. Khóa chính ghép `UserId, ParkingLotId, Kind`. Có chỉ mục riêng trên `ParkingLotId`. Cảnh báo hiện hành được tính lại từ dữ liệu vận hành. Đánh dấu đã đọc không đóng sự cố.
+
+| Cột | Kiểu SQL | Ràng buộc | Ý nghĩa |
+|---|---|---|---|
+| `UserId` | int | NN · PK · Users.Id · ON DELETE CASCADE | Tài khoản đã đọc |
+| `ParkingLotId` | int | NN · PK · ParkingLots.Id · ON DELETE NO_ACTION | Bãi phát sinh cảnh báo |
+| `Kind` | nvarchar(16) | NN · PK | low, full, overdue hoặc mismatch |
+| `Revision` | nvarchar(64) | NN | Dấu nhận diện nội dung đã đọc |
+| `ReadUtc` | datetime2(7) | NN | Lần đánh dấu gần nhất |
+
+## CapacityPoints
+
+Mỗi mốc có hiệu lực đến khi xuất hiện mốc tiếp theo. Chỉ mục ghép `ParkingLotId, EffectiveUtc`. Báo cáo tính theo giờ Việt Nam. Khi thiếu mốc đầu giờ hoặc tổng phút chỗ bằng 0, báo cáo ghi thiếu dữ liệu.
+
+| Cột | Kiểu SQL | Ràng buộc | Ý nghĩa |
+|---|---|---|---|
+| `Id` | bigint | NN · PK IDENTITY | Mã mốc, dùng phân thứ tự khi trùng thời điểm |
+| `ParkingLotId` | int | NN · ParkingLots.Id · ON DELETE NO_ACTION | Bãi được ghi nhận |
+| `EffectiveUtc` | datetime2(7) | NN | Thời điểm bắt đầu áp dụng |
+| `Spaces` | int | NN | Sức chứa sử dụng được, bao gồm chỗ đang có xe |
 
 ## Ranh giới giữa SQL và ứng dụng
 

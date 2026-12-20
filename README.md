@@ -16,8 +16,8 @@ SmartParking giúp tài xế tìm bãi đỗ trên bản đồ, xem giá và gi�
 | --- | --- |
 | Tài xế | Tìm bãi, xem giá và số chỗ trống, xem đường đi, giữ chỗ, tra phí và thanh toán |
 | Nhân viên | Đọc biển số từ ảnh hoặc webcam, xác nhận xe vào, gán hoặc đổi ô đỗ, thu phí và xác nhận xe ra |
-| Chủ bãi | Quản lý bãi, sơ đồ, nhân viên và bảng giá, gia hạn gói dịch vụ, xem doanh thu và đối soát |
-| Quản trị viên | Duyệt hoặc tạm dừng nhận xe tại bãi, quản lý tài khoản, gói dịch vụ và xem nhật ký hệ thống |
+| Chủ bãi | Quản lý bãi, sơ đồ, nhân viên và bảng giá, gia hạn gói dịch vụ, xem doanh thu, giờ cao điểm và đối soát |
+| Quản trị viên | Duyệt hoặc tạm dừng nhận xe tại bãi, quản lý tài khoản, gói dịch vụ, xem nhật ký và điều khiển diễn tập trên dữ liệu mẫu |
 
 ### Từ lúc giữ chỗ đến khi xe ra
 
@@ -48,6 +48,7 @@ SmartParking giúp tài xế tìm bãi đỗ trên bản đồ, xem giá và gi�
 | Giao diện | Razor, Bootstrap, CSS, JavaScript |
 | Dữ liệu | SQL Server, Entity Framework Core |
 | Bản đồ và định tuyến | Leaflet, OpenStreetMap, OSRM |
+| Cập nhật số chỗ và bảng điều hành | SignalR và API theo quyền |
 | Đọc biển số | Tesseract.js chạy trên trình duyệt |
 
 ## Cơ sở dữ liệu
@@ -65,7 +66,7 @@ erDiagram
     ParkingSessions ||--o{ PaymentTransactions : "ghi nhận thanh toán"
 ```
 
-[Xem ERD đầy đủ và từ điển dữ liệu](sprints/ERD.md)
+[ERD đầy đủ và từ điển dữ liệu](sprints/ERD.md) · [Use Case và sơ đồ trình tự](sprints/03.md#use-case-theo-vai-trò)
 
 ## Tiến độ thực tập
 
