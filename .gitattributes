@@ -1,0 +1,6 @@
+# Third-party browser dependencies bundled for offline use
+wwwroot/lib/** linguist-vendored
+
+# EF Core scaffolding. Keep migration logic visible in reviews.
+Migrations/*.Designer.cs linguist-generated
+Migrations/*ModelSnapshot.cs linguist-generated

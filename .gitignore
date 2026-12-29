@@ -50,3 +50,36 @@ anpr_service/models/
 *.pdiparams
 *.pdiparams.info
 .run/
+
+# Local workspace, internal documentation and test harnesses
+/.agents/
+/.specify/
+/.codex/
+/.agent/
+/.claude/
+/.gemini/
+/AGENTS.md
+/CLAUDE.md
+/GEMINI.md
+/specs/
+/tests/
+/anpr_service/tests/
+/.node-version
+/.vscode/settings.json
+/docs/presentations/
+
+# Local parking photos and generated files
+/wwwroot/images/lot_quang_truong_vinh.jpg
+/wwwroot/images/lot_trung_tam_vinh.jpg
+/wwwroot/images/lot_vincom_vinh.jpg
+/wwwroot/lib/**/*.map
+*.py[cod]
+*.trn
+*.bacpac
+*.dmp
+*.binlog
+*.pubxml.user
+*.swp
+~$*
+.DS_Store
+Thumbs.db
