@@ -5,7 +5,7 @@
     var login = controller == "Account" && action == "Login";
     var sync = controller == "Home" && action is "Index" or "Map" or "Pricing" or "IndoorMap" or "About" or "Contact"
         || action == "Index" && controller is "Owner" or "Staff" or "Admin" or "Alerts";
-    var dashboard = controller is "Admin" or "Owner" or "Staff" or "Audit" or "GateHistory" or "Visits" or "Reservations" or "Alerts" or "Simulation"
+    var dashboard = controller is "Admin" or "Security" or "Owner" or "Staff" or "Audit" or "GateHistory" or "Visits" or "Reservations" or "Alerts" or "Simulation" or "Reports"
         || (controller == "Account" && action == "Profile");
     var role = User.IsInRole(UserRoles.Admin) ? "Admin" : User.IsInRole(UserRoles.Owner) ? "Owner" : "Staff";
     var shell = login ? "signin" : dashboard ? "workspace " + role : "public-site";
@@ -52,6 +52,14 @@
         }
         @RenderBody()
     </main>
+    @if (controller == "Home" && action is "Index" or "Guide" or "Contact" or "About" or "Pricing")
+    {
+        @if (action is "About" or "Pricing")
+        {
+            <footer class="text-center pb-4"><partial name="_FeedbackButton" /></footer>
+        }
+        <partial name="_Feedback" />
+    }
     <script src="/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     @if (sync)
     {

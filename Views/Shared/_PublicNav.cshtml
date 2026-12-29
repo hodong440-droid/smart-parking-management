@@ -1,3 +1,4 @@
+@inject SmartParking.Services.RouteService Routes
 @{
     var active = ViewContext.RouteData.Values["action"]?.ToString();
     var logged = User.Identity?.IsAuthenticated == true;
@@ -11,26 +12,36 @@
                 <a href="/" aria-current="@(active=="Index"?"page":null)">Tìm bãi</a>
                 <a href="/Home/Map" aria-current="@(active=="Map"?"page":null)">Bản đồ</a>
                 <a href="/Home/Pricing" aria-current="@(active=="Pricing"?"page":null)">Bảng giá</a>
-                <a href="/#huong-dan">Hướng dẫn</a>
-                <a href="/Home/About" aria-current="@(active=="About"?"page":null)">Giới thiệu</a>
+                <a href="/Home/Guide" aria-current="@(active=="Guide"?"page":null)">Trợ giúp</a>
+                <a class="d-lg-none" href="/Home/About">Giới thiệu</a>
+                <a class="d-lg-none" href="@dashHref">@(logged ? "Bảng điều hành" : "Đăng nhập nội bộ")</a>
                 <a href="/Home/Contact" aria-current="@(active=="Contact"?"page":null)">Liên hệ</a>
             </div>
         </div>
         <div class="nav-actions">
             @if (active != "Index")
             {
-                <a class="sp-nav-lookup d-none d-md-inline-flex" href="/?panel=lookup"><i class="bi bi-qr-code-scan" aria-hidden="true"></i><span>Tra đặt chỗ &amp; Phí</span></a>
+                <a class="sp-nav-lookup d-none d-md-inline-flex" href="/?panel=lookup"><i class="bi bi-qr-code-scan" aria-hidden="true"></i><span>Tra đặt chỗ</span></a>
             }
-            @if (active == "Index")
+            @if (active == "Index" && Routes.TestRoutes)
             {
                 <button id="phone-view" type="button" aria-pressed="false" title="Giao diện điện thoại"><i class="bi bi-phone" aria-hidden="true"></i> <span>Điện thoại</span></button>
             }
-            <a class="entry" href="@(logged ? dashHref : "/Account/Login")">
-                <i class="bi @(logged ? "bi-grid-1x2" : "bi-person-badge")" aria-hidden="true"></i>
-                <span>@(logged ? "Bảng điều hành" : "Đăng nhập nội bộ")</span>
-            </a>
+            <div class="dropdown d-none d-lg-block">
+                <button type="button" class="btn btn-light border" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Thêm tùy chọn"><i class="bi bi-three-dots"></i></button>
+                <div class="dropdown-menu dropdown-menu-end">
+                    <a class="dropdown-item" href="/Home/About">Giới thiệu</a>
+                    <a class="dropdown-item entry" href="@dashHref">@(logged ? "Bảng điều hành" : "Đăng nhập nội bộ")</a>
+                </div>
+            </div>
             <button id="menu-toggle" type="button" aria-label="Menu" aria-controls="site-links" aria-expanded="false"><i class="bi bi-list" aria-hidden="true"></i></button>
         </div>
     </nav>
 </header>
+<nav class="customer-dock" aria-label="Thao tác nhanh">
+    <a href="/" aria-current="@(active=="Index"?"page":null)"><i class="bi bi-search"></i>Tìm bãi</a>
+    <a href="/Home/Map" aria-current="@(active=="Map"?"page":null)"><i class="bi bi-map"></i>Bản đồ</a>
+    <a href="/?panel=lookup" data-panel="find-code"><i class="bi bi-qr-code"></i>Đặt chỗ của tôi</a>
+    <a href="/?panel=pay" data-panel="pay"><i class="bi bi-receipt"></i>Tra phí</a>
+</nav>
 <script src="/js/public-nav.js" asp-append-version="true" defer></script>

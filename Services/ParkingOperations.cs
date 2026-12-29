@@ -13,17 +13,19 @@ public sealed class ParkingRule(string message, string? code = null) : Exception
 
 public class ParkingOperations(AppDbContext db, PricingService pricing, GuestAccess access)
 {
+    internal Task<int> ExpireHoldsAsync(DateTime utc) =>
+        db.Reservations.Where(r=>r.Status==Reservation.Held && r.ExpiresUtc<=utc)
+            .ExecuteUpdateAsync(p=>p.SetProperty(r=>r.Status,Reservation.Expired)
+                .SetProperty(r=>r.DepositStatus,r=>r.DepositStatus==Reservation.DepositHeld ? Reservation.DepositForfeited : r.DepositStatus)
+                .SetProperty(r=>r.DepositResolvedUtc,r=>r.DepositStatus==Reservation.DepositHeld ? (DateTime?)utc : r.DepositResolvedUtc));
+
     // Keep the check and the capacity write in the same short SQL transaction.
     // The lock also serializes requests from the same phone at different lots.
     public async Task<T> Write<T>(Func<Task<T>> action, System.Data.IsolationLevel isolation = System.Data.IsolationLevel.ReadCommitted)
     {
         await using var tx = await db.Database.BeginTransactionAsync(isolation);
         await CapacityHistory.LockAsync(db);
-        var utc=DateTime.UtcNow;
-        await db.Reservations.Where(r=>r.Status==Reservation.Held && r.ExpiresUtc<=utc)
-            .ExecuteUpdateAsync(p=>p.SetProperty(r=>r.Status,Reservation.Expired)
-                .SetProperty(r=>r.DepositStatus,r=>r.DepositStatus==Reservation.DepositHeld ? Reservation.DepositForfeited : r.DepositStatus)
-                .SetProperty(r=>r.DepositResolvedUtc,r=>r.DepositStatus==Reservation.DepositHeld ? (DateTime?)utc : r.DepositResolvedUtc));
+        await ExpireHoldsAsync(DateTime.UtcNow);
         var value=await action();
         var capacityChanges = CapacityHistory.ChangedLots(db);
         await db.SaveChangesAsync();
@@ -573,9 +575,7 @@ public class ParkingOperations(AppDbContext db, PricingService pricing, GuestAcc
             {
                 // A short/low-price stay must not be overcharged. Refund any excess over
                 // the first chargeable unit immediately, credit the rest exactly once.
-                var minimumFee = pricing.CalculateD01Fee(session.CheckInAt, session.CheckInAt.AddTicks(1),
-                    lot.PricePerUnit, lot.UnitMinutes, lot.GraceMinutes, lot.MaxDailyPrice);
-                var credit = hold.ApplyDeposit(minimumFee, utc);
+                var credit = hold.ApplyDeposit(pricing.EntryFee(lot), utc);
                 if (credit > 0)
                 {
                     session.AmountPaid += credit;

@@ -1,0 +1,40 @@
+@using SmartParking.Services
+@inject FeedbackMail Mail
+@if (Mail.Recipient != null)
+{
+    <div class="modal fade" id="suggestion-modal" tabindex="-1" aria-labelledby="suggestion-title">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="suggestion-title">Góp ý cho SmartParking</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body">
+                    <form asp-controller="Home" asp-action="Feedback" method="post" id="suggestion-form"
+                          data-recipient="@Mail.Recipient" data-subject="@FeedbackMail.Subject">
+                        <label for="suggestion-text" class="form-label fw-semibold">Bạn muốn chúng tôi cải thiện điều gì?</label>
+                        <textarea class="form-control mb-3" id="suggestion-text" name="message" required rows="5"
+                                  maxlength="@FeedbackMail.MaxLength" placeholder="Nhập góp ý của bạn"></textarea>
+                        @if (Mail.CanSend)
+                        {
+                            <label for="suggestion-email" class="form-label">Email nhận phản hồi (không bắt buộc)</label>
+                            <input type="email" class="form-control mb-3" name="replyTo" id="suggestion-email" autocomplete="email" maxlength="254" />
+                            <button type="submit" class="btn btn-primary w-100" id="suggestion-send">Gửi góp ý</button>
+                        }
+                        <div id="suggestion-status" role="status" class="small text-danger mt-2"></div>
+                        <div id="suggestion-options" hidden="@Mail.CanSend">
+                            <p class="small text-secondary">Chọn ứng dụng email, sau đó nhấn <strong>Gửi</strong> trong thư đã soạn.</p>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button type="submit" class="btn btn-primary flex-fill" value="gmail">Mở Gmail</button>
+                                <button type="submit" class="btn btn-outline-secondary flex-fill" value="mail">Ứng dụng email</button>
+                            </div>
+                            <div class="mt-3 small text-break">Gửi đến <strong>@Mail.Recipient</strong></div>
+                        </div>
+                    </form>
+                    <p id="suggestion-success" class="text-success mb-0" role="status" hidden>Đã gửi góp ý. Cảm ơn bạn!</p>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script src="~/js/feedback.js" asp-append-version="true" defer></script>
+}

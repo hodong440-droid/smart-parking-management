@@ -7,7 +7,7 @@
     var states=(Dictionary<int,SmartParking.Services.Availability>)ViewBag.Availability;
     var live=(Dictionary<int,SmartParking.Controllers.HomeController.PublicLot>)ViewBag.PublicLots;
     var mapLots=Model.Where(l=>l.GateLatitude.HasValue && l.GateLongitude.HasValue).Select(lot=>new {
-        id=lot.Id, name=lot.Name, displayName=lot.Name, address=lot.Address, areaHint=lot.Address+(lot.DemoLocation?" · Vị trí mẫu":""),
+        id=lot.Id, name=lot.Name, displayName=lot.Name, address=lot.Address, areaHint=lot.Address,
         openHours=lot.OpenHours,lat=lot.GateLatitude,lng=lot.GateLongitude,
         pricePerUnit=lot.PricePerUnit,unitMinutes=lot.UnitMinutes,
         hasCadMap=lot.UsesMap && lot.MapRows>0,
@@ -29,7 +29,7 @@
         .map-wrapper {
             position: relative;
             width: 100%;
-            height: calc(100dvh - var(--nav-height));
+            height: calc(100dvh - var(--nav-height) - var(--dock-height, 0px));
             overflow: hidden;
             display: flex;
             min-height: 540px;
@@ -77,8 +77,8 @@
             gap: 4px;
         }
         @@media (max-width: 850px) {
-            .map-wrapper { flex-direction: column; min-height: 620px; }
-            .floating-sidebar { width: 100%; max-width: 100%; max-height: 46%; padding: 10px; border-right: 0; border-bottom: 1px solid var(--sp-line); }
+            .map-wrapper { flex-direction: column; min-height: 640px; }
+            .floating-sidebar { width: 100%; max-width: 100%; max-height: 48%; padding: 10px; border-right: 0; border-bottom: 1px solid var(--sp-line); }
             #ngheAnMap { min-height: 0; }
             #nearestLotsContainer { flex-wrap: nowrap !important; overflow-x: auto; }
             #nearestLotsContainer button { white-space: nowrap; }
@@ -132,7 +132,6 @@
             </div>
             <div class="city3d-caption">
                 <strong>Bản đồ góc nghiêng 3D</strong><br />
-                Nền bản đồ 2D và vị trí bãi từ hệ thống; không có mô hình công trình thực địa.
                 <span class="city3d-tile-note" hidden>Chưa tải được nền bản đồ. Vị trí bãi vẫn theo tọa độ đã lưu.</span>
             </div>
             <div class="city3d-controls" aria-label="Điều khiển góc nhìn">
@@ -165,9 +164,9 @@
         <div class="floating-card p-3">
             <div class="d-flex align-items-center justify-content-between gap-2 pb-2 mb-2 border-bottom">
                 <div>
-                    <a href="/" class="text-primary text-decoration-none small fw-semibold"><i class="bi bi-arrow-left"></i> Quay lại tìm bãi</a>
-                    <h1 class="sp-title mb-0 mt-1">Chỉ đường tới cổng bãi</h1>
+                    <h1 class="sp-title mb-0">Chỉ đường</h1>
                 </div>
+                <partial name="_LotLegend" />
                 @{
                     var initialLot = targetLotId.HasValue
                         ? Model.FirstOrDefault(l => l.Id == targetLotId.Value)
@@ -183,8 +182,7 @@
                     <i class="bi bi-diagram-3"></i> Sơ đồ 2D/3D
                 </a>
             </div>
-            <div class="sp-map-legend mb-2" aria-label="Trạng thái bãi"><span><i class="dot-ok" aria-hidden="true"></i> Còn nhiều chỗ</span> <span><i class="dot-warn" aria-hidden="true"></i> Sắp đầy</span> <span><i class="dot-err" aria-hidden="true"></i> Hết chỗ</span> <span><i class="dot-closed" aria-hidden="true"></i> Đóng cửa</span> <span><i class="dot-suspended" aria-hidden="true"></i> Tạm đóng</span> <span><i class="dot-unknown" aria-hidden="true"></i> Đang xác minh</span></div>
-            <div id="mapUnavailable" hidden role="status" class="small text-dark bg-warning-subtle rounded p-2 mb-2">Không tải được nền bản đồ. Bạn vẫn có thể tìm theo tên bãi bên dưới.</div>
+            <div id="mapUnavailable" hidden role="status" class="small text-dark bg-warning-subtle rounded p-2 mb-2">Chưa tải được nền bản đồ. Bạn vẫn có thể tìm bãi.</div>
             <form onsubmit="searchLocation(event)" class="mb-2">
                 <div class="input-group input-group-sm">
                     <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-primary"></i></span>
@@ -214,7 +212,7 @@
             <div class="d-flex gap-2 flex-wrap align-items-center mb-1">
                 <button type="button" id="pickOrigin" class="btn btn-sm btn-outline-secondary">Chọn điểm đi</button>
                 <button type="button" id="clearOrigin" class="btn btn-sm btn-link" hidden>Xóa điểm đi</button>
-                <a href="/" id="booking-link" class="btn btn-sm btn-primary ms-auto">Tìm bãi & giữ chỗ</a>
+                <a href="/" id="booking-link" class="btn btn-sm btn-primary ms-auto">Tìm bãi</a>
             </div>
             <div id="originStatus" class="small text-muted" role="status"></div>
             <div id="nearestLotsContainer" class="d-flex flex-wrap gap-1"></div>
@@ -248,6 +246,7 @@
             zoom: 14,
             zoomControl: false
         });
+        ParkingMapPin.mobileDetails(map);
         const mapNotice = document.getElementById('mapUnavailable');
         const streetLayer = createStreetLayer(map, failed => { mapNotice.hidden = !failed; }).addTo(map);
         streetLayer.on('remove', () => { mapNotice.hidden = true; });
@@ -339,7 +338,7 @@
         function syncLotLinks(lot) {
             if (lot) {
                 bookingLink.href = '/?lotId=' + lot.id;
-                bookingLink.textContent = lot.suspended ? 'Tạm đóng' : (lot.availableSlots > 0 ? 'Xem và giữ chỗ' : 'Xem bãi');
+                bookingLink.textContent = lot.suspended ? 'Tạm đóng' : (lot.availableSlots > 0 ? 'Đặt chỗ' : 'Xem bãi');
                 bookingLink.hidden = lot.suspended || !lot.open;
                 indoorLink.hidden = !lot.hasCadMap || !!lot.suspended || !lot.open;
                 indoorLink.href = (lot.hasCadMap && !lot.suspended && lot.open) ? '/Home/IndoorMap/' + lot.id+'?view=3d' : '#';
@@ -347,7 +346,7 @@
             } else {
                 bookingLink.href = '/';
                 bookingLink.hidden=false;
-                bookingLink.textContent = 'Tìm bãi & giữ chỗ';
+                bookingLink.textContent = 'Tìm bãi';
                 indoorLink.hidden = !defaultMapLot;
                 indoorLink.href = defaultMapLot ? '/Home/IndoorMap/' + defaultMapLot.id+'?view=3d' : '#';
                 indoorLink.innerHTML = '<i class="bi bi-diagram-3"></i> ' + 'Sơ đồ 2D/3D';
@@ -360,9 +359,9 @@
             const marker=lotMarkers[lot.id] || L.marker([lot.lat,lot.lng],{icon,title:lot.displayName,riseOnHover:true}).addTo(map);
             marker.off('click').on('click',()=>{currentTargetLotId=lot.id;syncLotLinks(lot);});
             const actions=[];
-            if(lot.availableSlots>0){
+            if(lot.open && !lot.suspended && lot.availableSlots>0){
                 actions.push(ParkingMapPin.button('Chỉ đường tới đây',()=>routeToLot(lot.id)));
-                actions.push(ParkingMapPin.link('Xem và giữ chỗ','/?lotId='+lot.id));
+                actions.push(ParkingMapPin.link('Đặt chỗ','/?lotId='+lot.id));
             }
             if(lot.hasCadMap && !lot.suspended && lot.open)actions.push(ParkingMapPin.link('Sơ đồ 2D/3D','/Home/IndoorMap/'+lot.id+'?view=3d'));
             marker.setIcon(icon).bindPopup(ParkingMapPin.popup(info,actions),{maxWidth:280,autoPanPaddingTopLeft:L.point(15,65),autoPanPaddingBottomRight:L.point(15,30)});
@@ -584,10 +583,8 @@
                     <div class="mb-2">
                         <div class="fw-bold text-dark fs-6">${lot.name}</div>
                         <div class="text-muted small">${lot.areaHint}</div>
-                        <div class="text-muted small mb-1"><i class="bi bi-person-badge"></i> Liên hệ nhân viên tại cổng</div>
                         <div class="d-flex flex-wrap gap-1">
                             <span data-live-lot="${lot.id}" class="badge ${lot.availableSlots > 0 ? 'bg-success' : 'bg-danger'}">${lot.label}</span>
-                            <span data-live-used="${lot.id}" class="badge bg-light text-dark border">Đã dùng ${lot.used}/${lot.totalSlots}</span>
                             <span class="badge bg-warning-subtle text-dark border">${lot.pricePerUnit.toLocaleString('vi-VN')}đ / ${lot.unitMinutes} phút</span>
                         </div>
                     </div>

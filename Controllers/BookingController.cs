@@ -21,17 +21,21 @@ public class BookingController(AppDbContext db, ParkingOperations ops, RouteServ
     }
 
     [HttpPost, EnableRateLimiting("RouteEstimate")]
-    public Task<IActionResult> Estimate([FromBody] Form f) => Run(async () =>
+    public Task<IActionResult> Estimate([FromBody] Form f, [FromServices] PricingService pricing) => Run(async () =>
     {
         var lot=await db.ParkingLots.AsNoTracking().SingleOrDefaultAsync(p=>p.Id==f.LotId && p.Status==ParkingLotStatuses.Approved)
             ?? throw new ParkingRule("Bãi chưa hoạt động.");
         var trip=await routes.Estimate(lot,f.Lat,f.Lng,f.Demo,HttpContext.RequestAborted);
-        return new {trip.Meters,trip.Seconds,trip.Minutes,trip.Demo,holdMinutes=Reservation.DepositHoldMinutes,depositAmount=Reservation.FixedDeposit,open=Availability.Open(lot.OpenHours,DateTime.Now,Reservation.DepositHoldMinutes)};
+        return new {trip.Meters,trip.Seconds,trip.Minutes,trip.Demo,holdMinutes=Reservation.DepositHoldMinutes,
+            depositAmount=Reservation.FixedDeposit,depositCredit=Math.Min(Reservation.FixedDeposit,pricing.EntryFee(lot)),
+            open=Availability.Open(lot.OpenHours,DateTime.Now,Reservation.DepositHoldMinutes)};
     });
 
     [HttpPost]
     public Task<IActionResult> Otp([FromBody] Form f) => Run(async () =>
     {
+        if (!env.IsDevelopment() && !f.Recover)
+            throw new ParkingRule("Đặt chỗ trực tuyến chưa mở. Vui lòng liên hệ bãi.");
         var phone=GuestAccess.Phone(f.Phone);
         if(!f.Recover)
         {
@@ -91,7 +95,8 @@ public class BookingController(AppDbContext db, ParkingOperations ops, RouteServ
         }
         if(f.CheckOnly)
             throw new ParkingRule("Chưa tìm thấy kết quả. Hãy kiểm tra Suất đã đặt bằng OTP mới.");
-        if(!env.IsDevelopment() || !f.DepositConfirmed)
+        if(!env.IsDevelopment()) throw new ParkingRule("Đặt chỗ trực tuyến chưa mở. Vui lòng liên hệ bãi.");
+        if(!f.DepositConfirmed)
             throw new ParkingRule("Cần xác nhận đặt cọc 10.000đ mô phỏng trước khi giữ suất.");
         var verified=access.Verify(phone,Scope(f),f.Pin);
         var lot=await db.ParkingLots.AsNoTracking().SingleOrDefaultAsync(p=>p.Id==f.LotId && p.Status==ParkingLotStatuses.Approved)

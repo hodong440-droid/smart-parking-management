@@ -5,6 +5,7 @@
 @inject RouteService Routes
 @{
     ViewData["FullWidth"] = true;
+    int stayMinutes = ViewBag.StayMinutes;
     ViewData["Title"] = "Tìm bãi đỗ ô tô tại TP. Vinh";
     var availability = (Dictionary<int, SmartParking.Controllers.HomeController.PublicLot>)ViewBag.PublicLots;
     var lots = Model.Select(l => new
@@ -34,7 +35,7 @@
         unreachable = availability[l.Id].Unreachable,
         verified = availability[l.Id].Verified,
         suspended = availability[l.Id].Suspended, statusReason = availability[l.Id].StatusReason,
-        total = Pricing.EstimateStay(l, 60),
+        total = Pricing.EstimateStay(l, stayMinutes),
         revision = availability[l.Id].Revision,
         open = availability[l.Id].Open
     });
@@ -42,7 +43,10 @@
 @section Styles {
     <link href="/lib/leaflet/leaflet.css" rel="stylesheet" />
 }
-<div id="parking" data-development="@Env.IsDevelopment().ToString().ToLowerInvariant()">
+<div id="parking" data-development="@Env.IsDevelopment().ToString().ToLowerInvariant()"
+     data-max-meters="@Journey.MaxMeters" data-max-seconds="@Journey.MaxSeconds"
+     data-view-minutes="@GuestAccess.ViewMinutes" data-quote-minutes="@PricingService.QuoteMinutes"
+     data-otp-minutes="@GuestAccess.OtpMinutes" data-resend-seconds="@GuestAccess.ResendSeconds">
     @Html.AntiForgeryToken()
 
     <!-- Khu vực chính: Tìm kiếm & Danh sách bãi (45%) | Bản đồ TP. Vinh (55%) -->
@@ -65,7 +69,6 @@
                                 <div id="lot-suggestions" hidden>
                                     <div class="sp-suggest-head">Bãi đỗ phù hợp</div>
                                     <div id="lot-options" role="listbox" aria-label="Bãi đỗ phù hợp"></div>
-                                    <div id="no-lot" role="status" hidden>Không tìm thấy bãi đỗ phù hợp.</div>
                                 </div>
                             </div>
                         </div>
@@ -79,10 +82,10 @@
                             </select>
                             <label class="stay-picker">
                                 <span>Gửi</span>
-                                <input id="stay" type="number" inputmode="numeric" min="1" max="1440" required value="60" aria-label="Số phút dự kiến gửi" aria-describedby="stay-status" />
+                                <input id="stay" type="number" inputmode="numeric" min="1" max="@PricingService.MaxStayMinutes" required value="@stayMinutes" aria-label="Số phút dự kiến gửi" aria-describedby="stay-status" />
                                 <span>phút</span>
                             </label>
-                            <button id="gps" type="button" class="btn btn-primary"><i class="bi bi-crosshair" aria-hidden="true"></i> Dùng vị trí xe</button>
+                            <button id="gps" type="button" class="btn btn-primary"><i class="bi bi-crosshair" aria-hidden="true"></i> Tìm bãi gần tôi</button>
                             @if (Routes.TestRoutes)
                             {
                                 <button type="button" id="demo" class="btn btn-outline-secondary"><i class="bi bi-signpost-split" aria-hidden="true"></i> Lộ trình mẫu</button>
@@ -95,7 +98,7 @@
 
                     <div class="results-title">
                         <div class="hero-actions">
-                            <button type="button" id="find-code"><i class="bi bi-qr-code" aria-hidden="true"></i> Tra đặt chỗ</button>
+                            <button type="button" id="find-code"><i class="bi bi-qr-code" aria-hidden="true"></i> Đặt chỗ của tôi</button>
                             <button type="button" id="pay"><i class="bi bi-receipt" aria-hidden="true"></i> Tra phí &amp; thanh toán</button>
                         </div>
                         <button type="button" id="view-map" aria-controls="map-box" aria-expanded="false"><i class="bi bi-map" aria-hidden="true"></i> Xem bản đồ</button>
@@ -109,9 +112,7 @@
 
             <section class="sp-geo" id="map-box" aria-label="Bản đồ đường phố TP. Vinh">
                 <div class="sp-map-toolbar">
-                    <div class="sp-map-legend" aria-label="Trạng thái bãi">
-                        <span><i class="dot-ok" aria-hidden="true"></i> Còn nhiều chỗ</span> <span><i class="dot-warn" aria-hidden="true"></i> Sắp đầy</span> <span><i class="dot-err" aria-hidden="true"></i> Hết chỗ</span> <span><i class="dot-closed" aria-hidden="true"></i> Đóng cửa</span> <span><i class="dot-suspended" aria-hidden="true"></i> Tạm đóng</span> <span><i class="dot-unknown" aria-hidden="true"></i> Đang xác minh</span>
-                    </div>
+                    <partial name="_LotLegend" />
                     <button type="button" class="sp-map-expand" id="map-fit"><i class="bi bi-bounding-box" aria-hidden="true"></i> Toàn bộ bãi</button><a class="sp-map-expand" href="/Home/Map"><i class="bi bi-sign-turn-right" aria-hidden="true"></i> Bản đồ chỉ đường</a>
                 </div>
                 <div id="parking-map" aria-label="Vị trí các bãi đỗ"></div>
@@ -120,95 +121,18 @@
         <p hidden id="sync-status" class="small mt-2 px-3" role="status"></p>
     </section>
 
-    <!-- Các phần thông tin bổ trợ đặt phía sau khu vực tìm bãi -->
-    <div class="wrap">
-        <section class="home-section" id="huong-dan">
-            <div class="section-title mb-3">
-                <h2>4 bước gửi xe không vé giấy</h2>
-                <a class="btn btn-outline-secondary btn-sm" href="/Home/Pricing#huong-dan">Xem quy định</a>
-            </div>
-            <div class="steps">
-                <article>
-                    <div class="step-head"><span class="step-num sp-mono">1</span><i class="bi bi-geo-alt" aria-hidden="true"></i></div>
-                    <h3>Chọn bãi còn chỗ</h3>
-                    <p>Bật vị trí xe để lọc bãi trong phạm vi 5 km và 15 phút lái xe.</p>
-                </article>
-                <article>
-                    <div class="step-head"><span class="step-num sp-mono">2</span><i class="bi bi-shield-check" aria-hidden="true"></i></div>
-                    <h3>Giữ 1 suất bằng OTP</h3>
-                    <p>Nhập biển số và số điện thoại nhận OTP. Xác nhận cọc 10.000đ mô phỏng để giữ suất 30 phút.</p>
-                </article>
-                <article>
-                    <div class="step-head"><span class="step-num sp-mono">3</span><i class="bi bi-car-front" aria-hidden="true"></i></div>
-                    <h3>Vào cổng &amp; đỗ xe</h3>
-                    <p>Camera cổng nhận diện biển số, đối chiếu suất đặt hoặc khách vãng lai. Xe vào tự chọn ô trống; tính phí từ lúc vào cổng.</p>
-                </article>
-                <article>
-                    <div class="step-head"><span class="step-num sp-mono">4</span><i class="bi bi-qr-code-scan" aria-hidden="true"></i></div>
-                    <h3>Thanh toán &amp; ra cổng</h3>
-                    <p>Camera cổng ra đối chiếu lượt gửi và tính phí theo giờ. Thanh toán trực tuyến bằng OTP hoặc tại cổng; trả suất sau khi xe ra.</p>
-                </article>
-            </div>
-        </section>
-
-        <section class="home-section" id="bang-gia">
-            <div class="section-title mb-3">
-                <h2>Bảng giá niêm yết</h2>
-                <a class="btn btn-outline-secondary btn-sm" href="/Home/Pricing">Tính thử phí chi tiết</a>
-            </div>
-            <div class="rate-list">
-                @foreach (var lot in Model.OrderBy(l => l.Id))
-                {
-                    <article>
-                        <div>
-                            <strong class="d-block">@lot.Name</strong>
-                            <small class="text-muted">@lot.Address · @lot.OpenHours</small>
-                        </div>
-                        <b class="sp-mono">@lot.PricePerUnit.ToString("N0") đ / @lot.UnitMinutes phút</b>
-                        <span>@(lot.GraceMinutes > 0 ? $"Miễn {lot.GraceMinutes} phút đầu" : "Tính phí từ khi vào")</span>
-                        <span class="sp-mono">@(lot.MaxDailyPrice.HasValue ? "Trần " + lot.MaxDailyPrice.Value.ToString("N0") + " đ/24h" : "Không trần ngày")</span>
-                    </article>
-                }
-                @if (Model.Count == 0)
-                {
-                    <p class="py-3 mb-0">Chưa có bãi công khai bảng giá.</p>
-                }
-            </div>
-        </section>
-
-        <section class="home-section help">
-            <div class="sp-card sp-card-lg">
-                <h2 class="mb-2">Câu hỏi thường gặp</h2>
-                <details open>
-                    <summary>Không đặt trước trên điện thoại có gửi xe được không?</summary>
-                    <p>Được. Nếu bãi còn chỗ, bạn vào thẳng cổng và thanh toán trực tiếp tại chốt ra.</p>
-                </details>
-                <details>
-                    <summary>Khi nào được giữ chỗ trực tuyến?</summary>
-                    <p>Khi bãi đang mở, còn suất trống và xe của bạn cách cổng tối đa 5 km và 15 phút lái xe. Hạn giữ 30 phút kể từ lúc xác nhận cọc; thời gian lái xe không phải thời hạn giữ.</p>
-                </details>
-                <details>
-                    <summary>Làm sao xem lại mã đặt chỗ hoặc hủy suất?</summary>
-                    <p>Bấm <strong>Tra đặt chỗ</strong> phía trên, xác thực số điện thoại bằng OTP để xem mã QR, trạng thái cọc hoặc hủy trước hạn để hoàn cọc. Quá hạn không đến mất cọc; bãi tạm đóng hoàn toàn bộ cọc.</p>
-                </details>
-                <details>
-                    <summary>Có phải chọn trước một ô đỗ cụ thể không?</summary>
-                    <p>Không. Hệ thống chỉ giữ một suất chung của bãi. Tài xế tự chọn chỗ còn trống khi đến, không cần camera giám sát từng ô.</p>
-                </details>
-            </div>
-        </section>
-    </div>
-
     <footer id="lien-he">
         <div class="wrap">
             <div class="footer-brand-col">
                 <partial name="_Brand" />
                 <h2>Hỗ trợ tài xế &amp; Đối tác bãi đỗ</h2>
-                <p>Tổng đài &amp; Zalo điều phối tại TP. Vinh: <strong class="sp-mono text-primary">0823 757 789</strong>.</p>
+                <p>Hotline &amp; Zalo <strong class="sp-mono text-primary">0823 757 789</strong>.</p>
                 <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
                     <a class="btn btn-primary btn-sm" href="/Home/Contact">Liên hệ &amp; Hỗ trợ</a>
+                    <partial name="_FeedbackButton" />
                     <a class="sp-social-pill" href="https://zalo.me/0823757789" target="_blank" rel="noopener">Zalo</a>
-                    <span class="sp-body-sm">Hỗ trợ qua Hotline &amp; Zalo</span>
+
+                    <a class="small" href="/Home/About">Giới thiệu</a>
                     <a class="small" href="/Home/Privacy">Quyền riêng tư</a>
                 </div>
             </div>
@@ -219,7 +143,6 @@
                     <a class="location" href="/Home/Map?lotId=@lot.Id">
                         <strong>@lot.Name</strong>
                         <span>@lot.Address.Replace(" (dữ liệu minh họa)", "")</span>
-                        <span>Liên hệ: 0823 757 789</span>
                     </a>
                 }
                 @if (Model.Count == 0)

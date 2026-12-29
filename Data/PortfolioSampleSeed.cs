@@ -51,14 +51,14 @@ public static class PortfolioSampleSeed
         new(
             "CHOVINH",
             "Bãi đỗ xe Chợ Vinh",
-            "Khu vực Chợ Vinh, TP. Vinh, Nghệ An (dữ liệu minh họa)",
+            "Khu vực Chợ Vinh, TP. Vinh, Nghệ An",
             18.6656, 105.6768,
             20000m, 120000m,
             5, 5, ["A", "B", "C"], 4, "CV"),
         new(
             "DHVINH",
             "Bãi đỗ xe Đại học Vinh",
-            "Khu vực Đại học Vinh, TP. Vinh, Nghệ An (dữ liệu minh họa)",
+            "Khu vực Đại học Vinh, TP. Vinh, Nghệ An",
             18.6598, 105.6957,
             15000m, 100000m,
             5, 4, ["A", "B", "C"], 3, "DHV")

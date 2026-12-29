@@ -9,7 +9,8 @@
             const changed=current.length!==initial.length || current.some((lot,i)=>
                 lot.id!==initial[i].id || lot.revision!==initial[i].revision);
             if(changed){
-                const hasDraft=Array.from(document.querySelectorAll('main input:not([type=hidden]):not([type=submit]):not([type=button]),main textarea,main select'))
+                const hasDraft=document.getElementById('suggestion-text')?.value || document.getElementById('suggestion-email')?.value ||
+                    Array.from(document.querySelectorAll('main input:not([type=hidden]):not([type=submit]):not([type=button]),main textarea,main select'))
                     .some(el=>{
                         if(el.disabled || el.readOnly)return false;
                         if(el.tagName==='SELECT'){
@@ -56,21 +57,10 @@
                         badge.classList.toggle('bg-danger',!state.accepting);
                     }
                 }
-                for(const usedEl of document.querySelectorAll('[data-live-used="'+state.id+'"]')){
-                    if(!state.verified){
-                        usedEl.textContent='Đang xác minh';
-                    }else if(state.suspended||!state.open){
-                        const bNote=state.blocked>0?' · khóa/bận chưa gắn lượt '+state.blocked:'';
-                        usedEl.textContent='Vật lý: '+state.free+' trống / '+state.used+' đã dùng / '+state.total+bNote+' · Nhận mới: 0';
-                    }else{
-                        const bNote=state.blocked>0?' · khóa/bận chưa gắn lượt '+state.blocked:'';
-                        usedEl.textContent='Đã dùng '+state.used+'/'+state.total+bNote;
-                    }
-                }
                 for(const route of document.querySelectorAll('[data-live-lot-route="'+state.id+'"]'))route.hidden=!state.accepting;
                 for(const map of document.querySelectorAll('[data-live-lot-map="'+state.id+'"]'))map.hidden=!state.open;
                 for(const cta of document.querySelectorAll('[data-live-lot-cta="'+state.id+'"]')){
-                    cta.textContent=state.accepting?'Xem & giữ chỗ':'Xem bãi';
+                    cta.textContent=state.accepting && cta.dataset.booking!=='false'?'Đặt chỗ':'Xem bãi';
                 }
             }
         }catch{

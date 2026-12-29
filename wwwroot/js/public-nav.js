@@ -9,6 +9,14 @@
     document.addEventListener('keydown',e=>{
         if(e.key==='Escape'&&links.classList.contains('expanded')){show(false);menu.focus()}
     });
+    document.querySelectorAll('.customer-dock [data-panel]').forEach(link=>{
+        link.onclick=event=>{
+            const button=document.getElementById(link.dataset.panel);
+            if(!button || event.ctrlKey || event.metaKey || event.shiftKey)return;
+            event.preventDefault();
+            button.click();
+        };
+    });
     const toggle=document.getElementById('phone-view');
     if(!toggle)return;
     function phone(enable){

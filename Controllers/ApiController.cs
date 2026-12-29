@@ -29,7 +29,7 @@ public class ApiController : ControllerBase
     private bool IsValidGateKey()
     {
         var expected = _config["Security:GateApiKey"];
-        if (string.IsNullOrEmpty(expected)) return false;
+        if (string.IsNullOrWhiteSpace(expected)) return false;
         return Request.Headers.TryGetValue("X-Api-Key", out var actual) && actual == expected;
     }
 
@@ -38,6 +38,7 @@ public class ApiController : ControllerBase
     {
         public ParkingOperations.Confirmation Confirmation() => new(null,OcrPlate,Reason,RequestId,Confidence,Verified);
     }
+    [IgnoreAntiforgeryToken]
     [HttpPost("gate/check-in")]
     public async Task<IActionResult> GateCheckIn([FromBody] GateRequest req,[FromServices] ParkingOperations ops)
     {
@@ -49,6 +50,7 @@ public class ApiController : ControllerBase
         return Ok(new {sessionId=s.Id,s.VehicleCode,s.ParkingLotId,plate=s.LicensePlateNormalized,s.CheckInAt,s.Status,slot=s.Slot?.SlotCode});
     }
 
+    [IgnoreAntiforgeryToken]
     [HttpPost("gate/check-out")]
     public async Task<IActionResult> GateCheckOut([FromBody] GateRequest req,[FromServices] ParkingOperations ops)
     {
@@ -101,10 +103,11 @@ public class ApiController : ControllerBase
         var lot=s.ParkingLot!;
         var now=DateTime.Now;
         var fee=_pricing.Describe(s,lot,now);
-        var due=s.Status is SessionStatuses.Parking or SessionStatuses.Paid && !_pricing.IsWithinExitWindow(s,lot,now)
-            ? fee.RemainingDue : 0m;
+        var withinExitWindow=_pricing.IsWithinExitWindow(s,lot,now);
+        var due=withinExitWindow ? 0m : fee.RemainingDue;
+        var exitUntil=withinExitWindow ? s.PaidAt?.AddMinutes(fee.ExitWindowMinutes) : null;
         var depositCredit=await _context.Reservations.Where(r=>r.SessionId==s.Id).Select(r=>(decimal?)r.DepositCredit).SingleOrDefaultAsync() ?? 0m;
-        return Ok(new {depositCredit,lot.OutdoorSingleLevel,lotName=lot.Name,lot.Address,lotStatus=lot.Status,lotSuspended=lot.Status==ParkingLotStatuses.Suspended,minutes=(int)Math.Max(0,Math.Ceiling((now-s.CheckInAt).TotalMinutes)),s.ParkingLotId,slotId=lot.UsesMap?s.SlotId:null,slot=lot.UsesMap?s.Slot?.SlotCode:null,floor=lot.UsesMap?s.Slot?.Floor:null,plate=s.LicensePlateNormalized,s.Status,s.CheckInAt,s.AmountPaid,amountDue=due,totalFee=fee.TotalFee,pricingVersion=fee.PricingVersion,pricePerUnit=fee.PricePerUnit,unitMinutes=fee.UnitMinutes,graceMinutes=fee.GraceMinutes,maxDailyPrice=fee.MaxDailyPrice,exitWindowMinutes=fee.ExitWindowMinutes});
+        return Ok(new {depositCredit,exitUntil,lot.OutdoorSingleLevel,lotName=lot.Name,lot.Address,lotStatus=lot.Status,lotSuspended=lot.Status==ParkingLotStatuses.Suspended,minutes=(int)Math.Max(0,Math.Ceiling((now-s.CheckInAt).TotalMinutes)),s.ParkingLotId,slotId=lot.UsesMap?s.SlotId:null,slot=lot.UsesMap?s.Slot?.SlotCode:null,floor=lot.UsesMap?s.Slot?.Floor:null,plate=s.LicensePlateNormalized,s.Status,s.CheckInAt,s.AmountPaid,amountDue=due,totalFee=fee.TotalFee,pricingVersion=fee.PricingVersion,pricePerUnit=fee.PricePerUnit,unitMinutes=fee.UnitMinutes,graceMinutes=fee.GraceMinutes,maxDailyPrice=fee.MaxDailyPrice,exitWindowMinutes=fee.ExitWindowMinutes});
     }
 
     [HttpPost("payments/quote"), ValidateAntiForgeryToken, EnableRateLimiting("PublicLookup")]
@@ -120,21 +123,22 @@ public class ApiController : ControllerBase
             if(s.Status is not (SessionStatuses.Parking or SessionStatuses.Paid) || due<=0 || _pricing.IsWithinExitWindow(s,s.ParkingLot!,now))
                 throw new ParkingRule("Không có khoản phải thu.");
             var pending=s.Transactions.Where(t=>t.Status==PaymentStatuses.Pending).ToList();
-            var same=pending.FirstOrDefault(t=>t.Amount==due && t.CreatedAt.AddMinutes(5)>now);
+            var same=pending.FirstOrDefault(t=>t.Amount==due && t.CreatedAt.AddMinutes(PricingService.QuoteMinutes)>now);
             if(same!=null && s.QuoteExpiresAt>now) return same;
             foreach(var old in pending) old.Status=PaymentStatuses.Failed;
             s.QuotedAmount=due;
-            s.QuoteExpiresAt=now.AddMinutes(5);
+            s.QuoteExpiresAt=now.AddMinutes(PricingService.QuoteMinutes);
             s.AmountDue=due;
             var payment=new PaymentTransaction{Session=s,Method="ONLINE",IsSimulated=true,Amount=due,CreatedAt=now,PaymentRef="PAY-"+Guid.NewGuid().ToString("N")};
             _context.PaymentTransactions.Add(payment);
             return payment;
         });
-        return Ok(new {tx.PaymentRef,tx.Amount,until=tx.CreatedAt.AddMinutes(5)});
+        return Ok(new {tx.PaymentRef,tx.Amount,until=tx.CreatedAt.AddMinutes(PricingService.QuoteMinutes)});
     }
 
     public record PaymentWebhookRequest(string PaymentRef, decimal Amount);
 
+    [IgnoreAntiforgeryToken]
     [HttpPost("payments/webhook")]
     public async Task<IActionResult> PaymentWebhook([FromBody] PaymentWebhookRequest req,[FromServices] ParkingOperations ops)
     {
@@ -160,7 +164,7 @@ public class ApiController : ControllerBase
             if(tx.Status==PaymentStatuses.Completed) return false;
             var now=DateTime.Now;
             if(tx.Status!=PaymentStatuses.Pending || s.Status is not (SessionStatuses.Parking or SessionStatuses.Paid)
-                || s.QuotedAmount!=tx.Amount || !(s.QuoteExpiresAt>now) || tx.CreatedAt.AddMinutes(5)<=now)
+                || s.QuotedAmount!=tx.Amount || !(s.QuoteExpiresAt>now) || tx.CreatedAt.AddMinutes(PricingService.QuoteMinutes)<=now)
                 throw new ParkingRule("Báo giá đã hết hiệu lực. Vui lòng kiểm tra lại.");
             tx.Status=PaymentStatuses.Completed;
             tx.IsSimulated=sessionId.HasValue;

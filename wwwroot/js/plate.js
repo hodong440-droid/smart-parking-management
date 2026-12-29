@@ -33,6 +33,7 @@ function updateVerification(){
 verified.onchange=reason.oninput=updateVerification;
 function resetInspection(){
     revision++;
+    showEntryFields(true);
     review.hidden=payment.hidden=id('allow-exit').hidden=entry.hidden=true;
     id('exit-comparison').hidden=id('plate-mismatch').hidden=currentPhoto.hidden=true;
     currentPhoto.width=0;
@@ -67,12 +68,19 @@ function compareVehicle(data){
     id('plate-mismatch').hidden=!read || read===data.plate;
     updateVerification();
 }
+function showEntryFields(show){
+    id('entry-contact').hidden=!show;
+    id('entry-consent').classList.toggle('d-none',!show);
+    id('entry-consent').classList.toggle('d-flex',show);
+    phone.disabled=!show;
+    id('inspect').disabled=busy;
+}
 field.addEventListener('input',resetInspection);
 field.addEventListener('keydown', e=>{ if(e.key==='Enter')e.preventDefault(); });
 field.form.addEventListener('submit',event=>{
     id('snapshot').value='';
     if(busy)return event.preventDefault();
-    if(!checkPlate() || !checkPhone())return event.preventDefault();
+    if(!checkPlate() || (!phone.disabled && !checkPhone()))return event.preventDefault();
     if(event.submitter===id('allow-exit')){
         if(!id('inspected-id').value || event.submitter.disabled || !confirm('Đã đối chiếu xe thực tế với thông tin lúc vào?'))event.preventDefault();
         return;
@@ -101,6 +109,9 @@ id('inspect').onclick=async()=>{
     if(!checkPlate()){field.focus();return}
     const current=revision;
     review.hidden=false;
+    showEntryFields(false);
+    id('inspect').disabled=true;
+    review.scrollIntoView({block:'nearest'});
     id('allow-entry').hidden=id('keep-image').disabled=true;
     id('keep-image').checked=false;
     id('snapshot').value='';
@@ -127,12 +138,24 @@ id('inspect').onclick=async()=>{
             id('allow-exit').hidden=false;
         }
     }catch{if(current===revision)info.textContent='Chưa kiểm tra được xe. Kiểm tra kết nối và phiên đăng nhập rồi thử lại.'}
+    finally{
+        if(current===revision){
+            id('inspect').disabled=busy;
+            (payment.hidden?review:payment).scrollIntoView({block:'nearest'});
+        }
+    }
 };
-document.querySelectorAll('.inspect-row').forEach(b=>b.onclick=()=>{
-    if(field.value.toUpperCase().replace(/[^A-Z0-9]/g,'')!==b.dataset.plate)reason.value='';
-    phone.value='';checkPhone();
+document.querySelectorAll('.inspect-row,.use-hold').forEach(b=>b.onclick=()=>{
+    const exit=b.classList.contains('inspect-row');
+    const changed=field.value.toUpperCase().replace(/[^A-Z0-9]/g,'')!==b.dataset.plate;
+    if(changed){
+        reason.value='';
+        id('keep-image').checked=false;
+    }
+    if(exit || changed){phone.value='';checkPhone()}
     field.value=b.dataset.plate;field.dispatchEvent(new Event('input'));
-    id('inspect').click();id('gate').scrollIntoView();
+    if(exit)id('inspect').click();
+    else field.focus();
 });
 function checkCorrection(){
     const read=id('ocr-plate').value;
@@ -141,7 +164,6 @@ function checkCorrection(){
     id('correction').querySelector('input').required=corrected;
 }
 field.oninput=checkCorrection;
-document.querySelectorAll('.use-hold').forEach(b=>b.onclick=()=>{field.value=b.dataset.plate;field.dispatchEvent(new Event('input'));field.focus()});
 // Marking an arrival should preserve the current photo and staff corrections.
 for(const form of document.querySelectorAll('.hold-arrival')){
     form.addEventListener('submit',async event=>{

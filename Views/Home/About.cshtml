@@ -1,4 +1,5 @@
 @model List<SmartParking.Models.ParkingLot>
+@inject IWebHostEnvironment Env
 @{
     ViewData["Title"] = "Giới thiệu SmartParking TP. Vinh";
     var lots = Model?.OrderBy(l => l.Id).ToList() ?? new List<SmartParking.Models.ParkingLot>();
@@ -20,8 +21,7 @@
     <div class="row g-4 align-items-center">
         <div class="col-12">
             <div class="sp-card sp-card-lg d-flex flex-column gap-3">
-                <h2 class="sp-h2 mb-0">Đồng bộ chỗ trống thực tế từ cổng bãi tới tài xế</h2>
-                <p class="text-muted mb-0">Quản lý các bãi ô tô theo sức chứa tại TP. Vinh, nhận diện biển số qua hai camera cổng IN/OUT. Tài xế xác thực OTP và cọc mô phỏng để giữ một suất chung, không cần tài khoản; nhân viên giám sát và xử lý ngoại lệ.</p>
+                <h2 class="sp-h2 mb-0">Bãi đỗ tại TP. Vinh</h2>
                 <div class="row g-3 pt-3 border-top">
                     <div class="col-4">
                         <div class="sp-h1 sp-mono text-primary"><span data-live-open-count>@openCount</span>/@lots.Count bãi</div>
@@ -59,7 +59,6 @@
                                 <h3 class="sp-title mb-0">@lot.Name</h3>
                                 <div class="d-flex flex-column align-items-end gap-1">
                                     <span data-live-lot="@lot.Id" class="@badgeCls">@st.Label</span>
-                                    <span data-live-used="@lot.Id" class="sp-body-sm sp-mono">@(st.Verified ? (st.Suspended || !st.Open ? $"Vật lý: {st.Free} trống / {st.Used} đã dùng / {st.Total} · Nhận mới: 0" : $"Đã dùng {st.Used}/{st.Total}") + (st.Blocked > 0 ? $" · khóa/bận chưa gắn lượt {st.Blocked}" : "") : "Đang xác minh")</span>
                                 </div>
                             </div>
                             <p class="sp-body-sm mb-0">@lot.Address &bull; @lot.OpenHours</p>
@@ -70,7 +69,7 @@
                                 {
                                     <a asp-action="IndoorMap" asp-route-id="@lot.Id" data-live-lot-map="@lot.Id" hidden="@(!st.Open)" class="btn btn-outline-secondary btn-sm">Sơ đồ 2D/3D</a>
                                 }
-                                <a href="/?lotId=@lot.Id" data-live-lot-cta="@lot.Id" class="btn btn-primary btn-sm">@(st.Accepting ? "Xem & giữ chỗ" : "Xem bãi")</a>
+                                <a href="/?lotId=@lot.Id" data-live-lot-cta="@lot.Id" data-booking="@Env.IsDevelopment().ToString().ToLowerInvariant()" class="btn btn-primary btn-sm">@(Env.IsDevelopment() && st.Accepting ? "Đặt chỗ" : "Xem bãi")</a>
                             </div>
                         </div>
                     </article>

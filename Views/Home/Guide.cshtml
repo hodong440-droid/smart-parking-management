@@ -1,0 +1,71 @@
+@using SmartParking.Services
+@{
+    ViewData["Title"] = "Hỗ trợ gửi xe";
+    var role = Context.Request.Query["role"].ToString();
+    var internalHelp = (role=="staff" && User.IsInRole(UserRoles.Staff))
+        || (role=="owner" && User.IsInRole(UserRoles.Owner))
+        || (role=="admin" && User.IsInRole(UserRoles.Admin));
+    var deposit = Reservation.FixedDeposit.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"));
+}
+@section Styles { <link rel="stylesheet" href="~/css/guide.css" asp-append-version="true" /> }
+<div class="guide">
+@if(!internalHelp){
+    <h1>Bạn cần hỗ trợ gì?</h1>
+    <nav aria-label="Dịch vụ gửi xe">
+        <a href="/"><i class="bi bi-geo-alt" aria-hidden="true"></i>Tìm bãi</a>
+        <a href="/?panel=lookup"><i class="bi bi-qr-code" aria-hidden="true"></i>Tra hoặc hủy đặt chỗ</a>
+        <a href="/?panel=pay"><i class="bi bi-receipt" aria-hidden="true"></i>Tra phí &amp; thanh toán</a>
+    </nav>
+    <h2>Câu hỏi thường gặp</h2>
+    <details><summary>Có cần đặt chỗ trước khi đến bãi?</summary>
+        <p>Không. Nếu bãi còn nhận xe, bạn có thể đi thẳng đến cổng vào. Nếu muốn tra phí trên web, hãy nhờ nhân viên liên kết số điện thoại với biển số khi vào bãi.</p>
+    </details>
+    <details><summary>Làm sao để giữ chỗ?</summary>
+        <p>Tại <a href="/">Tìm bãi</a>, chọn bãi và nhấn <strong>Đặt chỗ</strong>. Cho phép dùng GPS. Khi bãi đủ điều kiện, nhập biển số, số điện thoại và nhận OTP.</p>
+        <p>Nhập OTP và xác nhận cọc mô phỏng <strong>@deposit đ</strong>. Khi thấy mã QR, bạn đã giữ một suất trong @Reservation.DepositHoldMinutes phút. Hãy đến đúng cổng bằng xe đã đăng ký trước giờ hết hạn.</p>
+    </details>
+    <details><summary>Vì sao bãi còn trống nhưng tôi chưa đặt được?</summary>
+        <p>Cho phép trình duyệt truy cập vị trí và thử lại bằng GPS. Xe cần ở trong phạm vi @(Journey.MaxMeters/1000m) km và @(Journey.MaxSeconds/60m) phút lái xe đến cổng. Điểm chọn trên bản đồ chỉ dùng để xem đường.</p>
+        <p>Nếu bãi sắp đóng cửa hoặc chưa thể nhận đặt chỗ, hãy chọn bãi khác.</p>
+    </details>
+    <details><summary>Không nhận được OTP hoặc mất kết nối?</summary>
+        <p>Kiểm tra số điện thoại. Mã có hiệu lực @GuestAccess.OtpMinutes phút. Bạn có thể yêu cầu mã mới sau @GuestAccess.ResendSeconds giây.</p>
+        <p>Nếu mất kết nối sau khi xác nhận, hãy <a href="/?panel=lookup">tra đặt chỗ</a> trước khi đặt lại.</p>
+    </details>
+    <details><summary>Tôi có được hoàn cọc khi hủy không?</summary>
+        <p>Vào <a href="/?panel=lookup">Đặt chỗ của tôi</a>, xác minh số điện thoại bằng OTP, chọn đúng lượt rồi nhấn <strong>Hủy suất</strong>. Bạn được hoàn cọc khi hủy trước hạn hoặc khi bãi tạm đóng. Nếu quá hạn mà chưa đến, bạn mất cọc.</p>
+    </details>
+    <details><summary>Phí gửi xe được tính và thanh toán thế nào?</summary>
+        <p>Phí tính từ lúc xe vào theo <a href="/Home/Pricing">biểu giá của bãi</a>. Tiền cọc được trừ vào phí. Bạn có thể <a href="/?panel=pay">tra phí</a> bằng biển số và số điện thoại đã liên kết hoặc thanh toán tại cổng.</p>
+        <p>Nếu đã thanh toán, hãy ra cổng trước thời hạn hiển thị để tránh phát sinh thêm phí. Nếu cổng chưa mở, nhờ nhân viên kiểm tra trước khi trả tiền lần nữa.</p>
+    </details>
+    <div class="mt-4 d-flex align-items-center gap-3">
+        <a href="/Home/Contact"><i class="bi bi-headset" aria-hidden="true"></i> Liên hệ hỗ trợ</a>
+        <partial name="_FeedbackButton" />
+    </div>
+}else{
+    <h1>@(role=="staff"?"Trực cổng":role=="owner"?"Quản lý bãi":"Quản trị hệ thống")</h1>
+            @if(role=="staff"){
+                <details><summary>Kiểm tra đầu ca</summary><p>Mở <strong>Tổng quan cổng</strong>, kiểm tra tên bãi, trạng thái nhận xe, số xe đang gửi và suất đang giữ. Vào <strong>Camera &amp; OCR</strong> để đối chiếu thiết bị và chiều vào, ra. Nếu sai bãi hoặc ngoài ca, báo chủ bãi trước khi tiếp nhận xe.</p></details>
+                <details><summary>Nhận xe tại cổng vào</summary><p>Đối chiếu biển số camera đọc với xe thực tế. Khi cần, nhập tay hoặc sửa biển số và ghi lý do theo yêu cầu. Kiểm tra suất đã đặt trong <strong>Đặt chỗ &amp; Cọc</strong>. Với khách vãng lai, hỏi khách có muốn liên kết số điện thoại để tra phí không.</p><p>Chọn <strong>Xác nhận xe vào</strong> và kiểm tra lượt mới trong <strong>Lượt gửi &amp; Tra cứu</strong>. Nếu có cảnh báo trùng lượt hoặc hết suất, tra lại trước khi tiếp tục.</p></details>
+                <details><summary>Thu phí và xác nhận xe ra</summary><p>Nhập hoặc đọc biển số, chọn <strong>Kiểm tra xe ra</strong>. Đối chiếu xe, giờ vào, tiền cọc và số còn thiếu. Nếu khách đã trả trên web, tải lại kết quả. Chỉ chọn <strong>Xác nhận đã thu phí</strong> sau khi nhận tiền.</p><p>Kiểm tra lại biển số rồi chọn <strong>Xác nhận xe ra</strong> khi đủ điều kiện. Xem lịch sử để chắc chắn lượt đã kết thúc.</p></details>
+                <details><summary>Thao tác ở cổng tự động</summary><p>Trong <strong>Cổng tự động (mô phỏng)</strong>, chọn đúng chiều IN hoặc OUT, dùng video được phép sử dụng rồi nhấn <strong>Chạy nhận diện cổng</strong>. Nếu khách trả trên web, chọn <strong>Kiểm tra lại sau thanh toán web</strong>. Khi nhận diện sai, dừng xử lý tự động và đối chiếu tại màn hình trực cổng.</p></details>
+                <details><summary>Bàn giao ngoại lệ</summary><p>Kiểm tra <strong>Lịch sử nhận diện</strong> theo thời điểm và biển số. Đối chiếu lượt còn mở, khoản chưa thu và suất cần xử lý. Báo chủ bãi nếu dữ liệu không khớp, không tạo lượt mới để thay cho lượt đang gửi.</p></details>
+            }else if(role=="owner"){
+                <details><summary>Khai báo bãi</summary><p>Vào <strong>Hạ tầng &amp; Sức chứa</strong>, chọn <strong>Đăng ký bãi mới</strong>. Điền tên, địa chỉ, giờ hoạt động, sức chứa và biểu phí theo biểu mẫu. Kiểm tra vị trí cổng, gửi hồ sơ và theo dõi trạng thái duyệt. Nếu bị từ chối, đọc lý do trước khi chỉnh sửa.</p></details>
+                <details><summary>Chuẩn bị cổng và ca trực</summary><p>Kiểm tra camera đúng chiều IN và OUT của từng bãi. Mở <strong>Nhân viên &amp; Ca trực</strong>, chọn bãi, tạo hoặc chọn nhân viên và kiểm tra giờ trực. Đảm bảo nhân viên đăng nhập được và nhìn thấy đúng bãi.</p></details>
+                <details><summary>Theo dõi hoạt động</summary><p>Mở <strong>Tổng quan bãi</strong> để xem xe đang gửi và sức chứa. Đối chiếu <strong>Đặt chỗ &amp; Cọc</strong> với <strong>Lịch sử gửi xe</strong> nếu số suất trống thấp hơn dự kiến. Suất đang giữ cũng làm giảm số chỗ còn nhận.</p><p>Trước khi tạm đóng bãi, kiểm tra xe còn trong bãi và suất đang giữ. Bãi tạm đóng ngừng nhận xe mới, vẫn phải xử lý các xe đang gửi ra cổng.</p></details>
+                <details><summary>Đối soát và gia hạn</summary><p>Chọn bãi và khoảng thời gian cần kiểm tra. Xem <strong>Công suất theo giờ</strong> để xác định giờ cao điểm. Đối chiếu các lượt đã thu trong lịch sử. Vào <strong>Đối soát &amp; Gia hạn gói</strong>, kiểm tra thời hạn, mức phí và báo giá trước khi xác nhận gia hạn.</p></details>
+            }else{
+                <details><summary>Kiểm tra chủ bãi và tài khoản</summary><p>Mở <strong>Tài khoản &amp; Phân quyền</strong>, tìm theo thông tin tài khoản. Kiểm tra vai trò và trạng thái trước khi cấp hoặc thay đổi quyền. Tránh tạo trùng tài khoản đã có.</p></details>
+                <details><summary>Xét duyệt bãi đỗ</summary><p>Trong <strong>Bãi đỗ &amp; Hồ sơ duyệt</strong>, mở hồ sơ chờ duyệt. Đối chiếu chủ bãi, địa chỉ, cổng, sức chứa, giờ hoạt động và giá. Chọn <strong>Duyệt</strong> khi đủ thông tin hoặc <strong>Từ chối</strong> và nêu nội dung cần sửa.</p></details>
+                <details><summary>Kiểm tra sau khi duyệt</summary><p>Mở <a href="/">Tìm bãi</a> để kiểm tra thông tin công khai. Nếu bãi không nhận đặt, xem giờ hoạt động, số suất trống và tình trạng cổng. Khi có phản ánh về tiền cọc, tra đúng bãi và trạng thái trong <strong>Đặt chỗ &amp; Cọc</strong>.</p></details>
+                <details><summary>Đối chiếu các thay đổi</summary><p>Xem <strong>Gói dịch vụ</strong> để kiểm tra gói đang áp dụng. Trong <strong>Nhật ký hệ thống</strong>, đối chiếu người thực hiện, thời điểm và đối tượng thay đổi trước khi xử lý phản ánh hoặc điều chỉnh quyền.</p></details>
+            }
+    @if (role=="owner" || role=="admin")
+    {
+        <details><summary>Xem và xuất doanh thu</summary><p>Trong <a href="/Reports">Báo cáo doanh thu</a>, chọn bãi, kỳ và một ngày trong kỳ rồi bấm <strong>Xem</strong>. Phí gửi xe đã gồm phần cọc được khấu trừ. Chọn <strong>Xuất CSV theo bãi</strong> để tải bảng đối soát của kỳ đang xem.</p></details>
+    }
+    <a class="guide-contact" href="@(role=="staff"?"/Staff":role=="owner"?"/Owner":"/Admin")">Về bảng điều hành</a>
+}
+</div>

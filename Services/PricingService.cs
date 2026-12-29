@@ -14,10 +14,17 @@ public record FeeBreakdown(
 
 public class PricingService
 {
+    public const int MaxStayMinutes = 1440;
+    public const int DefaultStayMinutes = 60;
+    public const int QuoteMinutes = 5;
+    public static bool ValidStay(int minutes) => minutes is >= 1 and <= MaxStayMinutes;
     public const int LegacyVersion = 0;
+    public decimal EntryFee(ParkingLot lot) =>
+        CalculateD01Fee(DateTime.UnixEpoch, DateTime.UnixEpoch.AddTicks(1),
+            lot.PricePerUnit, lot.UnitMinutes, lot.GraceMinutes, lot.MaxDailyPrice);
     public decimal EstimateStay(ParkingLot lot, int minutes)
     {
-        if (minutes is < 1 or > 1440) throw new ParkingRule("Nhập từ 1 đến 1.440 phút.");
+        if (!ValidStay(minutes)) throw new ParkingRule($"Nhập từ 1 đến {MaxStayMinutes} phút.");
         return CalculateD01Fee(DateTime.UnixEpoch, DateTime.UnixEpoch.AddMinutes(minutes),
             lot.PricePerUnit, lot.UnitMinutes, lot.GraceMinutes, lot.MaxDailyPrice);
     }

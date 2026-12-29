@@ -1,0 +1,22 @@
+.guide { max-width:880px; margin:clamp(12px,3vw,44px) auto; color:#173753; line-height:1.65 }
+.guide h1 { font-size:clamp(1.6rem,3vw,2.15rem); font-weight:750; letter-spacing:-.025em }
+.guide h2 { font-size:1.2rem; font-weight:700; margin:36px 0 12px }
+.guide nav { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-top:22px }
+.guide nav a,.guide details { border:1px solid #d8e3eb; background:white; border-radius:12px }
+.guide nav a { display:flex; align-items:center; gap:12px; padding:20px 16px; color:#173753; text-decoration:none; font-weight:650 }
+.guide nav i { display:grid; place-items:center; width:40px; height:40px; flex:none; background:#e3f5f0; border-radius:11px; color:#007766; font-size:1.25rem }
+.guide nav a:hover,.guide details[open] { border-color:#61a49c }
+.guide details { margin-top:9px }
+.guide summary { list-style:none; display:flex; align-items:center; justify-content:space-between; gap:16px; font-weight:600; padding:16px 20px; cursor:pointer }
+.guide summary::-webkit-details-marker { display:none }
+.guide summary::after { content:""; width:9px; height:9px; border:solid #087569; border-width:0 2px 2px 0; transform:rotate(45deg); flex:none; margin-right:4px }
+.guide details[open] summary::after { transform:rotate(225deg) }
+.guide details p { margin:0 20px 16px; color:#40566a }
+.guide a { text-underline-offset:3px; color:#14597e }
+.guide-contact { display:inline-block; margin-top:24px; font-weight:600 }
+@media(max-width:760px){
+    .guide nav { grid-template-columns:1fr; gap:8px }
+    .guide nav a { padding:10px 14px }
+    .guide summary { padding:14px }
+    .guide details p { margin:0 14px 14px }
+}

@@ -1,0 +1,7 @@
+@inject SmartParking.Services.FeedbackMail Mail
+@if (Mail.Recipient != null)
+{
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#suggestion-modal">
+        <i class="bi bi-chat-square-text me-1" aria-hidden="true"></i>Góp ý
+    </button>
+}

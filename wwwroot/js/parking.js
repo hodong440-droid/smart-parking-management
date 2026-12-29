@@ -2,18 +2,21 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const lots=JSON.parse($('lot-data').textContent);
-const dev=$('parking').dataset.development==='true';
+const rules=$('parking').dataset;
+const dev=rules.development==='true';
+const entryLot=Number(new URLSearchParams(location.search).get('lotId'));
+let pinnedLot=entryLot;
 const token=$('parking').querySelector('input[name=__RequestVerificationToken]').value;
 const panel=$('action-panel'), content=$('panel-content');
 const money=n=>n.toLocaleString('vi-VN')+' đ';
-const time=t=>new Date(t).toLocaleTimeString('vi-VN');
+const time=t=>new Date(t).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'});
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('đ','d');
 const make=(tag,text,cls='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=text;return el};
 const link=(title,href)=>{const a=make('a',title);a.href=href;return a};
 const btn=(title,fn,cls='btn btn-primary')=>{
     const b=make('button',title,cls);b.type='button';
     b.onclick=async()=>{b.disabled=true;$('feedback').textContent='';
-        try{await fn()}catch(e){if(b.isConnected)$('feedback').textContent=e instanceof TypeError?'Mất kết nối. Kiểm tra suất hoặc phí trước khi thử lại.':e.message}finally{b.disabled=false}};
+        try{await fn()}catch(e){if(b.isConnected)$('feedback').textContent=e instanceof TypeError?'Mất kết nối. Kiểm tra suất hoặc phí trước khi thử lại.':e.message}finally{b.disabled=b.dataset.cooling==="true"}};
     return b;
 };
 async function post(path,fields,json=false,grant=null,signal){
@@ -30,9 +33,11 @@ async function post(path,fields,json=false,grant=null,signal){
     }
     return result;
 }
-let mode='browse',locationFields={},generation=0,focusId=Number(new URLSearchParams(location.search).get('lotId'));
+let mode='browse',locationFields={},generation=0,focusId=entryLot;
 let map,markerGroup,userMarker,clock,routeBatch,routeSummary=null,gpsAccuracy=null;
 const pins=lots.filter(l=>l.lat!=null && l.lng!=null);
+const pinned=new Set(pins);
+const byId=new Map(lots.map(l=>[l.id,l]));
 const homeMarkers=new Map();
 function fitLots(extraPoint=null){
     if(!map || (!pins.length && !extraPoint))return;
@@ -42,6 +47,7 @@ function fitLots(extraPoint=null){
 }
 if(window.L && window.createStreetLayer){
     map=L.map('parking-map').setView([18.6746,105.688],14);
+    ParkingMapPin.mobileDetails(map);
     const notice=make('div','Không tải được nền bản đồ. Bạn vẫn có thể chọn bãi trong danh sách.','map-notice');
     notice.hidden=true;
     notice.setAttribute('role','status');
@@ -59,39 +65,42 @@ else {
 }
 function selectLot(l){
     focusId=l.id;
-    if(map && pins.includes(l)){
+    if(map && pinned.has(l)){
         if(!$('map-box').offsetWidth) $('view-map').click();
         if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)map.setView([l.lat,l.lng],16);else map.flyTo([l.lat,l.lng],16,{duration:.55});
     }
     document.querySelectorAll('.sp-lot').forEach(el=>el.classList.toggle('active',el.id==='lot-'+l.id));
 }
-function depositAvailable(l){return l?.route?.depositAmount===10000 && l.route.holdMinutes===30;}
-let gpsError='';
+function depositAvailable(l){return l?.route?.depositAmount>0 && l.route.holdMinutes>0;}
+let gpsError='', requestedLot=null;
 function reason(l){
     if(l.suspended)return 'Tạm đóng – không nhận xe mới';
     if(!l.open)return 'Đã đóng cửa';
     if(!l.verified)return 'Đang xác minh';
     if(l.free<1)return 'Hết chỗ';
-    if(!pins.includes(l))return 'Chưa có tọa độ cổng';
-    if(l.sample && !$('demo'))return 'Bãi mẫu · Chưa xác minh vị trí cổng để đặt chỗ.';
+    if(!pinned.has(l))return 'Chưa có tọa độ cổng';
+    if(l.sample && !$('demo'))return 'Chưa xác minh vị trí cổng để đặt chỗ.';
     if(!l.route)return l.error || gpsError || (locating?'Đang lấy vị trí xe…':'Chọn vị trí để tính thời gian');
-    if(!l.route.minutes)return 'Vượt 5 km hoặc 15 phút lái xe';
+    if(!l.route.minutes)return `Vượt ${rules.maxMeters/1000} km hoặc ${rules.maxSeconds/60} phút lái xe`;
     if(!l.route.open)return 'Sắp dừng nhận xe';
     return '';
 }
 function bookingNotice(l,status){
-    const initial=status==='Chọn vị trí để tính thời gian';
-    const pending=initial || status==='Đang lấy vị trí xe…' || status==='Đang tính lộ trình…';
-    const message=initial?'Dùng GPS để kiểm tra điều kiện đặt chỗ trong phạm vi 5 km và 15 phút lái xe.'
-        :pending?status:status?'Chưa thể đặt chỗ · '+status:'Đủ điều kiện đặt chỗ · Chọn “Giữ một suất” để tiếp tục.';
+    if(!l.open || l.suspended || !l.verified || !l.free)return;
+    const targeted=requestedLot===l.id;
+    if(!targeted && (mode==='browse' || !status || !l.route && !l.error))return;
+    const pending=locating || l.error==='Đang tính lộ trình…';
+    if(pending && !targeted)return;
+    const message=status || 'Đủ điều kiện đặt chỗ';
     const note=make('div',message,'alert py-2 px-3 mb-0 small '+(pending?'alert-info':status?'alert-warning':'alert-success'));
     note.setAttribute('role','status');
     return note;
 }
 function locationButton(l){
-    if(locating || !l.open || !l.verified || l.free<1 || l.suspended || !pins.includes(l)
+    if(locating || !l.open || !l.verified || l.free<1 || l.suspended || !pinned.has(l)
         || (l.sample && !$('demo')) || l.error==='Đang tính lộ trình…' || l.route?.open===false)return null;
-    const b=make('button',mode==='browse'&&!gpsError?'Chọn vị trí xe (GPS)':'Thử lại với GPS','btn btn-outline-primary');
+    const ready=mode==='browse'&&!gpsError;
+    const b=make('button',ready?'Đặt chỗ':'Thử lại với GPS',ready?'btn btn-success':'btn btn-outline-primary');
     b.type='button';
     b.onclick=()=>requestGps(l.id);
     return b;
@@ -101,16 +110,18 @@ let quoteTimer,quoteRequest,quoteMessage='';
 function updateDialogQuote(){
     const result=$('dialog-quote');
     if(!result)return;
-    const lot=lots.find(l=>l.id===Number(result.dataset.lot));
+    const lot=byId.get(Number(result.dataset.lot));
     result.textContent=quoteMessage || (lot.total==null?'Chưa có giá dự kiến.':
-        'Tạm tính '+money(lot.total)+' · '+money(lot.price)+' / '+lot.unit+' phút, miễn '+lot.grace+' phút đầu. Giá được chốt khi xe vào.');
+        'Tạm tính '+money(lot.total)+(lot.grace?' · Miễn '+lot.grace+' phút đầu':''));
+    if(!quoteMessage && lot.total!=null && lot.route?.depositCredit>0)
+        result.append(make('strong','Dự kiến còn trả sau cọc: '+money(Math.max(0,lot.total-lot.route.depositCredit)),'d-block'));
 }
 function changeStay(){
     clearTimeout(quoteTimer);
     quoteRequest?.abort();
     for(const l of lots)l.total=null;
     const valid=stay.checkValidity();
-    quoteMessage=valid?'Đang tính phí…':'Nhập số phút nguyên từ 1 đến 1.440.';
+    quoteMessage=valid?'Đang tính phí…':'Nhập số phút nguyên từ 1 đến '+Number(stay.max).toLocaleString('vi-VN')+'.';
     render();updateDialogQuote();
     if(!valid)return;
     const minutes=stay.valueAsNumber;
@@ -162,7 +173,9 @@ function render(){
         : (a.route?.[key]??Infinity)-(b.route?.[key]??Infinity);
     const words=searchWords(search.value);
     const list=lots.filter(l=>!l.hidden && (!search.value.trim() || words.length>0) && words.every(word=>searchIndex.get(l).includes(word)))
-        .sort((a,b)=>(key==='price'||key==='free'?0:Number(!!reason(a))-Number(!!reason(b))) || compare(a,b) ||
+        .sort((a,b)=>Number(a.suspended)-Number(b.suspended) ||
+          Number(b.id===pinnedLot)-Number(a.id===pinnedLot) ||
+          (key==='price'||key==='free'?0:Number(!!reason(a))-Number(!!reason(b))) || compare(a,b) ||
           (a.route?.meters??Infinity)-(b.route?.meters??Infinity) || b.free-a.free);
     matches=list;
     if(!suggestions.hidden)showMatches();
@@ -176,14 +189,18 @@ function render(){
         if($('source').textContent!==summary)$('source').textContent=summary;
     }
     root.replaceChildren();
-    for(const [id,{marker}] of homeMarkers)if(!list.some(l=>l.id===id)){markerGroup.removeLayer(marker);homeMarkers.delete(id);}
+    const visibleIds=new Set(list.map(l=>l.id));
+    for(const [id,{marker}] of homeMarkers)if(!visibleIds.has(id)){markerGroup.removeLayer(marker);homeMarkers.delete(id);}
     if(!list.length){
         const empty=make('div','','sp-empty-lots');
-        empty.append(
-            make('strong','Không tìm thấy bãi đỗ phù hợp.'),
-            make('p','Kiểm tra lại tên bãi hoặc tên đường (Lê Lợi, Quang Trung, Trường Thi).'),
-            btn('Xóa từ khóa tìm kiếm',()=>{search.value='';render();search.focus()},'btn btn-outline-secondary btn-sm')
-        );
+        empty.setAttribute('role','status');
+        const filtered=search.value.trim();
+        empty.append(make('strong',filtered?'Không tìm thấy bãi đỗ phù hợp.':'Hiện chưa có bãi đỗ để hiển thị.'));
+        if(filtered)empty.append(btn('Xóa từ khóa tìm kiếm',()=>{
+            search.value='';
+            search.dispatchEvent(new Event('input'));
+            search.focus();
+        },'btn btn-outline-secondary btn-sm'));
         root.append(empty);
     }
     for(const l of list){
@@ -195,22 +212,16 @@ function render(){
         heading.append(btn(l.name,()=>selectLot(l),''));
         facts.append(heading,make('span',statusText,'sp-status'+tone));
         const rate=make('div','','facts sp-rate-row');
-        const blockedNote=l.blocked>0?` (khóa/bận chưa gắn lượt ${l.blocked})`:'';
-        const capInfo=l.verified && l.totalSlots>0
-            ? (l.suspended
-                ? `Vật lý: ${l.free} trống / ${l.used} đã dùng / ${l.totalSlots}${blockedNote} · Nhận mới: 0 · `
-                : `Đã dùng ${l.used}/${l.totalSlots}${blockedNote} · `)
-            : 'Đang xác minh sức chứa · ';
-        const mapLabel='Sơ đồ 2D/3D';
-        const graceInfo=l.grace>0?'Miễn '+l.grace+'p đầu · ':'Tính từ khi vào · ';
+        const graceInfo=l.grace>0?'Miễn '+l.grace+' phút đầu · ':'';
         rate.append(make('strong',money(l.price)+' / '+l.unit+' phút','sp-mono'),
-          make('small',capInfo+graceInfo+l.hours+(l.map?' · '+mapLabel:'')));
+          make('small',graceInfo+l.hours));
         const info=make('div','','lot-info');
         info.append(facts,make('p',l.address),rate);
         article.append(info);
         if(l.total!=null){
             const quote=make('div','','stay-quote');
-            quote.append(make('span','Dự kiến '+stay.valueAsNumber+' phút'),make('strong',money(l.total),'sp-mono'));
+            if(stay.valueAsNumber!==l.unit || l.total!==l.price || stay.value!==stay.defaultValue || location.search.includes('minutes='))
+                quote.append(make('span','Dự kiến '+stay.valueAsNumber+' phút'),make('strong',money(l.total),'sp-mono'));
             if(l===nearest)quote.append(make('small','Gần nhất'));
             if(l===cheapest)quote.append(make('small','Rẻ nhất'));
             if(l===best){
@@ -218,52 +229,46 @@ function render(){
                 why.append(make('summary',mode==='demo'?'Gợi ý mẫu':'Gợi ý cho bạn'),make('p','Phí thấp nhất trong nhóm bãi đến nhanh (chênh tối đa 5 phút).'));
                 quote.append(why);
             }
-            article.append(quote);
+            if(quote.childElementCount)article.append(quote);
         }
         if(l.route){
             const bar=make('div','','sp-line');
             bar.append(make('span',(l.route.meters/1000).toLocaleString('vi-VN',{maximumFractionDigits:2})+' km · '+Math.ceil(l.route.seconds/60)+' phút lái xe'),
-              make('b',status?'':'Giữ '+(depositAvailable(l)?30:l.route.minutes)+' phút'));
+              make('b',status?'':'Giữ '+(depositAvailable(l)?l.route.holdMinutes:l.route.minutes)+' phút'));
             article.append(bar);
         }
-        article.append(bookingNotice(l,status));
+        const notice=dev && bookingNotice(l,status);
+        if(notice)article.append(notice);
         const actions=make('div','','facts lot-actions');
         const mapHref='/Home/Map?lotId='+l.id+(mode==='gps'&&locationFields.lat!=null?`#lat=${locationFields.lat}&lng=${locationFields.lng}&accuracy=${gpsAccuracy}`:'');
-        if(pins.includes(l) && !l.suspended)actions.append(link('Chỉ đường',mapHref));
+        if(pinned.has(l) && !l.suspended)actions.append(link('Chỉ đường',mapHref));
         if(l.map && !l.suspended)actions.append(link('Sơ đồ 2D/3D','/Home/IndoorMap/'+l.id));
-        if(status){
+        if(dev && status){
             const choose=locationButton(l);
             if(choose)actions.append(choose);
-            else {
-                const blocked=make('button','Giữ một suất','btn btn-outline-secondary');
-                blocked.type='button';
-                blocked.disabled=true;
-                actions.append(blocked);
-            }
-        }else{
-            const hold=make('button','Giữ một suất','btn btn-primary');
+        }else if(dev){
+            const hold=make('button','Đặt chỗ','btn btn-primary');
             hold.type='button';
             hold.onclick=()=>start(l);
             actions.append(hold);
         }
         article.append(actions);root.append(article);
-        if(map && pins.includes(l)){
+        if(map && pinned.has(l)){
+            const signature=JSON.stringify([l.name,l.address,l.open,l.suspended,l.verified,l.free,l.used,l.totalSlots,l.statusReason,l.price,l.unit,l.route,status,requestedLot,l.map,mapHref]);
+            const existing=homeMarkers.get(l.id);
+            if(existing?.signature===signature)continue;
             const actions=[];
-            actions.push(bookingNotice(l,status));
-            const choose=status && locationButton(l);
+            if(notice)actions.push(notice.cloneNode(true));
+            const choose=dev && status && locationButton(l);
             if(choose)actions.push(choose);
             if(l.open && l.verified && l.free>0 && !l.suspended){
                 actions.push(ParkingMapPin.link('Chỉ đường',mapHref));
-                if(!reason(l))actions.push(ParkingMapPin.button('Giữ một suất',()=>start(l)));
+                if(dev && !status)actions.push(ParkingMapPin.button('Đặt chỗ',()=>start(l)));
             }
             if(l.map && l.open && !l.suspended)actions.push(ParkingMapPin.link('Sơ đồ 2D/3D','/Home/IndoorMap/'+l.id+'?view=3d'));
-            const signature=JSON.stringify([l.name,l.address,l.open,l.suspended,l.verified,l.free,l.used,l.totalSlots,l.statusReason,l.price,l.unit,l.route,reason(l),l.map,mapHref]);
-            const existing=homeMarkers.get(l.id);
             if(existing){
-                if(existing.signature!==signature){
-                    existing.signature=signature;
-                    existing.marker.setIcon(ParkingMapPin.icon(l)).setPopupContent(ParkingMapPin.popup(l,actions));
-                }
+                existing.signature=signature;
+                existing.marker.setIcon(ParkingMapPin.icon(l)).setPopupContent(ParkingMapPin.popup(l,actions));
             }else{
                 const marker=L.marker([l.lat,l.lng],{icon:ParkingMapPin.icon(l),title:l.name,riseOnHover:true}).addTo(markerGroup)
                     .bindPopup(ParkingMapPin.popup(l,actions),{maxWidth:280,autoPanPaddingTopLeft:L.point(15,105),autoPanPaddingBottomRight:L.point(15,25)});
@@ -289,29 +294,37 @@ async function refresh(){
         const data=await res.json();
         if(version!==refreshVersion)return false;
         const changed=data.length!==lots.length || data.some((v,i)=>v.id!==lots[i].id || v.revision!==lots[i].revision);
-        if(changed && !panel.open){
+        if(changed && !panel.open && !$('suggestion-text')?.value && !$('suggestion-email')?.value){
             try{sessionStorage.setItem('parking-search',JSON.stringify([$('search').value,$('order').value,mode,stay.value]))}catch{}
             location.reload();
             return;
         }
-        if(changed && data.some(v=>lots.some(l=>l.id===v.id && l.revision!==v.revision))){
+        if(changed && data.some(v=>byId.has(v.id) && byId.get(v.id).revision!==v.revision)){
             clearTimeout(quoteTimer);
             quoteRequest?.abort();
             quoteMessage='Thông tin bãi đã đổi. Đóng cửa sổ để xem giá mới.';
             for(const l of lots)l.total=null;
             updateDialogQuote();
         }
+        const capacity=new Map(data.map(v=>[v.id,v]));
         const reopened=[];
+        let needsRender=changed;
         for(const l of lots){
-            const found=data.find(v=>v.id===l.id);
+            const found=capacity.get(l.id);
             if(found && found.revision===l.revision){
-                if(!found.accepting){l.route=null;l.error=''}
-                if(found.accepting && !l.accepting && !l.route && pins.includes(l) && (mode==='gps'||mode==='demo'&&l.sample))reopened.push(l);
+                if(!found.accepting && (l.route || l.error)){
+                    l.route=null;l.error='';needsRender=true;
+                }
+                if(found.accepting && !l.accepting && !l.route && pinned.has(l) && (mode==='gps'||mode==='demo'&&l.sample))reopened.push(l);
                 const {total:totalSlots,...cap}=found;
-                Object.assign(l,cap,{totalSlots,hidden:false});
+                if(l.hidden || l.totalSlots!==totalSlots || Object.keys(cap).some(k=>l[k]!==cap[k])){
+                    needsRender=true;
+                    Object.assign(l,cap,{totalSlots,hidden:false});
+                }
             }
             else Object.assign(l,{free:0,accepting:false,route:null,verified:false,hidden:true,label:'Tạm ngừng nhận xe'});
         }
+        if(!needsRender && !reopened.length)return true;
         if(reopened.length && routeSummary!==null){
             const batch=generation;
             for(const lot of reopened){
@@ -341,7 +354,7 @@ $('source').after(retryLocation);
 function updateModeButtons(){
     const gpsBtn=$('gps'), demoBtn=$('demo');
     if(gpsBtn){
-        gpsBtn.lastChild.textContent=locating?' Hủy định vị':mode==='gps'?' Hủy vị trí xe':' Dùng vị trí xe';
+        gpsBtn.lastChild.textContent=locating?' Hủy định vị':mode==='gps'?' Hủy vị trí xe':' Tìm bãi gần tôi';
         gpsBtn.classList.toggle('btn-primary',mode!=='demo');
         gpsBtn.classList.toggle('btn-outline-primary',mode==='demo');
     }
@@ -367,15 +380,17 @@ async function routeFor(l,signal){
     const route=await post('/Booking/Estimate',{lotId:l.id,...locationFields},true,null,signal);
     if(![route.meters,route.seconds,route.minutes].every(n=>Number.isSafeInteger(n) && n>=0)
         || typeof route.open!=='boolean' || route.demo!==locationFields.demo
-        || (route.minutes && (route.minutes<10 || route.minutes>20 || route.meters>5000 || route.seconds>900)))
+        || (route.minutes && (route.minutes<10 || route.minutes>20 || route.meters>Number(rules.maxMeters) || route.seconds>Number(rules.maxSeconds))))
         throw Error('Dữ liệu tuyến không hợp lệ. Hãy thử lại.');
     return route;
 }
 async function estimate(demo,coords,targetId){
+    requestedLot=targetId;
     gpsError='';
     routeSummary=null;
     routeBatch?.abort();
     routeBatch=new AbortController();
+    $('results').setAttribute('aria-busy','true');
     const {signal}=routeBatch;
     const batch=++generation;
     mode=demo?'demo':'gps';gpsAccuracy=demo?null:coords.accuracy;
@@ -383,12 +398,11 @@ async function estimate(demo,coords,targetId){
     updateModeButtons();
     setUserPin(demo?null:coords);
     locationFields=demo?{demo:true}:{demo:false,lat:coords.latitude,lng:coords.longitude};
-    const hasSample=pins.some(l=>l.unverified);
     const guide=document.getElementById('choose-origin');
     const precise=demo || ParkingGeo.precise(coords);
     guide.hidden=precise;
     guide.href=demo?'/Home/Map':'/Home/Map#lat='+coords.latitude+'&lng='+coords.longitude+(Number.isFinite(coords.accuracy)?'&accuracy='+coords.accuracy:'');
-    $('source').textContent=demo?'':(precise?`GPS ±${Math.ceil(coords.accuracy)} m · Lộ trình ước tính`:ParkingGeo.warning(coords)+' Lộ trình chỉ mang tính ước tính.')+(hasSample?' · Tọa độ cổng chưa được xác minh thực địa.':'.');
+    $('source').textContent=demo?'':precise?`GPS ±${Math.ceil(coords.accuracy)} m`:ParkingGeo.warning(coords);
     for(const l of lots){l.route=null;l.error='Đang tính lộ trình…'}
     const queue=pins.filter(l=>!l.hidden && !l.suspended && l.open && l.verified && l.free>0 && (!l.sample || $('demo')));
     // Straight-line distance is only a priority hint, never a basis for a hold.
@@ -414,8 +428,10 @@ async function estimate(demo,coords,targetId){
             l.error=e instanceof TypeError?'Mất kết nối. Kiểm tra mạng và thử lại.':e.message;
         }
         render();
+        if(dev && l.id===targetId && !panel.open && !reason(l))start(l);
     }
     if(batch!==generation)return;
+    $('results').setAttribute('aria-busy','false');
     routeSummary=source;
     retryLocation.hidden=demo;
     render();
@@ -433,6 +449,8 @@ function requestVehicleLocation(onSuccess,onError,requestId){
     },{enableHighAccuracy:true,timeout:8000,maximumAge:0});
 }
 function clearLocation(){
+    $('results').setAttribute('aria-busy','false');
+    requestedLot=null;
     gpsError='';
     locating=false;
     retryLocation.hidden=true;
@@ -452,6 +470,8 @@ $('gps').onclick=()=>{
 };
 function requestGps(targetId){
     clearLocation();
+    requestedLot=targetId;
+    pinnedLot=targetId;
     const reqBatch=generation;
     const fail=err=>{
         if(reqBatch!==generation)return;
@@ -472,7 +492,7 @@ function requestGps(targetId){
     };
     locating=true;updateModeButtons();
     render();
-    $('source').textContent='Đang lấy vị trí xe. Tọa độ được gửi tới OSRM để tính đường lái xe.';
+    $('source').textContent='Đang lấy vị trí xe để tính đường đến bãi…';
     requestVehicleLocation(p=>{
         if(reqBatch!==generation)return;
         locating=false;updateModeButtons();
@@ -516,7 +536,7 @@ function chooseLot(lot){
     $('lot-'+lot.id)?.scrollIntoView({block:'nearest'});
 }
 function showMatches(){
-    if(!search.value.trim() || document.activeElement!==search)return closeMatches();
+    if(!matches.length || !search.value.trim() || document.activeElement!==search)return closeMatches();
     const active=options.children[highlighted]?.id;
     options.replaceChildren();
     for(const lot of matches){
@@ -527,12 +547,11 @@ function showMatches(){
         item.onclick=()=>chooseLot(lot);
         options.append(item);
     }
-    $('no-lot').hidden=matches.length>0;
     suggestions.hidden=false;
     search.setAttribute('aria-expanded','true');
     highlight(active?matches.findIndex(l=>'suggestion-'+l.id===active):-1);
 }
-search.oninput=()=>{closeMatches();focusId=0;render();showMatches()};
+search.oninput=()=>{pinnedLot=null;closeMatches();focusId=0;render();showMatches()};
 search.onfocus=showMatches;
 search.onclick=showMatches;
 search.onblur=closeMatches;
@@ -558,8 +577,12 @@ viewMap.onclick=()=>{
     if(visible && map){map.invalidateSize();fitLots(userMarker?.getLatLng())}
 };
 if(map)new ResizeObserver(()=>map.invalidateSize()).observe($('parking-map'));
-$('order').onchange=render;
+$('order').onchange=()=>{pinnedLot=null;render()};
+const cooldowns=new Map();
+let otpTimer,paymentTimer;
 function open(title){
+    clearTimeout(paymentTimer);
+    clearInterval(otpTimer);
     clearInterval(clock);content.replaceChildren();$('feedback').textContent='';$('panel-title').textContent=title;
     if(!panel.open)panel.showModal();
     $('panel-title').focus();
@@ -573,7 +596,8 @@ function forget(){
 }
 let previousFocus,previousLot;
 panel.onclose=()=>{
-    forget();clearInterval(clock);content.replaceChildren();
+    clearTimeout(paymentTimer);
+    forget();clearInterval(clock);clearInterval(otpTimer);content.replaceChildren();
     if(previousFocus?.isConnected && previousFocus!==document.body)previousFocus.focus();
     else if(previousLot)($(previousLot)?.querySelector('.btn-primary') || $('search')).focus({preventScroll:true});
     refresh();
@@ -604,7 +628,7 @@ async function alternatives(original,request,message){
         status.textContent='Chưa cập nhật được số chỗ. Kiểm tra kết nối rồi thử lại.';
         retry();return;
     }
-    const candidates=lots.filter(l=>l!==original && !l.hidden && l.accepting && pins.includes(l) && (!request.demo || l.sample))
+    const candidates=lots.filter(l=>l!==original && !l.hidden && l.accepting && pinned.has(l) && (!request.demo || l.sample))
         .sort((a,b)=>(a.route?.seconds??Infinity)-(b.route?.seconds??Infinity));
     const choices=[];
     for(const lot of candidates){
@@ -626,7 +650,7 @@ async function alternatives(original,request,message){
         status.textContent='Chưa có bãi khác đủ điều kiện. Đóng cửa sổ để xem lại bản đồ hoặc thử lại.';
         retry();return;
     }
-    status.textContent='Chưa giữ suất mới. Chọn bãi rồi nhận OTP mới. Hai lần gửi mã cách nhau ít nhất 30 giây.';
+    status.textContent='Chưa giữ suất mới. Chọn bãi rồi nhận OTP mới. Hai lần gửi mã cách nhau ít nhất '+rules.resendSeconds+' giây.';
     for(const lot of choices){
         const option=btn('Chọn '+lot.name,async()=>{
             if(!await refresh() || !active() || lot.hidden || reason(lot)){
@@ -643,9 +667,10 @@ async function alternatives(original,request,message){
 function start(l,fees=false,details=null){
     if(!panel.open)previousFocus=document.activeElement;
     previousLot=l?'lot-'+l.id:null;
-    open(fees?'Tra phí và thanh toán':l?'Giữ một suất':'Tìm suất đã đặt');
+    open(fees?'Tra phí và thanh toán':l?'Đặt chỗ':'Tìm suất đã đặt');
     if(fees)content.append(make('p','Dùng số điện thoại của lượt gửi. Nếu chưa đăng ký số, thanh toán tại cổng.'));
-    if(l)content.append(make('strong',l.name),make('p',(mode==='demo'?'Mô phỏng · ':l.sample?'Cổng vị trí mẫu · ':'')+(depositAvailable(l)?'Cọc mô phỏng 10.000đ · giữ 30 phút kể từ khi xác nhận. Hủy trước hạn hoàn cọc, quá hạn không đến mất cọc. Khi xe vào, tiền cọc trừ vào phí. Chưa trừ suất lúc chờ OTP.':'Giữ '+l.route.minutes+' phút sau khi xác nhận. Chưa trừ suất trong lúc chờ OTP.')));
+    if(l)content.append(make('strong',l.name));
+    const deposit=depositAvailable(l)?money(l.route.depositAmount):null;
     if(l){
         const minutes=field('Thời gian dự kiến (phút)','60','number');
         minutes.min=stay.min;minutes.max=stay.max;minutes.value=stay.value;
@@ -654,12 +679,17 @@ function start(l,fees=false,details=null){
         minutes.oninput=()=>{stay.value=minutes.value;changeStay()};
         content.append(result);updateDialogQuote();
     }
-    const plate=(l||fees)?field('Biển ô tô · 2 số, 1 chữ, 5 số','37A12345'):null;
+    const plate=(l||fees)?field('Biển số ô tô','37A12345'):null;
+    if(plate)plate.addEventListener('blur',()=>{
+        if(!ParkingInputs.plate(plate.value))plate.value=plate.value.toUpperCase().replace(/[ .-]/g,'').replace(/^(...)(...)(..)$/, '$1-$2.$3');
+    });
     const phone=field('Số điện thoại','Số di động 10 chữ số','tel');
+    phone.autocomplete='tel';
     if(details){plate.value=details.plate;phone.value=details.phone}
     const checkPlate=plate ? ParkingInputs.bind(plate,ParkingInputs.plate) : ()=>true;
     const checkPhone=ParkingInputs.bind(phone,ParkingInputs.phone);
     function validDetails(){
+        if(l && !stay.checkValidity()){content.querySelector('input[type="number"]').reportValidity();return false}
         if(!checkPlate()){plate.focus();return false}
         if(!checkPhone()){phone.focus();return false}
         return true;
@@ -667,31 +697,55 @@ function start(l,fees=false,details=null){
     (plate||phone).focus();
     const id=crypto.randomUUID();
     const values=()=>({requestId:id,recover:!l,phone:phone.value.trim(),plate:plate?.value.trim(),lotId:l?.id||0,revision:l?.revision,minutes:l?.route?.minutes||0,depositConfirmed:depositAvailable(l),...locationFields});
-    const hint=make('p','','alert alert-info');hint.hidden=true;
+    const hint=make('p','','alert alert-info mb-0');hint.hidden=true;
+    const phoneKey=()=>phone.value.replace(/[ .-]/g,'').replace(/^\+84/,'0');
+    function updateResend(){
+        const remaining=Math.ceil(((cooldowns.get(phoneKey())||0)-Date.now())/1000);
+        send.dataset.cooling=String(remaining>0);
+        send.disabled=remaining>0;
+        send.textContent=remaining>0?'Gửi lại sau '+remaining+' giây':hint.hidden?'Nhận OTP':'Gửi lại OTP';
+        if(remaining<=0)clearInterval(otpTimer);
+    }
+    function resetCooldown(){
+        clearInterval(otpTimer);
+        updateResend();
+        if(send.disabled)otpTimer=setInterval(updateResend,1000);
+    }
     const send=btn('Nhận OTP',async()=>{
         if(!validDetails())return;
         const request=values();
         const data=await post(fees?'/api/public/otp':'/Booking/Otp',request,true);
         if(!send.isConnected || phone.value.trim()!==request.phone || plate?.value.trim()!==request.plate)return;
-        send.textContent='Gửi lại OTP';hint.hidden=false;
+        hint.hidden=false;
+        pin.value='';
+        pin.parentElement.hidden=action.hidden=false;
+        if(terms)terms.hidden=false;
+        const key=phoneKey();
+        setTimeout(()=>cooldowns.delete(key),rules.resendSeconds*1000);
+        cooldowns.set(key,Date.now()+rules.resendSeconds*1000);
+        resetCooldown();
         hint.textContent=data.demoPin?'OTP mô phỏng · '+data.demoPin+' · Không gửi SMS':'Đã gửi OTP.';
         action.disabled=false;pin.focus();
     },'btn btn-outline-primary');
     content.append(send,hint);
-    const pin=field('OTP · hiệu lực 3 phút','6 chữ số');pin.inputMode='numeric';
+    resetCooldown();
+    const pin=field('OTP · hiệu lực '+rules.otpMinutes+' phút','6 chữ số');
+    pin.inputMode='numeric';pin.autocomplete='one-time-code';pin.parentElement.hidden=true;
+    const terms=deposit?make('p','Cọc mô phỏng '+deposit+' · Giữ '+l.route.holdMinutes+' phút. Cọc được trừ vào phí, hoàn khi hủy trước hạn hoặc bãi tạm đóng. Quá hạn không đến sẽ mất cọc.','small mb-0'):null;
+    if(terms){terms.hidden=true;content.append(terms)}
     const checkPin=ParkingInputs.bind(pin,ParkingInputs.otp);
-    const action=btn(fees?'Xác minh và xem phí':l?(depositAvailable(l)?'Xác nhận giữ chỗ và cọc 10.000đ (mô phỏng)':'Xác nhận giữ chỗ'):'Xem suất của tôi',async()=>{
+    const action=btn(fees?'Xác minh và xem phí':l?(deposit?'Xác nhận giữ chỗ và cọc '+deposit:'Xác nhận giữ chỗ'):'Xem suất của tôi',async()=>{
         if(!validDetails())return;
         if(!checkPin()){pin.focus();return}
         if(fees){
             const data=await post('/api/public/verify',{...values(),pin:pin.value.trim()},true);
             if(!panel.open||!action.isConnected)return;
-            activeGrant=data.grant;grantDeadline=Date.now()+600000;
+            activeGrant=data.grant;grantDeadline=Date.now()+rules.viewMinutes*60000;
             await lookup(activeGrant);
             return;
         }
         const request={...values(),pin:pin.value.trim()};
-        const controls=[phone,plate,pin,send].filter(Boolean);
+        const controls=[phone,plate,pin,send].filter(el=>el && !el.disabled);
         controls.forEach(el=>el.disabled=true);
         let rows;
         try{
@@ -706,11 +760,13 @@ function start(l,fees=false,details=null){
         }
         if(panel.open && action.isConnected)receipts(rows);
     });
-    action.disabled=true;content.append(action);
+    action.hidden=action.disabled=true;content.append(action);
     for(const input of [phone,plate].filter(Boolean)){
         input.addEventListener('input',()=>{
             action.disabled=true;hint.hidden=true;pin.value='';
-            send.textContent='Nhận OTP';
+            pin.parentElement.hidden=action.hidden=true;
+            if(terms)terms.hidden=true;
+            resetCooldown();
         });
     }
 }
@@ -764,21 +820,41 @@ async function lookup(grant){
     output.append(make('strong',d.lotName),make('p',d.address),
         make('p',d.plate+' · '+(d.status==='PAID'?(d.amountDue>0?'Cần trả bổ sung':'Đã thanh toán, chờ ra cổng'):'Đang gửi')),
         make('p','Vào '+new Date(d.checkInAt).toLocaleString('vi-VN')+' · '+d.minutes+' phút'),
-        ...(d.pricePerUnit!=null?[make('small',`${d.pricingVersion>=1?'Giá lúc vào · trừ '+d.graceMinutes+' phút đầu trước khi làm tròn':'Giá lượt cũ · quá '+d.graceMinutes+' phút tính từ lúc vào'} · ${money(d.pricePerUnit)} / ${d.unitMinutes} phút`+(d.maxDailyPrice?` · trần ${money(d.maxDailyPrice)}/24h`:''))]:[]),
-        ...(d.depositCredit>0?[make('p','Tiền cọc đã trừ vào phí: '+money(d.depositCredit))]:[]),
-        make('p','Đã trả '+money(d.amountPaid)),make('h2','Cần thanh toán '+money(d.amountDue)));
+        make('small',money(d.pricePerUnit)+' / '+d.unitMinutes+' phút'+
+            (d.graceMinutes>0?(d.pricingVersion>=1?' · Miễn ':' · Tính từ lúc vào nếu quá ')+d.graceMinutes+' phút':'')+
+            (d.maxDailyPrice?' · Trần '+money(d.maxDailyPrice)+'/24h':'')));
+    const line=(label,amount)=>{
+        const row=make('div','','d-flex justify-content-between gap-2');
+        row.append(make('span',label),make('strong',money(amount)));
+        output.append(row);
+    };
+    line('Tổng phí gửi xe',d.amountPaid+d.amountDue);
+    if(d.depositCredit>0)line('Đã trừ từ tiền cọc',d.depositCredit);
+    if(d.amountPaid>d.depositCredit)line('Đã trả ngoài cọc',d.amountPaid-d.depositCredit);
+    output.append(make('h2','Cần thanh toán '+money(d.amountDue),'sp-h2 border-top pt-2'));
     if(d.slotId && d.lotSuspended)output.append(make('p','Ô '+d.slot+(d.outdoorSingleLevel?'':' · Tầng '+d.floor)));
     if(d.slotId && !d.lotSuspended)output.append(link((d.outdoorSingleLevel?'Ô đã xác nhận ':'Đường đến ô ')+d.slot+(d.outdoorSingleLevel?'':' · Tầng '+d.floor),'/Home/IndoorMap/'+d.parkingLotId+'?slot='+d.slotId));
-    if(d.amountDue>0 && dev)output.append(btn('Lấy báo giá 5 phút',async()=>{
+    if(d.amountDue>0 && dev)output.append(btn('Lấy báo giá '+rules.quoteMinutes+' phút',async()=>{
         const q=await post('/api/payments/quote',{},false,grant);
+        if(!panel.open || activeGrant!==grant || !output.isConnected)return;
+        if(q.amount!==d.amountDue){
+            await lookup(grant);
+            if(activeGrant===grant)$('feedback').textContent='Phí đã thay đổi. Vui lòng kiểm tra lại số tiền.';
+            return;
+        }
         const pay=btn('Thanh toán mô phỏng '+money(q.amount)+' trước '+time(q.until),async()=>{
             await post('/api/payments/demo',{paymentRef:q.paymentRef},false,grant);
             await lookup(grant);
         });
         output.querySelector('button').replaceWith(pay);
+        paymentTimer=setTimeout(()=>{
+            if(!pay.isConnected || activeGrant!==grant)return;
+            pay.replaceWith(btn('Báo giá hết hạn · Cập nhật phí',()=>lookup(grant),'btn btn-outline-primary'));
+        },Math.max(0,new Date(q.until).getTime()-Date.now()));
     },'btn btn-outline-primary'));
-    if(!d.amountDue)output.append(make('p','Hãy tới cổng để nhân viên đối chiếu xe trước khi ra.'));
-    output.append(make('p','Quyền xem tối đa 10 phút. Đóng cửa sổ để kết thúc.'));
+    if(!d.amountDue)output.append(make('p',d.exitUntil?
+        'Ra cổng trước '+new Date(d.exitUntil).toLocaleString('vi-VN')+' để tránh phát sinh thêm phí.':
+        'Hãy tới cổng để nhân viên đối chiếu xe trước khi ra.','alert alert-success mb-0'));
     content.append(output);
     clearTimeout(clock);
     clock=setTimeout(()=>{if(activeGrant===grant)panel.close()},Math.max(0,grantDeadline-Date.now()));
@@ -796,9 +872,12 @@ try{
         stay.value=filters[3]??'60';
     }
 }catch{}
-if(stay.value!=='60')changeStay();
+if(stay.value!==stay.defaultValue)changeStay();
 render();
-if(focusId){const lot=lots.find(l=>l.id===focusId);if(lot)selectLot(lot)}
+if(focusId && map && $('map-box').offsetWidth){
+    const selected=pins.find(l=>l.id===focusId);
+    if(selected)map.setView([selected.lat,selected.lng],16);
+}
 const initPanel=new URLSearchParams(location.search).get('panel');
 if(initPanel==='lookup')start(null);
 else if(initPanel==='pay')start(null,true);
