@@ -52,7 +52,7 @@ public record BillingLedger(
     int AdminAdjustmentCount,
     List<PlanLedgerStatus> PlanStatuses);
 
-public class ReportingService(AppDbContext db)
+public partial class ReportingService(AppDbContext db)
 {
     public async Task<RevenueSummary> GetParkingRevenueAsync(IReadOnlyCollection<int> lotIds, DateTime now)
     {

@@ -28,6 +28,7 @@ public class AdminController : Controller
     [HttpGet]
     public async Task<IActionResult> Index()
     {
+        ViewBag.UnstaffedNames = await _context.ParkingLots.UnstaffedNamesAsync(_context.Users);
         var allLots = await _context.ParkingLots.AsNoTracking()
             .Include(l => l.Owner)
             .OrderByDescending(l => l.CreatedAt)
@@ -38,8 +39,10 @@ public class AdminController : Controller
         ViewBag.TotalLots = allLotIds.Count;
         ViewBag.PendingLotsCount = allLots.Count(l => l.Status == ParkingLotStatuses.Pending);
         ViewBag.PendingLots = allLots.Where(l => l.Status == ParkingLotStatuses.Pending).Take(5).ToList();
-        ViewBag.TotalUsers = await _context.Users.AsNoTracking().CountAsync();
-        ViewBag.ActiveUsersCount = await _context.Users.AsNoTracking().CountAsync(u => u.IsActive);
+        var userCounts = await _context.Users.GroupBy(u => u.IsActive)
+            .Select(g => new { Active = g.Key, Count = g.Count() }).ToListAsync();
+        ViewBag.TotalUsers = userCounts.Sum(g => g.Count);
+        ViewBag.ActiveUsersCount = userCounts.Where(g => g.Active).Sum(g => g.Count);
         ViewBag.RecentUsers = await _context.Users.AsNoTracking()
             .Include(u => u.AssignedParkingLot)
             .Include(u => u.OwnedParkingLots)
@@ -68,18 +71,25 @@ public class AdminController : Controller
             .Where(l => l.Status == ParkingLotStatuses.Approved || l.Status == ParkingLotStatuses.Suspended)
             .WithCapacity()
             .ToListAsync();
-        var capStates = approvedCapLots.Select(l => Availability.For(l, DateTime.UtcNow)).ToList();
+        var utcNow = DateTime.UtcNow;
+        var localNow = utcNow.ToLocalTime();
+        var capStates = approvedCapLots.Select(l => Availability.For(l, utcNow)).ToList();
         ViewBag.TotalCap = capStates.Sum(s => s.Total);
         ViewBag.TotalFree = capStates.Sum(s => s.Free);
         ViewBag.TotalUsed = capStates.Sum(s => s.Total - s.Free);
         ViewBag.TotalBlocked = capStates.Sum(s => s.Blocked);
         ViewBag.TotalHeld = capStates.Sum(s => s.Held);
         ViewBag.TotalInside = capStates.Sum(s => s.Inside);
-        ViewBag.TotalBookable = approvedCapLots.Where(l => l.Status == ParkingLotStatuses.Approved && Availability.Open(l.OpenHours, DateTime.Now)).Sum(l => { var st=Availability.For(l,DateTime.UtcNow); return st.Verified ? st.Free : 0; });
+        ViewBag.TotalBookable = approvedCapLots.Zip(capStates)
+            .Where(pair => pair.Second.Verified && pair.First.Status == ParkingLotStatuses.Approved
+                && Availability.Open(pair.First.OpenHours, localNow))
+            .Sum(pair => pair.Second.Free);
 
-        ViewBag.TotalSessions = await _context.ParkingSessions.AsNoTracking().CountAsync();
-        ViewBag.ActiveParkingCount = await _context.ParkingSessions.AsNoTracking()
-            .CountAsync(s => s.Status == SessionStatuses.Parking || s.Status == SessionStatuses.Paid);
+        var sessions = await _context.ParkingSessions.GroupBy(s => s.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count() }).ToListAsync();
+        ViewBag.TotalSessions = sessions.Sum(g => g.Count);
+        ViewBag.ActiveParkingCount = sessions.Where(g => g.Status == SessionStatuses.Parking || g.Status == SessionStatuses.Paid)
+            .Sum(g => g.Count);
         ViewBag.TodayRevenue = rev.TodayRevenue;
         ViewBag.TotalRevenue = rev.TotalVerifiedRevenue;
         ViewBag.SimulatedPlanRevenue = await _context.ServiceRenewals.AsNoTracking()

@@ -1,0 +1,22 @@
+@using SmartParking.Models
+@model List<string>
+@if (Model.Count > 0)
+{
+    var admin = User.IsInRole(UserRoles.Admin);
+    <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 px-3 mb-3">
+        @if (Model.Count == 1)
+        {
+            <span><strong>@Model[0]</strong> chưa được phân công nhân viên trực cổng.</span>
+        }
+        else
+        {
+            <details>
+                <summary>@Model.Count bãi chưa được phân công nhân viên trực cổng</summary>
+                <ul class="mb-0 mt-2">
+                    @foreach (var name in Model) { <li>@name</li> }
+                </ul>
+            </details>
+        }
+        <a asp-action="@(admin ? "Users" : "Staff")" class="btn btn-sm btn-outline-dark bg-white">Xem phân công</a>
+    </div>
+}

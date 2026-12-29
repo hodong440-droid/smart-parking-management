@@ -20,9 +20,9 @@ public record UsageDay(DateTime Day, DateTime Until, int? Selected, List<LotUsag
 public sealed class OccupancyReport(AppDbContext db)
 {
     // Sessions use legacy Vietnam wall time. Capacity events use UTC.
-    public async Task<UsageDay?> GetAsync(int ownerId, int? lotId, DateTime day, DateTime now, CancellationToken ct)
+    public async Task<UsageDay?> GetAsync(IQueryable<ParkingLot> scope, int? lotId, DateTime day, DateTime now, CancellationToken ct)
     {
-        var options = await db.ParkingLots.AsNoTracking().Where(l => l.OwnerId == ownerId &&
+        var options = await scope.Where(l =>
                 (l.Status == ParkingLotStatuses.Approved || l.Status == ParkingLotStatuses.Suspended))
             .OrderBy(l => l.Name).Select(l => new { l.Id, l.Name }).ToListAsync(ct);
         var selected = options.Where(l => lotId == null || l.Id == lotId).ToList();

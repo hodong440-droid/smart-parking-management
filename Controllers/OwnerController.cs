@@ -36,7 +36,7 @@ public class OwnerController : Controller
         var now = PlanExpiry.Now;
         var day = date?.ToDateTime(TimeOnly.MinValue) ?? now.Date;
         if (!ModelState.IsValid || day > now.Date || day < new DateTime(1753, 1, 1)) return BadRequest();
-        var model = await report.GetAsync(CurrentUserId, lotId, day, now, ct);
+        var model = await report.GetAsync(DashboardLots.For(_context, User), lotId, day, now, ct);
         return model == null ? NotFound() : View(model);
     }
 
@@ -71,6 +71,7 @@ public class OwnerController : Controller
         var scopedLots = lotId.HasValue ? lots.Where(l => l.Id == lotId.Value).ToList() : lots;
         var lotIds = scopedLots.Select(l => l.Id).ToList();
 
+        ViewBag.UnstaffedNames = await _context.ParkingLots.Where(l => lotIds.Contains(l.Id)).UnstaffedNamesAsync(_context.Users);
         ViewBag.HoldReviews = await (
             from incident in _context.Incidents.AsNoTracking()
             join hold in _context.Reservations on incident.TargetId equals hold.Id

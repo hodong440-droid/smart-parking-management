@@ -17,6 +17,9 @@
         ("Admin", "Index", "grid-1x2", "Tổng quan quản trị"),
         ("Admin", "Lots", "buildings", "Bãi đỗ & Hồ sơ duyệt"),
         ("Admin", "Users", "people", "Tài khoản & Phân quyền"),
+        ("Security", "Index", "shield-lock", "Bảo mật"),
+        ("Reports", "Index", "graph-up", "Báo cáo doanh thu"),
+        ("Reports", "Occupancy", "clock-history", "Công suất theo giờ"),
         ("Reservations", "Index", "calendar-check", "Đặt chỗ & Cọc"),
         ("Admin", "ServicePlans", "layers", "Gói dịch vụ"),
         ("Audit", "Index", "journal-text", "Nhật ký hệ thống")
@@ -24,6 +27,7 @@
         ("Owner", "Index", "bar-chart-line", "Tổng quan bãi"),
         ("Owner", "Infrastructure", "buildings", "Hạ tầng & Sức chứa"),
         ("Owner", "Staff", "people", "Nhân viên & Ca trực"),
+        ("Reports", "Index", "graph-up", "Báo cáo doanh thu"),
         ("Owner", "Occupancy", "clock-history", "Công suất theo giờ"),
         ("Owner", "Billing", "credit-card", "Đối soát & Gia hạn gói"),
         ("Visits", "Index", "car-front", "Lịch sử gửi xe"),
@@ -94,7 +98,8 @@
         </a>
     </nav>
     <div class="desk-bottom">
-        <a href="/"><i class="bi bi-map" aria-hidden="true"></i><span>Bản đồ công khai</span></a>
+        <a href="/Home/Guide?role=@(admin ? "admin" : owner ? "owner" : "staff")"><i class="bi bi-book" aria-hidden="true"></i><span>Hướng dẫn</span></a>
+        <a href="/Home/Map"><i class="bi bi-map" aria-hidden="true"></i><span>Bản đồ công khai</span></a>
         <a href="/Account/Profile" aria-current="@(controller == "Account" ? "page" : null)">
             <i class="bi bi-person-gear" aria-hidden="true"></i><span>Hồ sơ &amp; Mật khẩu</span>
         </a>

@@ -1,13 +1,8 @@
 @model IEnumerable<SmartParking.Models.ParkingLot>
 @using SmartParking.Models
 @using System.Text.Json
-@inject SmartParking.Data.AppDbContext OwnerDashDb
 @{
     var selectedLotId = ViewBag.SelectedLotId as int?;
-    var ownerUnstaffed = Model
-        .Where(l => (!selectedLotId.HasValue || l.Id == selectedLotId.Value) && l.Status == ParkingLotStatuses.Approved && !OwnerDashDb.Users.Any(u => u.Role == UserRoles.Staff && u.IsActive && u.ParkingLotId == l.Id))
-        .Select(l => l.Name)
-        .ToList();
     ViewData["Title"] = "Tổng quan chủ bãi";
     var lots = Model.ToList();
     var todayRevenue = (decimal)(ViewBag.TodayRevenue ?? 0m);
@@ -61,13 +56,7 @@
     </div>
 </header>
 
-@if (ownerUnstaffed.Count > 0)
-{
-    <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 px-3 mb-3" role="status">
-        <span class="small"><strong>Lưu ý:</strong> @ownerUnstaffed.Count bãi chưa có nhân viên trực cổng (@string.Join(", ", ownerUnstaffed)).</span>
-        <a asp-action="Staff" class="btn btn-sm btn-outline-dark bg-white">Nhân viên &amp; Ca trực</a>
-    </div>
-}
+<partial name="_StaffingAlert" model="((List<string>)ViewBag.UnstaffedNames)" />
 
 @if (ViewBag.HoldReviews is List<SmartParking.Controllers.OwnerController.HoldReview> reviews && reviews.Count > 0)
 {
@@ -103,7 +92,7 @@
                         <input required class="form-control form-control-sm" name="conclusion" minlength="3" maxlength="160"
                                aria-label="Lý do đối chiếu @item.Plate" placeholder="Ghi kết quả xác minh tại cổng" />
                     </div>
-                    <div class="col-md-2"><button class="btn btn-primary btn-sm w-100">Xác nhận</button></div>
+                    <div class="col-md-2"><button class="btn btn-primary btn-sm w-100">Lưu kết quả</button></div>
                 </div>
             </form>
         }
@@ -160,6 +149,7 @@
                     <h2 class="sp-h2 mb-0">Biểu đồ doanh thu &amp; Lưu lượng 7 ngày gần nhất</h2>
                     <p class="sp-body-sm mb-0">Tổng 7 ngày: <strong class="sp-mono text-dark">@chartValues.Sum().ToString("N0")đ</strong> &bull; <strong class="sp-mono">@chartCounts.Sum() lượt vào</strong></p>
                 </div>
+                <a class="btn btn-outline-secondary btn-sm" asp-controller="Reports" asp-action="Index" asp-route-lotId="@selectedLotId">Xem báo cáo</a>
                 <div class="d-flex align-items-center gap-3 small">
                     <span class="d-inline-flex align-items-center gap-1"><span class="rounded-1 d-inline-block" style="width:12px;height:12px;background:#1d4ed8;"></span> Doanh thu (VNĐ)</span>
                     <span class="d-inline-flex align-items-center gap-1"><span class="rounded-1 d-inline-block" style="width:12px;height:12px;background:#006a61;"></span> Lượt xe vào</span>

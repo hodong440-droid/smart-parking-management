@@ -1,11 +1,6 @@
 @using System.Text.Json
 @using SmartParking.Models
-@inject SmartParking.Data.AppDbContext AdminDashDb
 @{
-    var unstaffedLots = AdminDashDb.ParkingLots
-        .Where(l => l.Status == ParkingLotStatuses.Approved && !AdminDashDb.Users.Any(u => u.Role == UserRoles.Staff && u.IsActive && u.ParkingLotId == l.Id))
-        .Select(l => new { l.Id, l.Name })
-        .ToList();
     ViewData["Title"] = "Tổng quan quản trị";
     var totalLots = (int)(ViewBag.TotalLots ?? 0);
     var pendingCount = (int)(ViewBag.PendingLotsCount ?? 0);
@@ -36,13 +31,7 @@
 
 <p id="sync-status" data-dashboard="ADMIN" role="status" class="small text-secondary mb-2" hidden></p>
 
-@if (unstaffedLots.Count > 0)
-{
-    <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 px-3 mb-3" role="status">
-        <span class="small"><strong>Lưu ý:</strong> @unstaffedLots.Count bãi đang mở chưa được phân công nhân viên trực cổng (@string.Join(", ", unstaffedLots.Select(x => x.Name))).</span>
-        <a asp-action="Users" class="btn btn-sm btn-outline-dark bg-white">Xem phân công</a>
-    </div>
-}
+<partial name="_StaffingAlert" model="((List<string>)ViewBag.UnstaffedNames)" />
 
 <!-- 4 Thẻ KPI Quản trị (Stitch DashboardQuanTri) -->
 <section aria-label="Tổng quan quản trị" class="row g-3 mb-4 metrics">
@@ -153,7 +142,7 @@
         <section aria-label="Doanh thu 7 ngày" class="sp-card sp-card-lg">
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
                 <h2 class="sp-h2 mb-0">Doanh thu phí gửi xe 7 ngày gần nhất</h2>
-                <span class="sp-body-sm">Tách riêng sổ gói dịch vụ</span>
+                <a class="btn btn-outline-secondary btn-sm" asp-controller="Reports" asp-action="Index">Xem báo cáo</a>
             </div>
             <canvas id="adminRevenueChart" height="105"></canvas>
         </section>

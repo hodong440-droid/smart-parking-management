@@ -1,0 +1,136 @@
+@model SmartParking.Services.RevenueReport
+@using SmartParking.Services
+@using System.Globalization
+@{
+    ViewData["Title"] = "Báo cáo doanh thu";
+    var vi = CultureInfo.GetCultureInfo("vi-VN");
+    string Money(decimal n) => n.ToString("N0",vi) + " đ";
+    var owner = User.IsInRole(UserRoles.Owner);
+    var date = Model.Date.ToString("yyyy-MM-dd");
+    var fees = Model.Valid.ToList();
+    var total = fees.Sum(f=>f.Fees);
+    var credit = fees.Sum(f=>f.Credit);
+    var missing = Model.Fees.Where(f=>f.Slot<0).ToList();
+    var balance = Model.Balance();
+    var byLot = fees.ToLookup(f=>f.LotId);
+    var bySlot = fees.ToLookup(f=>f.Slot);
+    var slots = Enumerable.Range(0,Model.Slots).ToArray();
+    var amounts = slots.Select(i=>bySlot[i].Sum(f=>f.Fees)).ToArray();
+}
+<header class="desk-heading d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <h1>Báo cáo doanh thu</h1>
+    <a class="btn btn-outline-secondary" asp-action="Index" asp-route-csv="true" asp-route-lotId="@Model.LotId"
+       asp-route-period="@Model.Period" asp-route-date="@date"><i class="bi bi-download" aria-hidden="true"></i> Xuất CSV theo bãi</a>
+</header>
+<section class="sp-card sp-card-lg mb-3" aria-label="Bộ lọc">
+    <form method="get" class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <label class="sp-field-label" for="lotId">Bãi đỗ</label>
+            <select class="form-select" id="lotId" name="lotId">
+                <option value="">Tất cả bãi</option>
+                @foreach (var lot in Model.Options)
+                {
+                    <option value="@lot.Id" selected="@(lot.Id==Model.LotId)">@lot.Name</option>
+                }
+            </select>
+        </div>
+        <div class="col-5 col-md-2">
+            <label class="sp-field-label" for="period">Kỳ báo cáo</label>
+            <select class="form-select" id="period" name="period">
+                <option value="day" selected="@(Model.Period=="day")">Ngày</option>
+                <option value="month" selected="@(Model.Period=="month")">Tháng</option>
+                <option value="year" selected="@(Model.Period=="year")">Năm</option>
+            </select>
+        </div>
+        <div class="col-7 col-md-4">
+            <label class="sp-field-label" for="date">Ngày trong kỳ</label>
+            <input class="form-control" type="date" required min="1753-01-01" max="@PlanExpiry.Now.ToString("yyyy-MM-dd")" name="date" id="date" value="@date">
+        </div>
+        <div class="col-md-2"><button class="btn btn-primary w-100">Xem</button></div>
+    </form>
+</section>
+@if (missing.Count>0)
+{
+    <div class="alert alert-warning">@missing.Sum(f=>f.Count) giao dịch thiếu ngày thu (@Money(missing.Sum(f=>f.Fees))) chưa được tính vào kỳ nào.</div>
+}
+<section class="sp-card sp-card-lg mb-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <h2 class="sp-h2">Phí gửi xe · @Model.Caption</h2>
+            <strong class="fs-3" data-revenue="@total.ToString("0.##",CultureInfo.InvariantCulture)">@Money(total)</strong>
+            <div class="sp-body-sm">@fees.Sum(f=>f.Count) giao dịch · Đã gồm @Money(credit) từ cọc</div>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <a class="btn btn-outline-secondary btn-sm" asp-controller="@(owner?"Owner":"Reports")" asp-action="Occupancy"
+               asp-route-lotId="@Model.LotId" asp-route-date="@date">Công suất &amp; giờ cao điểm · @Model.Date.ToString("dd/MM")</a>
+            @if (owner)
+            {
+                <a class="btn btn-outline-secondary btn-sm" asp-controller="Owner" asp-action="Billing" asp-route-lotId="@Model.LotId"
+                   asp-route-from="@Model.Start.ToString("yyyy-MM-dd")" asp-route-to="@Model.End.AddDays(-1).ToString("yyyy-MM-dd")">Chi tiết giao dịch</a>
+            }
+        </div>
+    </div>
+    @if (fees.Count==0)
+    {
+        <p class="text-secondary mb-0">Chưa có giao dịch thu phí trong kỳ.</p>
+    }
+    else
+    {
+        <div style="height:260px;position:relative"><canvas id="feeChart" aria-label="Phí gửi xe theo thời gian" role="img"></canvas></div>
+        <details class="mt-3">
+            <summary>Xem số liệu theo @(Model.Period=="year"?"tháng":Model.Period=="month"?"ngày":"giờ")</summary>
+            <table class="table mt-2 text-end">
+                <thead><tr><th class="text-start">Thời gian</th><th>Giao dịch</th><th>Phí gửi xe</th></tr></thead>
+                <tbody>
+                @foreach (var i in slots)
+                {
+                    <tr><td class="text-start">@Model.Label(i)</td><td>@bySlot[i].Sum(f=>f.Count)</td><td>@Money(amounts[i])</td></tr>
+                }
+                </tbody>
+            </table>
+        </details>
+    }
+</section>
+<section class="sp-card sp-card-lg mb-3">
+    <h2 class="sp-h2">Đối soát tiền cọc</h2>
+    <dl class="row g-3 mb-0">
+    @foreach (var item in new[] { ("Đầu kỳ",balance.Opening), ("Nhận cọc",balance.Received), ("Trừ vào phí xe",balance.Applied),
+        ("Hoàn khách",balance.Refunded), ("Mất cọc",balance.Forfeited), ("Còn giữ cuối kỳ",balance.Closing) })
+    {
+        <div class="col-6 col-md-4 col-xl-2"><dt class="sp-body-sm">@item.Item1</dt><dd class="fw-bold mb-0">@Money(item.Item2)</dd></div>
+    }
+    </dl>
+    @if (balance.Applied!=credit || balance.Opening+balance.Received!=balance.Applied+balance.Refunded+balance.Forfeited+balance.Closing)
+    {
+        <div class="alert alert-warning mt-3 mb-0">Số liệu cọc chưa khớp. <a asp-controller="Reservations" asp-action="Index" asp-route-lotId="@Model.LotId">Kiểm tra đặt chỗ</a></div>
+    }
+</section>
+@if (Model.LotId==null && Model.Options.Count>0)
+{
+    <section class="sp-card sp-card-lg">
+        <h2 class="sp-h2">Phí gửi xe theo bãi</h2>
+        @foreach (var lot in Model.Options.OrderByDescending(l=>byLot[l.Id].Sum(f=>f.Fees)))
+        {
+            <a asp-action="Index" asp-route-lotId="@lot.Id" asp-route-period="@Model.Period" asp-route-date="@date"
+               class="d-flex flex-wrap gap-2 border-top py-3 justify-content-between text-decoration-none">
+                <span>@lot.Name</span><strong>@Money(byLot[lot.Id].Sum(f=>f.Fees)) <i class="bi bi-chevron-right" aria-hidden="true"></i></strong>
+            </a>
+        }
+    </section>
+}
+@section Scripts {
+    @if (fees.Count>0)
+    {
+        <script src="/lib/chart.js/dist/chart.umd.js"></script>
+        <script>
+            new Chart(document.getElementById('feeChart'), {
+                type:'bar',
+                data:{labels:@Json.Serialize(slots.Select(Model.Label)),datasets:[{
+                    label:'Phí gửi xe (đ)',data:@Json.Serialize(amounts),backgroundColor:'#08796d',borderRadius:5
+                }]},
+                options:{locale:'vi-VN',maintainAspectRatio:false,plugins:{legend:{display:false}},
+                    scales:{y:{beginAtZero:true},x:{grid:{display:false},ticks:{maxRotation:0,autoSkip:true}}}}
+            });
+        </script>
+    }
+}

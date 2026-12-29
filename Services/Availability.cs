@@ -111,6 +111,11 @@ public record Availability(int Total, int Free, int Held, int Inside, int Blocke
 
 public static class LotQuery
 {
+    public static Task<List<string>> UnstaffedNamesAsync(this IQueryable<ParkingLot> lots, IQueryable<User> users) =>
+        lots.Where(l => l.Status == ParkingLotStatuses.Approved &&
+                !users.Any(u => u.Role == UserRoles.Staff && u.IsActive && u.ParkingLotId == l.Id))
+            .OrderBy(l => l.Name).Select(l => l.Name).ToListAsync();
+
     public static IQueryable<ParkingLot> WithCapacity(this IQueryable<ParkingLot> lots) => lots.AsSplitQuery()
         .Include(l=>l.MapCells)
         .Include(l=>l.Sessions.Where(s=>s.Status==SessionStatuses.Parking || s.Status==SessionStatuses.Paid))

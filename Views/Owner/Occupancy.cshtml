@@ -24,7 +24,7 @@
         </div>
         <h1>Công suất theo giờ</h1>
     </div>
-    <a asp-action="Index" asp-route-lotId="@Model.Selected" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left" aria-hidden="true"></i> Tổng quan</a>
+    <a asp-controller="Reports" asp-action="Index" asp-route-period="day" asp-route-date="@Model.Day.ToString("yyyy-MM-dd")" asp-route-lotId="@Model.Selected" class="btn btn-outline-secondary btn-sm">Doanh thu trong ngày</a>
 </header>
 
 <section class="sp-card sp-card-lg mb-3">
