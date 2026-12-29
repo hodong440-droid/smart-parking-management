@@ -232,6 +232,17 @@ public partial class AppDbContext
         return pending;
     }
 
+    internal Task RecordLoginAsync(int target, string action, int? actor, CancellationToken ct)
+    {
+        if (ChangeTracker.HasChanges()) throw new InvalidOperationException("Còn thay đổi chưa lưu.");
+        AuditEvents.Add(new AuditEvent {
+            ActorId = actor, ActorRole = actor.HasValue ? UserRoles.Admin : "SYSTEM",
+            CorrelationId = Guid.NewGuid(), Action = action, TargetType = "Login", TargetId = target,
+            Result = action is Services.LoginSecurity.Unlocked or Services.LoginSecurity.Success ? "SUCCESS" : "FAILED"
+        });
+        return base.SaveChangesAsync(true, ct);
+    }
+
     internal async Task RecordRestoreAsync(Guid run, int lotId, int actor, int sessions, int holds)
     {
         AuditEvents.Add(new AuditEvent {

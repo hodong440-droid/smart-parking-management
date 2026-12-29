@@ -168,13 +168,35 @@ public sealed class AnprClient
 
             await using var stream = await response.Content.ReadAsStreamAsync(cts.Token);
             using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cts.Token);
-            var root = doc.RootElement;
+            return ParseRecognition(doc.RootElement);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return AnprProxyResult.Fallback("Dịch vụ nhận diện Python quá thời gian phản hồi.");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
+        {
+            return AnprProxyResult.Fallback("Mất kết nối với dịch vụ nhận diện. Hãy thử lại hoặc nhập biển số.");
+        }
+        catch (JsonException)
+        {
+            return InvalidRecognition();
+        }
+    }
 
+    private static AnprProxyResult InvalidRecognition() =>
+        AnprProxyResult.Fallback("Phản hồi nhận diện không hợp lệ. Hãy thử lại hoặc nhập biển số.");
+
+    private static AnprProxyResult ParseRecognition(JsonElement root)
+    {
+        try
+        {
             var rawStatus = root.TryGetProperty("status", out var sProp) ? sProp.GetString() ?? "none" : "none";
             var status = rawStatus is "ok" or "none" or "multiple" or "low_confidence" ? rawStatus : "none";
             var rawPlate = root.TryGetProperty("plate", out var pProp) ? pProp.GetString() ?? "" : "";
             var validPlate = "";
-            if (status == "ok" && !string.IsNullOrWhiteSpace(rawPlate))
+            if (status == "ok" && string.IsNullOrWhiteSpace(rawPlate)) status = "none";
+            if (status == "ok")
             {
                 try
                 {
@@ -189,7 +211,7 @@ public sealed class AnprClient
 
             var rawText = root.TryGetProperty("raw_text", out var rtProp) ? rtProp.GetString() ?? "" : "";
             int? conf = root.TryGetProperty("confidence", out var cProp) && cProp.ValueKind == JsonValueKind.Number && cProp.TryGetInt32(out var ci)
-                ? Math.Clamp(ci, 0, 100)
+                && ci is >= 0 and <= 100 ? ci
                 : null;
             double? detConf = root.TryGetProperty("detect_confidence", out var dcProp) && dcProp.ValueKind == JsonValueKind.Number && dcProp.TryGetDouble(out var dcd)
                 ? Math.Clamp(dcd, 0.0, 1.0)
@@ -205,7 +227,7 @@ public sealed class AnprClient
                 : 0.0;
 
             var boxes = new List<AnprBoxDto>();
-            if (root.TryGetProperty("boxes", out var bArr) && bArr.ValueKind == JsonValueKind.Array)
+            if (root.TryGetProperty("boxes", out var bArr) && bArr.ValueKind != JsonValueKind.Null)
             {
                 foreach (var item in bArr.EnumerateArray())
                 {
@@ -217,25 +239,20 @@ public sealed class AnprClient
                     var bdc = item.TryGetProperty("detect_confidence", out var bdcp) && bdcp.TryGetDouble(out var bdcv) ? bdcv : 0.0;
                     var boc = item.TryGetProperty("ocr_confidence", out var bocp) && bocp.TryGetDouble(out var bocv) ? bocv : 0.0;
                     var bsrc = item.TryGetProperty("source", out var bsp) ? bsp.GetString() ?? "" : "";
+                    if (!double.IsFinite(bdc) || !double.IsFinite(boc)) return InvalidRecognition();
                     if (bw > 0 && bh > 0)
                         boxes.Add(new AnprBoxDto(bx, by, bw, bh, bp, bdc, boc, bsrc));
                 }
             }
 
+            if (!double.IsFinite(latencyMs)) return InvalidRecognition();
             return AnprProxyResult.Ok(new AnprRecognitionDto(
                 status, validPlate, rawText, conf, detConf, ocrConf, engine, latencyMs, boxes));
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (InvalidOperationException)
         {
-            return AnprProxyResult.Fallback("Dịch vụ nhận diện Python quá thời gian phản hồi.");
-        }
-        catch (HttpRequestException)
-        {
-            return AnprProxyResult.Fallback("Không kết nối được dịch vụ nhận diện Python trên loopback.");
-        }
-        catch (JsonException)
-        {
-            return AnprProxyResult.Fallback("Phản hồi từ dịch vụ nhận diện không hợp lệ.");
+            // JsonElement throws when a field has the wrong JSON type.
+            return InvalidRecognition();
         }
     }
 

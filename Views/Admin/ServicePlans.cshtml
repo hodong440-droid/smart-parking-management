@@ -87,7 +87,7 @@
                             </button>
                         </form>
                         <button type="button" class="btn btn-sm btn-outline-secondary"
-                                onclick='openPackageEditor(@pkg.PackageId, @Html.Raw(System.Text.Json.JsonSerializer.Serialize(pkg.PackageName)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(pkg.Description)), @pkg.Price.ToString(System.Globalization.CultureInfo.InvariantCulture), @pkg.DurationDays, @(pkg.MaxParkingLots?.ToString() ?? "null"), @(pkg.MaxSlotsPerLot?.ToString() ?? "null"), @(pkg.MaxLanes?.ToString() ?? "null"), @(pkg.MaxStaff?.ToString() ?? "null"), @pkg.AllowAutoBarrier.ToString().ToLower(), @pkg.AllowSlotSensor.ToString().ToLower(), @pkg.AllowExportReport.ToString().ToLower(), @pkg.IsActive.ToString().ToLower())'>
+                                data-packagename="@pkg.PackageName" data-description="@pkg.Description" onclick='openPackageEditor(@pkg.PackageId, this.dataset.packagename, this.dataset.description, @pkg.Price.ToString(System.Globalization.CultureInfo.InvariantCulture), @pkg.DurationDays, @(pkg.MaxParkingLots?.ToString() ?? "null"), @(pkg.MaxSlotsPerLot?.ToString() ?? "null"), @(pkg.MaxLanes?.ToString() ?? "null"), @(pkg.MaxStaff?.ToString() ?? "null"), @pkg.AllowAutoBarrier.ToString().ToLower(), @pkg.AllowSlotSensor.ToString().ToLower(), @pkg.AllowExportReport.ToString().ToLower(), @pkg.IsActive.ToString().ToLower())'>
                             <i class="bi bi-pencil" aria-hidden="true"></i> Sửa gói
                         </button>
                     </div>
@@ -192,7 +192,7 @@
                             <td class="text-end pe-4" data-label="Thao tác">
                                 <div class="d-inline-flex gap-1">
                                     <button type="button" class="btn btn-sm btn-primary"
-                                            onclick='openPlanModal(@lot.Id, @Html.Raw(System.Text.Json.JsonSerializer.Serialize(lot.Name)), @(lot.ServicePackageId?.ToString() ?? "0"))'>
+                                            data-name="@lot.Name" onclick='openPlanModal(@lot.Id, this.dataset.name, @(lot.ServicePackageId?.ToString() ?? "0"))'>
                                         <i class="bi bi-pencil-square" aria-hidden="true"></i> Cập nhật / Gia hạn
                                     </button>
                                     @if (!isExpired)

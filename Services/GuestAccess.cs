@@ -13,7 +13,9 @@ namespace SmartParking.Services;
 
 public record Journey(int Meters, int Seconds, bool Demo, double Lat, double Lng)
 {
-    public int Minutes => Meters is >=0 and <=5000 && Seconds is >=0 and <=900
+    public const int MaxMeters = 5000;
+    public const int MaxSeconds = 900;
+    public int Minutes => Meters is >=0 and <=MaxMeters && Seconds is >=0 and <=MaxSeconds
         ? Math.Clamp((Seconds+59)/60+5,10,20) : 0;
 }
 
@@ -119,6 +121,9 @@ public sealed class DemoOtpSender(IWebHostEnvironment env, IConfiguration config
 
 public sealed class GuestAccess(IMemoryCache cache, IOtpSender sender, IConfiguration config, IWebHostEnvironment env)
 {
+    public const int OtpMinutes = 3;
+    public const int ResendSeconds = 30;
+    public const int ViewMinutes = 10;
     private readonly object sync=new();
     internal Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
     private sealed record Challenge(string Pin,string Scope,DateTime End)
@@ -141,19 +146,35 @@ public sealed class GuestAccess(IMemoryCache cache, IOtpSender sender, IConfigur
     {
         var pin=RandomNumberGenerator.GetInt32(100000,1000000).ToString();
         var key=Key(phone);
+        var attempt = new object();
         lock(sync)
         {
-            if(cache.TryGetValue("cool:"+key,out _)) throw new ParkingRule("Vui lòng chờ 30 giây trước khi lấy mã mới.");
-            cache.Set("cool:"+key,true,TimeSpan.FromSeconds(30));
-            cache.Set("otp:"+key,new Challenge(pin,scope,UtcNow().AddMinutes(3)),TimeSpan.FromMinutes(3));
+            if(cache.TryGetValue("cool:"+key,out _) || cache.TryGetValue("sending:"+key,out _))
+                throw new ParkingRule($"Vui lòng chờ {ResendSeconds} giây trước khi lấy mã mới.");
+            cache.Set("sending:"+key,attempt,TimeSpan.FromSeconds(ResendSeconds));
         }
-        return await sender.Send(phone,pin);
+        string? result;
+        try { result = await sender.Send(phone,pin); }
+        catch
+        {
+            lock(sync)
+                if(ReferenceEquals(cache.Get("sending:"+key),attempt)) cache.Remove("sending:"+key);
+            throw;
+        }
+        lock(sync)
+        {
+            if(!ReferenceEquals(cache.Get("sending:"+key),attempt)) throw new ParkingRule("Yêu cầu đã hết hạn. Vui lòng lấy mã mới.");
+            cache.Remove("sending:"+key);
+            cache.Set("cool:"+key,true,TimeSpan.FromSeconds(ResendSeconds));
+            cache.Set("otp:"+key,new Challenge(pin,scope,UtcNow().AddMinutes(OtpMinutes)),TimeSpan.FromMinutes(OtpMinutes));
+        }
+        return env.IsDevelopment() ? result : null;
     }
     // Short-lived capability held only by the verified page, never in a URL.
     public string Grant(long sessionId)
     {
         var token=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        cache.Set("view:"+token,sessionId,TimeSpan.FromMinutes(10));
+        cache.Set("view:"+token,sessionId,TimeSpan.FromMinutes(ViewMinutes));
         return token;
     }
     public long AuthorizedSession(string? token)

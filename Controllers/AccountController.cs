@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using SmartParking.Data;
 using SmartParking.Helpers;
@@ -33,29 +34,21 @@ public class AccountController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Login(LoginViewModel model)
+    [EnableRateLimiting("StaffLogin")]
+    public async Task<IActionResult> Login(LoginViewModel model, [FromServices] Services.LoginSecurity security)
     {
         if (!ModelState.IsValid)
         {
             return View(model);
         }
 
-        var user = await _context.Users
-            .FirstOrDefaultAsync(u => u.Email.ToLower() == model.Email.Trim().ToLower());
-
-        var verification = user == null ? PasswordVerificationResult.Failed : PasswordHelper.Verify(user, model.Password);
-        if (user == null || !user.IsActive || verification == PasswordVerificationResult.Failed)
+        var user = await security.AuthenticateAsync(model.Email, model.Password, HttpContext.RequestAborted);
+        if (user == null)
         {
             HttpContext.RequestServices.GetRequiredService<ILogger<AccountController>>()
                 .LogWarning("Đăng nhập bị từ chối. Mã yêu cầu {RequestId}", HttpContext.TraceIdentifier);
             ModelState.AddModelError(string.Empty, "Email hoặc mật khẩu không chính xác hoặc tài khoản đã bị khóa.");
             return View(model);
-        }
-
-        if (verification == PasswordVerificationResult.SuccessRehashNeeded)
-        {
-            user.PasswordHash = PasswordHelper.HashPassword(model.Password);
-            await _context.SaveChangesAsync();
         }
 
         await SignInUserAsync(user);

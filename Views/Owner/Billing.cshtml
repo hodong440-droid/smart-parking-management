@@ -101,7 +101,7 @@
                         {
                             <div class="alert alert-warning py-2 px-3 small mb-2" data-current-warning>@warning</div>
                         }
-                        <button type="button" class="btn btn-sm btn-primary w-100 mt-1" onclick='openRenewModal(@lot.Id, @Html.Raw(System.Text.Json.JsonSerializer.Serialize(lot.Name)), @(lot.ServicePackageId?.ToString() ?? "0"))'>
+                        <button type="button" class="btn btn-sm btn-primary w-100 mt-1" data-name="@lot.Name" onclick='openRenewModal(@lot.Id, this.dataset.name, @(lot.ServicePackageId?.ToString() ?? "0"))'>
                             <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Đăng ký / Gia hạn gói dịch vụ
                         </button>
                     </div>

@@ -1,0 +1,58 @@
+@using SmartParking.Services
+@model SmartParking.Controllers.SecurityPage
+@{
+    ViewData["Title"] = "Bảo mật";
+    var fromDate = Model.From.ToString("yyyy-MM-dd");
+    var toDate = Model.To.ToString("yyyy-MM-dd");
+    string Account(SmartParking.Controllers.LoginRow row) => row.Account == 0 ? "Không xác định" : $"{row.Name ?? "Tài khoản"} · #{row.Account}";
+    string? Link(int number) => Url.Action("Index", new { from = fromDate, to = toDate, kind = Model.Kind, page = number });
+}
+<div class="container-fluid py-3">
+    <h1 class="h3 mb-4">Bảo mật đăng nhập</h1>
+    <section class="card p-3 mb-4">
+        <h2 class="h5">Đang khóa tạm thời (@Model.Locks.Count)</h2>
+        @if (Model.Locks.Count == 0) {
+            <p class="text-muted mb-0">Không có tài khoản nào đang bị khóa tạm thời.</p>
+        }
+        @foreach (var item in Model.Locks) {
+            <div class="d-flex flex-wrap align-items-center justify-content-between border-top gap-2 py-2">
+                <div class="text-break"><strong>@Account(item)</strong>
+                    <div>Tự mở lúc @item.Time.AddMinutes(LoginSecurity.Minutes).AddHours(7).ToString("HH:mm:ss · dd/MM/yyyy")</div>
+                </div>
+                <form asp-controller="Security" asp-action="Unlock" method="post" onsubmit="return confirm('Mở khóa đăng nhập cho tài khoản này?')">
+                    <input type="hidden" name="id" value="@item.Account" />
+                    <input type="hidden" name="eventId" value="@item.Id" />
+                    <button class="btn btn-outline-primary" type="submit">Mở khóa</button>
+                </form>
+            </div>
+        }
+    </section>
+    <section class="card p-3">
+        <h2 class="h5 mb-3">Lịch sử bảo mật</h2>
+        <form method="get" class="row g-2 align-items-end">
+            <label class="col-12 col-md-3">Từ ngày<input class="form-control" type="date" name="from" value="@fromDate" required /></label>
+            <label class="col-12 col-md-3">Đến ngày<input class="form-control" type="date" name="to" value="@toDate" required /></label>
+            <label class="col-12 col-md-4">Sự kiện
+                <select class="form-select" name="kind">
+                    <option value="">Tất cả</option>
+                    @foreach (var pair in LoginSecurity.Labels) {
+                        <option value="@pair.Key" selected="@(pair.Key == Model.Kind)">@pair.Value</option>
+                    }
+                </select>
+            </label>
+            <div class="col-12 col-md-2"><button class="btn btn-primary w-100">Lọc</button></div>
+        </form>
+        <p class="my-3 text-muted">@Model.Total sự kiện · @Model.Failures lần đăng nhập sai</p>
+        @foreach (var row in Model.History) {
+            <div class="row g-0 border-top py-2">
+                <div class="col-md-3 text-muted">@row.Time.AddHours(7).ToString("dd/MM/yyyy HH:mm:ss")</div>
+                <strong class="col-md-5 text-break">@Account(row)</strong>
+                <div class="col-md-4">@LoginSecurity.Labels[row.Action] @(row.Actor.HasValue ? $"(#{row.Actor})" : "")</div>
+            </div>
+        }
+        <div class="d-flex justify-content-between mt-2">
+            @if (Model.Page > 1) { <a href="@Link(Model.Page - 1)">Trang trước</a> }
+            @if (Model.Page * SmartParking.Controllers.SecurityController.PageSize < Model.Total) { <a href="@Link(Model.Page + 1)">Trang sau</a> }
+        </div>
+    </section>
+</div>

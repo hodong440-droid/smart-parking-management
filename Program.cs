@@ -7,8 +7,30 @@ using SmartParking.Data;
 using SmartParking.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+if (args.Contains("--check-production"))
+{
+    var issues = DeploymentChecks.Missing(builder.Configuration, builder.Environment).ToArray();
+    foreach (var issue in issues) Console.Error.WriteLine($"Kiểm tra: {issue}");
+    Console.WriteLine("Chỉ kiểm tra cấu hình. Cọc trực tuyến và thanh toán mô phỏng không hoạt động trong Production.");
+    Environment.ExitCode = issues.Length == 0 ? 0 : 2;
+    return;
+}
+if (!builder.Environment.IsDevelopment())
+{
+    builder.Logging.ClearProviders();
+    builder.Logging.AddJsonConsole(options =>
+    {
+        options.UseUtcTimestamp = true;
+        options.TimestampFormat = "yyyy-MM-ddTHH:mm:ss.fffZ";
+    });
+}
 
-builder.Services.AddControllersWithViews(options=>options.Filters.Add<RuleFilter>());
+builder.Services.AddScoped<LoginSecurity>();
+builder.Services.AddControllersWithViews(options =>
+{
+    options.Filters.Add<RuleFilter>();
+    options.Filters.Add(new Microsoft.AspNetCore.Mvc.AutoValidateAntiforgeryTokenAttribute());
+});
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"))
@@ -23,6 +45,8 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.LoginPath = "/Account/Login";
         options.LogoutPath = "/Account/Logout";
         options.AccessDeniedPath = "/Account/AccessDenied";
+        options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+            ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
         options.ExpireTimeSpan = TimeSpan.FromHours(12);
         options.Events.OnValidatePrincipal = async ctx =>
         {
@@ -57,7 +81,13 @@ builder.Services.AddSingleton<GateSimulation>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<GateSimulation>());
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<GuestAccess>();
-builder.Services.AddSingleton<IOtpSender, DemoOtpSender>();
+builder.Services.AddHttpClient(SmsOtpSender.ClientName, c => c.Timeout = TimeSpan.FromSeconds(10))
+    .RemoveAllLoggers()
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+if (builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Otp:DemoEnabled"))
+    builder.Services.AddSingleton<IOtpSender, DemoOtpSender>();
+else
+    builder.Services.AddSingleton<IOtpSender, SmsOtpSender>();
 builder.Services.AddHttpClient("driving", c =>
 {
     c.Timeout = TimeSpan.FromSeconds(7);
@@ -78,6 +108,8 @@ builder.Services.AddHttpClient(AnprClient.HttpClientName, c =>
 .RemoveAllLoggers();
 builder.Services.AddSingleton<AnprClient>();
 builder.Services.AddScoped<RouteService>();
+builder.Services.AddSingleton<IFeedbackTransport, GmailTransport>();
+builder.Services.AddSingleton<FeedbackMail>();
 builder.Services.AddScoped<RenewalQuotes>();
 builder.Services.AddSingleton<StaleSessionCleanupService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<StaleSessionCleanupService>());
@@ -85,6 +117,31 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<StaleSessionCleanu
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("StaffLogin", context => RateLimitPartition.GetFixedWindowLimiter(
+        "login/" + context.Connection.RemoteIpAddress, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 30,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        }));
+    options.OnRejected = async (rejection, token) =>
+    {
+        var response = rejection.HttpContext.Response;
+        if (rejection.Lease.TryGetMetadata(MetadataName.RetryAfter, out var delay))
+            response.Headers.RetryAfter = Math.Ceiling(delay.TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (rejection.HttpContext.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName == "StaffLogin")
+        {
+            response.ContentType = "text/plain; charset=utf-8";
+            await response.WriteAsync("Có quá nhiều yêu cầu đăng nhập. Vui lòng quay lại và thử sau một phút.", token);
+        }
+    };
+    options.AddPolicy("Feedback", context => RateLimitPartition.GetFixedWindowLimiter(
+        "feedback/" + context.Connection.RemoteIpAddress, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 3,
+            Window = TimeSpan.FromMinutes(10),
+            QueueLimit = 0
+        }));
     options.AddPolicy("RouteEstimate", context => RateLimitPartition.GetFixedWindowLimiter(
         "routes/" + context.Connection.RemoteIpAddress, _ => new FixedWindowRateLimiterOptions
         {
@@ -179,14 +236,21 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.Use(async (context, next) =>
+{
+    var headers = context.Response.Headers;
+    headers.XContentTypeOptions = "nosniff";
+    headers.ContentSecurityPolicy = "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'";
+    headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    await next();
+});
 app.UseStaticFiles();
 app.UseRouting();
 #if MEASURE_PARKING
 ParkingProbe.Attach(app);
 #endif
-app.UseRateLimiter();
-
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 app.Use(async (context, next) =>
 {

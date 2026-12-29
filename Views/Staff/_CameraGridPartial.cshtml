@@ -155,7 +155,7 @@ else
                                 <small class="text-muted">Vị trí: @cam.Location</small>
                             </div>
                             <button type="button" class="btn btn-sm btn-outline-primary text-nowrap"
-                                    onclick='openConnectCameraModal(@cam.Id, @Html.Raw(System.Text.Json.JsonSerializer.Serialize(cam.Name)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(cam.StreamUrl ?? "")), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(cam.Status)))'>
+                                    data-name="@cam.Name" data-streamurl="@cam.StreamUrl" data-status="@cam.Status" onclick='openConnectCameraModal(@cam.Id, this.dataset.name, this.dataset.streamurl, this.dataset.status)'>
                                 <i class="bi bi-plug" aria-hidden="true"></i> Kết nối
                             </button>
                         </div>
