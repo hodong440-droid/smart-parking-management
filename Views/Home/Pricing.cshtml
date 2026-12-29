@@ -35,11 +35,14 @@
                         @foreach (var lot in lots)
                         {
                             var state = availability![lot.Id];
+                            var image = DisplayText.LotImage(lot.Id, lot.Name, lot.UsesMap, lot.OutdoorSingleLevel);
+                            if (!Env.WebRootFileProvider.GetFileInfo(image.TrimStart('/')).Exists)
+                                image = lot.UsesMap && !lot.OutdoorSingleLevel ? "/images/garage.jpg" : "/images/parking-open.jpg";
                             var badgeCls = !state.Accepting ? "sp-badge sp-badge-err" : state.Free <= 3 ? "sp-badge sp-badge-warn" : "sp-badge sp-badge-ok";
                             <tr>
                                 <td class="ps-4 py-3" data-label="Bãi đỗ">
                                     <div class="d-flex align-items-center gap-3">
-                                        <img src="@DisplayText.LotImage(lot.Id, lot.Name, lot.UsesMap, lot.OutdoorSingleLevel)" alt="@lot.Name" width="60" height="60" class="rounded object-fit-cover flex-shrink-0 border" />
+                                        <img src="@image" alt="@lot.Name" width="60" height="60" class="rounded object-fit-cover flex-shrink-0 border" />
                                         <div>
                                             <div class="fw-semibold text-dark">@lot.Name</div>
                                             <div class="sp-body-sm">@lot.Address</div>
