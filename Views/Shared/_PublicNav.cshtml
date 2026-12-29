@@ -1,24 +1,35 @@
 @{
     var active = ViewContext.RouteData.Values["action"]?.ToString();
     var logged = User.Identity?.IsAuthenticated == true;
+    var dashHref = User.IsInRole(UserRoles.Admin) ? "/Admin" : User.IsInRole(UserRoles.Owner) ? "/Owner" : User.IsInRole(UserRoles.Staff) ? "/Staff" : "/Account/Login";
 }
 <header class="public-header">
-    <nav class="public-nav" aria-label="Dành cho khách">
-        <partial name="_Brand" />
-        <div class="public-links" id="site-links">
-            <a href="/" aria-current="@(active=="Index"?"page":null)">Trang chủ</a>
-            <a href="/Home/Map" aria-current="@(active=="Map"?"page":null)">Bản đồ</a>
-            <a href="/Home/Pricing" aria-current="@(active=="Pricing"?"page":null)">Bảng giá</a>
-            <a href="/#huong-dan">Hướng dẫn</a>
-            <a href="/Home/About" aria-current="@(active=="About"?"page":null)">Giới thiệu</a>
-            <a href="/#lien-he">Liên hệ</a>
+    <nav class="public-nav" aria-label="Điều hướng chính">
+        <div class="public-brand-group">
+            <partial name="_Brand" />
+            <div class="public-links" id="site-links">
+                <a href="/" aria-current="@(active=="Index"?"page":null)">Tìm bãi</a>
+                <a href="/Home/Map" aria-current="@(active=="Map"?"page":null)">Bản đồ</a>
+                <a href="/Home/Pricing" aria-current="@(active=="Pricing"?"page":null)">Bảng giá</a>
+                <a href="/#huong-dan">Hướng dẫn</a>
+                <a href="/Home/About" aria-current="@(active=="About"?"page":null)">Giới thiệu</a>
+                <a href="/Home/Contact" aria-current="@(active=="Contact"?"page":null)">Liên hệ</a>
+            </div>
         </div>
         <div class="nav-actions">
-            @if(active=="Index"){
-                <button id="phone-view" aria-pressed="false" title="Giao diện điện thoại"><i class="bi bi-phone"></i> <span>Điện thoại</span></button>
+            @if (active != "Index")
+            {
+                <a class="sp-nav-lookup d-none d-md-inline-flex" href="/?panel=lookup"><i class="bi bi-qr-code-scan" aria-hidden="true"></i><span>Tra đặt chỗ &amp; Phí</span></a>
             }
-            <a class="entry" href="/Account/Login"><i class="bi @(logged?"bi-grid":"bi-person-circle")"></i> @(logged?"Dashboard":"Đăng nhập")</a>
-            <button id="menu-toggle" aria-label="Menu" aria-controls="site-links" aria-expanded="false"><i class="bi bi-list"></i></button>
+            @if (active == "Index")
+            {
+                <button id="phone-view" type="button" aria-pressed="false" title="Giao diện điện thoại"><i class="bi bi-phone" aria-hidden="true"></i> <span>Điện thoại</span></button>
+            }
+            <a class="entry" href="@(logged ? dashHref : "/Account/Login")">
+                <i class="bi @(logged ? "bi-grid-1x2" : "bi-person-badge")" aria-hidden="true"></i>
+                <span>@(logged ? "Bảng điều hành" : "Đăng nhập nội bộ")</span>
+            </a>
+            <button id="menu-toggle" type="button" aria-label="Menu" aria-controls="site-links" aria-expanded="false"><i class="bi bi-list" aria-hidden="true"></i></button>
         </div>
     </nav>
 </header>

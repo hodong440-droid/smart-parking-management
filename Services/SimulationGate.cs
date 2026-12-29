@@ -7,13 +7,16 @@ public sealed class SimulationGate(IHostEnvironment environment, IConfiguration 
 {
     public bool Enabled { get; private set; }
 
-    public bool Eligible(AppDbContext db)
+    public bool Eligible(AppDbContext db) =>
+        environment.IsDevelopment() &&
+        config.GetValue<bool>("Simulation:Enabled") &&
+        IsTestDatabase(db);
+
+    internal static bool IsTestDatabase(AppDbContext db)
     {
-        if (!environment.IsDevelopment() || !config.GetValue<bool>("Simulation:Enabled")) return false;
         var name = db.Database.GetDbConnection().Database;
-        return name == "SmartParking_Demo" ||
-            (name == Environment.GetEnvironmentVariable("SP_TEST_DB") &&
-             System.Text.RegularExpressions.Regex.IsMatch(name, @"^SmartParking_Test_P23_[A-F0-9]{8}\z"));
+        return name == Environment.GetEnvironmentVariable("SP_TEST_DB") &&
+            System.Text.RegularExpressions.Regex.IsMatch(name, @"^SmartParking_Test_P23_[A-F0-9]{8}\z");
     }
 
     public async Task<bool> VerifiedAsync(AppDbContext db)

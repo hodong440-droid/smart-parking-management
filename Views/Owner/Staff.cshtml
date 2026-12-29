@@ -1,56 +1,58 @@
 @model IEnumerable<SmartParking.Models.User>
 @using SmartParking.Models
 @{
-    ViewData["Title"] = "Nhân sự & Ca trực";
+    ViewData["Title"] = "Nhân viên & Ca trực";
     var lots = ViewBag.Lots as List<ParkingLot> ?? new List<ParkingLot>();
     var logs = ViewBag.ActivityLogs as List<ParkingSession> ?? new List<ParkingSession>();
 }
 
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
-    <div>
-        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-3 py-1 mb-1 fw-semibold">Chủ bãi đỗ (Owner)</span>
-        <h3 class="fw-bold mb-0"><i class="bi bi-people-fill text-success me-2"></i>Quản lý Nhân sự, Ca trực & Nhật ký</h3>
-    </div>
-    <button class="btn btn-success rounded-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#createStaffModal">
-        <i class="bi bi-person-plus-fill me-1"></i>Thêm nhân viên mới
+<header class="desk-heading d-flex flex-wrap justify-content-between align-items-end gap-3">
+    <h1>Nhân viên &amp; Ca trực</h1>
+    <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createStaffModal">
+        <i class="bi bi-person-plus" aria-hidden="true"></i> Thêm nhân viên
     </button>
-</div>
+</header>
 
-<!-- Danh sách nhân viên & Phân ca trực -->
-<div class="card border-0 rounded-4 mb-4">
-    <div class="card-header bg-white border-0 pt-3 px-4">
-        <h5 class="fw-bold mb-0">Danh sách nhân viên trực cổng (@Model.Count())</h5>
+<!-- Danh sách nhân viên & Phân ca trực (Stitch NhanVienVaBaoCaoCongSuat) -->
+<section class="sp-card p-0 overflow-hidden mb-4" aria-label="Danh sách nhân viên trực cổng">
+    <div class="p-3 px-4 border-bottom d-flex justify-content-between align-items-center">
+        <h2 class="sp-h2 mb-0">Nhân viên trực cổng (@Model.Count())</h2>
     </div>
-    <div class="card-body p-4">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle">
-                <thead class="table-light">
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead>
+                <tr>
+                    <th class="ps-4">Họ tên &amp; Liên hệ</th>
+                    <th>Bãi phân công</th>
+                    <th>Ca trực cổng</th>
+                    <th>Trạng thái</th>
+                    <th class="text-end pe-4">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (!Model.Any())
+                {
+                    <tr><td colspan="5" class="ps-4 py-4 text-muted">Chưa có tài khoản nhân viên nào thuộc các bãi của bạn.</td></tr>
+                }
+                @foreach (var s in Model)
+                {
                     <tr>
-                        <th>Họ tên / Email</th>
-                        <th>Bãi phân công</th>
-                        <th>Ca làm việc</th>
-                        <th>Trạng thái</th>
-                        <th class="text-end">Thao tác</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var s in Model)
-                    {
-                        <tr>
-                            <td>
-                                <div class="fw-bold">@s.FullName</div>
-                                <small class="text-muted">@s.Email &bull; @s.Phone</small>
-                            </td>
-                            <td class="small fw-semibold">@s.AssignedParkingLot?.Name</td>
-                            <td><span class="badge bg-info-subtle text-info-emphasis border">@(s.Shift ?? "Sáng (06:00 - 14:00)")</span></td>
-                            <td>
-                                <span class="badge @(s.IsActive ? "bg-success" : "bg-secondary")">
-                                    @(s.IsActive ? "Hoạt động" : "Đã khóa")
-                                </span>
-                            </td>
-                            <td class="text-end">
-                                <button type="button" class="btn btn-sm btn-outline-primary"
-                                        data-fields="@System.Text.Json.JsonSerializer.Serialize(new object?[]{s.Id,s.FullName,s.Phone,s.ParkingLotId ?? 0,s.Shift ?? "Sáng (06:00 - 14:00)",s.SessionVersion.ToString()})" onclick="openEditStaffModal(...JSON.parse(this.dataset.fields))">
+                        <td class="ps-4">
+                            <div class="fw-semibold">@s.FullName</div>
+                            <small class="text-muted">@s.Email @(string.IsNullOrWhiteSpace(s.Phone) ? "" : $"• {s.Phone}")</small>
+                        </td>
+                        <td class="fw-semibold small">@(s.AssignedParkingLot?.Name ?? "Chưa phân bãi")</td>
+                        <td><span class="sp-badge sp-badge-info sp-badge-nodot">@(s.Shift ?? "Sáng (06:00 - 14:00)")</span></td>
+                        <td>
+                            <span class="sp-badge @(s.IsActive ? "sp-badge-ok" : "sp-badge-err")">
+                                @(s.IsActive ? "Hoạt động" : "Đã khóa")
+                            </span>
+                        </td>
+                        <td class="text-end pe-4">
+                            <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                                <button type="button" class="btn btn-sm btn-outline-secondary"
+                                        data-fields="@System.Text.Json.JsonSerializer.Serialize(new object?[]{s.Id,s.FullName,s.Phone,s.ParkingLotId ?? 0,s.Shift ?? "Sáng (06:00 - 14:00)",s.SessionVersion.ToString()})"
+                                        onclick="openEditStaffModal(...JSON.parse(this.dataset.fields))">
                                     Sửa / Đổi ca
                                 </button>
                                 <button type="button" class="btn btn-sm btn-outline-secondary"
@@ -59,68 +61,66 @@
                                 </button>
                                 <form asp-action="ToggleStaffStatus" method="post" class="d-inline">
                                     <input type="hidden" name="staffId" value="@s.Id" />
-                                    <button type="submit" class="btn btn-sm @(s.IsActive ? "btn-outline-danger" : "btn-outline-success")">
+                                    <button type="submit" class="btn btn-sm @(s.IsActive ? "btn-outline-danger" : "btn-outline-secondary")">
                                         @(s.IsActive ? "Khóa" : "Mở")
                                     </button>
                                 </form>
-                            </td>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- Nhật ký thao tác cổng & Xử lý ngoại lệ -->
+<section class="sp-card p-0 overflow-hidden" aria-label="Nhật ký thao tác cổng và ngoại lệ">
+    <div class="p-3 px-4 border-bottom">
+        <h2 class="sp-h2 mb-0">Nhật ký thao tác cổng &amp; Xử lý ngoại lệ</h2>
+    </div>
+    @if (!logs.Any())
+    {
+        <p class="p-4 text-muted small mb-0">Chưa có thao tác thủ công hay ghi chú ngoại lệ nào được ghi nhận.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th class="ps-4">Thời gian</th>
+                        <th>Bãi đỗ</th>
+                        <th>Biển số</th>
+                        <th>Trạng thái</th>
+                        <th class="pe-4">Chi tiết thao tác / Ghi chú</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var log in logs)
+                    {
+                        <tr>
+                            <td class="ps-4 sp-mono small text-muted">@log.UpdatedAt.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td class="small fw-semibold">@log.ParkingLot?.Name</td>
+                            <td class="sp-mono">@log.LicensePlateNormalized</td>
+                            <td><span class="@DisplayText.BadgeClass(log.Status)">@DisplayText.Label(log.Status)</span></td>
+                            <td class="pe-4 small">@log.Note</td>
                         </tr>
                     }
                 </tbody>
             </table>
         </div>
-    </div>
-</div>
-
-<!-- Nhật ký hoạt động nhân viên (mở barie thủ công / đóng phiên / sự cố) -->
-<div class="card border-0 rounded-4">
-    <div class="card-header bg-white border-0 pt-3 px-4">
-        <h5 class="fw-bold mb-0"><i class="bi bi-journal-text text-danger me-2"></i>Nhật ký thao tác cổng & Xử lý ngoại lệ (Chống thất thoát)</h5>
-    </div>
-    <div class="card-body p-4">
-        @if (!logs.Any())
-        {
-            <p class="text-muted small mb-0">Chưa có thao tác thủ công hay sự cố nào được ghi nhận.</p>
-        }
-        else
-        {
-            <div class="table-responsive">
-                <table class="table table-sm align-middle small">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Thời gian</th>
-                            <th>Bãi đỗ</th>
-                            <th>Biển số</th>
-                            <th>Trạng thái</th>
-                            <th>Chi tiết thao tác / Ghi chú</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var log in logs)
-                        {
-                            <tr>
-                                <td class="text-muted">@log.UpdatedAt.ToString("dd/MM/yyyy HH:mm")</td>
-                                <td>@log.ParkingLot?.Name</td>
-                                <td class="fw-bold">@log.LicensePlateNormalized</td>
-                                <td><span class="badge bg-secondary">@DisplayText.Label(log.Status)</span></td>
-                                <td>@log.Note</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        }
-    </div>
-</div>
+    }
+</section>
 
 <!-- Modal Thêm nhân viên -->
 <div class="modal fade" id="createStaffModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content rounded-4 border-0 shadow">
+        <div class="modal-content">
             <form asp-action="CreateStaff" method="post">
                 <div class="modal-header">
-                    <h5 class="modal-title fw-bold">Tạo tài khoản Nhân viên</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    <h5 class="modal-title fw-bold">Tạo tài khoản Nhân viên trực cổng</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                 </div>
                 <div class="modal-body">
                     <div class="mb-3">
@@ -139,10 +139,10 @@
                     </div>
                     <div class="mb-3"><label for="newStaffName" class="form-label fw-semibold">Họ và tên</label><input id="newStaffName" type="text" name="fullName" class="form-control" required /></div>
                     <div class="mb-3"><label for="newStaffEmail" class="form-label fw-semibold">Email đăng nhập</label><input id="newStaffEmail" type="email" name="email" class="form-control" required /></div>
-                    <div class="mb-3"><label for="newStaffPhone" class="form-label fw-semibold">Số điện thoại</label><input id="newStaffPhone" type="text" name="phone" class="form-control" /></div>
+                    <div class="mb-3"><label for="newStaffPhone" class="form-label fw-semibold">Số điện thoại</label><input id="newStaffPhone" type="text" name="phone" class="form-control sp-mono" /></div>
                     <div class="mb-3"><label for="newStaffPassword" class="form-label fw-semibold">Mật khẩu mới (8–128 ký tự)</label><input id="newStaffPassword" type="password" name="password" minlength="8" maxlength="128" autocomplete="new-password" class="form-control" placeholder="8–128 ký tự" required /></div>
                 </div>
-                <div class="modal-footer"><button type="submit" class="btn btn-success">Tạo nhân viên</button></div>
+                <div class="modal-footer"><button type="submit" class="btn btn-primary">Tạo nhân viên</button></div>
             </form>
         </div>
     </div>
@@ -151,17 +151,17 @@
 <!-- Modal Sửa nhân viên & Đổi ca -->
 <div class="modal fade" id="editStaffModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content rounded-4 border-0 shadow">
+        <div class="modal-content">
             <form asp-action="UpdateStaff" method="post">
                 <div class="modal-header">
-                    <h5 class="modal-title fw-bold">Chỉnh sửa & Phân ca nhân viên</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    <h5 class="modal-title fw-bold">Chỉnh sửa &amp; Phân ca nhân viên</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                 </div>
                 <div class="modal-body">
                     <input type="hidden" name="staffId" id="esId" />
                     <input type="hidden" name="sessionVersion" id="esVersion" />
                     <div class="mb-3"><label for="esName" class="form-label fw-semibold">Họ và tên</label><input type="text" name="fullName" id="esName" class="form-control" required /></div>
-                    <div class="mb-3"><label for="esPhone" class="form-label fw-semibold">Số điện thoại</label><input type="text" name="phone" id="esPhone" class="form-control" /></div>
+                    <div class="mb-3"><label for="esPhone" class="form-label fw-semibold">Số điện thoại</label><input type="text" name="phone" id="esPhone" class="form-control sp-mono" /></div>
                     <div class="mb-3">
                         <label for="esLotId" class="form-label fw-semibold">Bãi phân công</label>
                         <select name="parkingLotId" id="esLotId" class="form-select" required>
@@ -186,11 +186,11 @@
 <!-- Modal Cấp lại mật khẩu -->
 <div class="modal fade" id="resetPwdModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content rounded-4 border-0 shadow">
+        <div class="modal-content">
             <form asp-action="ResetStaffPassword" method="post">
                 <div class="modal-header">
                     <h5 class="modal-title fw-bold">Cấp lại mật khẩu: <span id="rpName" class="text-primary"></span></h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                 </div>
                 <div class="modal-body">
                     <input type="hidden" name="staffId" id="rpId" />

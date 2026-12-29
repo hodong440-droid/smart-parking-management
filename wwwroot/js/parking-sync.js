@@ -11,11 +11,11 @@ window.ParkingSync=(()=>{
             document.querySelector('main').prepend(status);
         }
         const internal=!!status.dataset.dashboard || status.hasAttribute('data-alerts');
-        let connection,connected=false,last='',busy=false,queued=false,failed=false,stopped=false;
+        let connection,connected=false,busy=false,queued=false,failed=false,stopped=false;
         let debounce,retry;
         function show(){
-            const mode=failed?'Chưa cập nhật được dữ liệu':connected?'Trực tuyến':'Đang kiểm tra định kỳ';
-            status.textContent=mode+(last?' · Đồng bộ gần nhất '+last:'');
+            status.hidden=!failed;
+            status.textContent=failed?'Chưa cập nhật được dữ liệu.':'';
             status.dataset.mode=failed?'stale':connected?'live':'poll';
         }
         async function load(){
@@ -24,7 +24,6 @@ window.ParkingSync=(()=>{
             busy=true;
             try{
                 failed=await refresh()===false;
-                if(!failed)last=new Date().toLocaleTimeString('vi-VN');
             }catch{failed=true}
             finally{
                 show();busy=false;
@@ -81,22 +80,43 @@ window.ParkingSync=(()=>{
         const money=n=>n.toLocaleString('vi-VN')+'đ';
         const values={...data,parking:data.parking+' xe',paid:data.paid+' xe',inside:data.inside+' xe',
             count:'Tổng lượt: '+data.total,total:data.total+' lượt',
-            breakdown:'Đang gửi: '+data.parking+' · PAID chờ ra: '+data.paid};
+            breakdown:'Đang gửi: '+data.parking+' · Đã trả phí, chờ ra: '+data.paid};
         for(const key of Object.keys(data)){
             if(key.endsWith('Revenue'))values[key]=money(data[key]);
         }
-        if(role==='ADMIN')values.adminRevenue='Hôm nay: '+values.todayRevenue+' · Gói (sổ riêng): '+values.planRevenue;
+        if(role==='ADMIN'){
+            values.adminRevenue='Hôm nay: '+values.todayRevenue+' · Gói (mô phỏng, sổ riêng): '+values.planRevenue;
+            if(data.totalBookable!=null)values.adminBookable='Nhận mới: '+data.totalBookable+' suất';
+            if(data.totalCap!=null){
+                const bNote=data.totalBlocked>0?' · khóa/bận chưa gắn lượt '+data.totalBlocked:'';
+                const hNote=data.totalHeld>0?' · giữ '+data.totalHeld:'';
+                values.adminCapacity=(data.totalBookable!=null?'Vật lý · Đã dùng ':'Bãi đã duyệt (không gồm tạm đóng) · Đã dùng ')+data.totalUsed+'/'+data.totalCap+' · Còn '+data.totalFree+'/'+data.totalCap+' suất ('+data.totalInside+' xe'+hNote+bNote+')';
+            }
+        }
+        if(role==='OWNER'){
+            const states=data.states.filter(s=>!lot || Number(lot)===s.id);
+            const cap=states.reduce((n,s)=>n+s.total,0),used=states.reduce((n,s)=>n+s.used,0);
+            values.ownerCapacity='Công suất: '+(cap>0?Math.round(100*used/cap):0)+'% ('+used+'/'+cap+' suất)';
+        }
         if(role==='STAFF'){
             const state=data.states[0];
             values.held=state.held+' suất';
-            values.occupancy=state.inside+' xe trong bãi · '+values.held+' giữ';
+            const blockedNote = state.blocked > 0 ? ' · khóa/bận chưa gắn lượt ' + state.blocked : '';
+            values.occupancy='Đã dùng '+state.used+'/'+state.total+' · '+data.parking+' · '+data.paid+' · giữ '+state.held+blockedNote;
             values.label=state.label;
             document.getElementById('allow-entry').disabled=!state.approved;
             document.getElementById('gate-suspended').hidden=state.approved;
+            const gateReason=document.getElementById('gate-suspended-reason');if(gateReason && state.statusReason!=null)gateReason.textContent=state.statusReason;
         }
         for(const el of document.querySelectorAll('[data-stat]')){
             const value=values[el.dataset.stat];
-            if(value!=null)el.textContent=value;
+            if(value!=null && el.textContent!==String(value)){
+                el.textContent=value;
+                // Emphasize real incoming value changes only; no invented count or layout shift.
+                if(el.animate && window.matchMedia('(prefers-reduced-motion: no-preference)').matches){
+                    el.animate([{backgroundColor:'rgba(67,222,196,0.26)'},{backgroundColor:'rgba(67,222,196,0)'}],{duration:650,easing:'ease-out'});
+                }
+            }
         }
         for(const state of data.states){
             const card=document.querySelector('[data-live-card="'+state.id+'"]');
@@ -106,7 +126,9 @@ window.ParkingSync=(()=>{
             badge.className='badge '+(state.approved?'bg-success':'bg-warning text-dark');
             const label=document.createElement('strong');
             label.textContent=state.label;
-            card.querySelector('[data-capacity]').replaceChildren(label,' · '+state.inside+' xe · giữ '+state.held+' · ngoài tuyến '+state.unreachable);
+            const blockedNote = state.blocked > 0 ? ' · khóa/bận chưa gắn lượt ' + state.blocked : '';
+            const unreachNote = state.unreachable > 0 ? ' · ngoài tuyến ' + state.unreachable : '';
+            card.querySelector('[data-capacity]').replaceChildren(label,' · Đã dùng '+state.used+'/'+state.total+' · '+state.inside+' xe · giữ '+state.held+blockedNote+unreachNote);
             card.querySelector('[data-percent]').textContent=state.percent+'%';
             card.querySelector('.progress-bar').style.width=state.percent+'%';
             const map=card.querySelector('a[target="_blank"]');

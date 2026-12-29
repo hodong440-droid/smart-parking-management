@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using SmartParking.Data;
 using SmartParking.Helpers;
@@ -15,12 +16,16 @@ public class StaffController : Controller
     private readonly AppDbContext _context;
     private readonly PricingService _pricing;
     private readonly ParkingOperations _ops;
+    private readonly AnprClient _anpr;
+    private readonly SlotMonitoringService _slotMonitor;
 
-    public StaffController(AppDbContext context, PricingService pricing, ParkingOperations ops)
+    public StaffController(AppDbContext context, PricingService pricing, ParkingOperations ops, AnprClient anpr, SlotMonitoringService slotMonitor)
     {
         _context = context;
         _pricing = pricing;
         _ops = ops;
+        _anpr = anpr;
+        _slotMonitor = slotMonitor;
     }
 
     private int CurrentUserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -31,7 +36,7 @@ public class StaffController : Controller
             .Include(u => u.AssignedParkingLot)
                 .ThenInclude(p => p!.MapCells)
             .Include(u => u.AssignedParkingLot)
-                .ThenInclude(p => p!.Devices)
+                .ThenInclude(p => p!.Devices).ThenInclude(d=>d.Gate)
             .Include(u => u.AssignedParkingLot)
                 .ThenInclude(p => p!.ServicePackage)
             .FirstOrDefaultAsync(u => u.Id == CurrentUserId && u.IsActive);
@@ -121,6 +126,7 @@ public class StaffController : Controller
         }
 
         var query = _context.ParkingSessions
+            .Include(s => s.Slot)
             .Where(s => s.ParkingLotId == lot.Id)
             .AsQueryable();
 
@@ -158,11 +164,10 @@ public class StaffController : Controller
             s => s.Status is SessionStatuses.Parking or SessionStatuses.Paid && !_pricing.IsWithinExitWindow(s,lot,now) ? _pricing.CalculateRemainingDue(s, lot, now) : s.AmountDue);
 
         ViewBag.Cameras = lot.Devices
-            .Where(d => d.DeviceType == DeviceTypes.CameraAnpr)
+            .Where(d => d.DeviceType == DeviceTypes.CameraAnpr && (lot.AiSlotMonitoringEnabled || d.Gate != null))
             .OrderBy(d => d.Id)
             .ToList();
-        ViewBag.LatestInPlate = sessions.FirstOrDefault(s => s.Status == SessionStatuses.Parking)?.LicensePlateNormalized ?? "37A12345";
-        ViewBag.LatestOutPlate = sessions.FirstOrDefault(s => s.Status == SessionStatuses.Completed || s.Status == SessionStatuses.Paid)?.LicensePlateNormalized ?? "37A56789";
+        ViewBag.AnprEnabled = _anpr.Enabled;
 
         return View(sessions);
     }
@@ -233,6 +238,126 @@ public class StaffController : Controller
         TempData["Success"]=$"Xe {s.LicensePlateNormalized} · {s.VehicleCode} đã vào. " + (s.Slot==null ? "" : $"Gợi ý tầng {s.Slot.Floor} · ô {s.Slot.SlotCode}.");
         TempData["Success"] += s.PhoneKey==null ? " Thanh toán tại cổng." : " Có thể tra phí bằng SĐT và OTP.";
         return RedirectToAction(nameof(Index));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> AutoGate([FromServices] IWebHostEnvironment env)
+    {
+        if(!env.IsDevelopment()) return NotFound();
+        var staff=await GetCurrentStaffAsync();
+        if(staff?.AssignedParkingLot==null) return View("NoAssignedLot");
+        var lot=await _ops.Lot(staff.AssignedParkingLot.Id);
+        if(lot.UsesMap||lot.AiSlotMonitoringEnabled) return RedirectToAction(nameof(Index));
+        ViewBag.Lot=lot;
+        ViewBag.Capacity=Availability.For(lot,DateTime.UtcNow);
+        ViewBag.Cameras=staff.AssignedParkingLot.Devices.Where(d=>d.DeviceType==DeviceTypes.CameraAnpr&&d.Gate!=null)
+            .OrderBy(d=>d.Gate!.Direction).ThenBy(d=>d.Id).ToList();
+        ViewBag.AnprEnabled=_anpr.Enabled;
+        return View();
+    }
+
+    private const long MaxGateBatch=9*1024*1024;
+
+    [HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("AnprRead")]
+    [SlotBatchUploadLimit(MaxGateBatch), RequestSizeLimit(MaxGateBatch), RequestFormLimits(MultipartBodyLengthLimit=MaxGateBatch)]
+    public async Task<IActionResult> AutoGateScan(int deviceId, Guid requestId, List<IFormFile>? frames, int expectedLotId, string? phone, [FromServices] IWebHostEnvironment env, CancellationToken ct)
+    {
+        if(!env.IsDevelopment()) return NotFound();
+        var lotId=await StaffLot(expectedLotId);
+        var camera=await _context.ParkingDevices.AsNoTracking().Include(d=>d.Gate).SingleOrDefaultAsync(d=>d.Id==deviceId&&d.ParkingLotId==lotId&&d.DeviceType==DeviceTypes.CameraAnpr,ct);
+        if(camera?.Gate==null||camera.Status!=DeviceStatuses.Online||camera.Gate.Direction is not ("IN" or "OUT"))
+            return BadRequest(new {message="Camera cổng không hợp lệ, khác bãi hoặc đang ngoại tuyến."});
+        if(requestId==Guid.Empty||frames?.Count!=2)
+            return BadRequest(new {message="Cần hai khung hình khác nhau của cùng xe."});
+        var images=new List<byte[]>(2);
+        foreach(var file in frames)
+        {
+            if(file.Length<=0||file.Length>_anpr.MaxUploadBytes) return BadRequest(new {message="Khung ảnh không hợp lệ hoặc vượt giới hạn."});
+            using var ms=new MemoryStream((int)file.Length);
+            await file.CopyToAsync(ms,ct);
+            var bytes=ms.ToArray();
+            if(AnprClient.DetectImageMediaType(bytes)==null) return BadRequest(new {message="Chỉ nhận ảnh JPEG/PNG/WebP."});
+            images.Add(bytes);
+        }
+        if(images[0].AsSpan().SequenceEqual(images[1]))
+            return BadRequest(new {message="Hai khung giống hệt nhau. Chọn hai thời điểm khác nhau hoặc đối chiếu thủ công."});
+        var readings=new List<AnprRecognitionDto>(2);
+        foreach(var bytes in images)
+        {
+            var result=await _anpr.RecognizeAsync(bytes,ct);
+            if(!result.Available||result.Data is not {Status:"ok",Confidence:>=85} data||data.Boxes.Count!=1)
+                return BadRequest(new {message="Không đọc được một biển ô tô đủ tin cậy (hai khung, ≥85/100). Hãy đối chiếu thủ công."});
+            readings.Add(data);
+        }
+        if(readings[0].Plate!=readings[1].Plate)
+            return BadRequest(new {message="Hai khung không trùng biển số. Không mở barie."});
+        try
+        {
+            var outcome=await _ops.AutomaticGate(lotId,CurrentUserId,deviceId,readings[0].Plate,readings.Min(r=>r.Confidence!.Value),requestId,phone);
+            return Json(outcome);
+        }
+        catch(ParkingRule e) { return BadRequest(new {message=e.Message}); }
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> AutoGateCollect(long sessionId, decimal expected, string method, int expectedLotId, [FromServices] IWebHostEnvironment env)
+    {
+        if(!env.IsDevelopment()) return NotFound();
+        var lotId=await StaffLot(expectedLotId);
+        try { var amount=await _ops.Collect(lotId,sessionId,CurrentUserId,expected,method); return Json(new {amount}); }
+        catch(ParkingRule e){return BadRequest(new {message=e.Message});}
+    }
+
+    [HttpPost, RawImageStreamOnly, ValidateAntiForgeryToken, EnableRateLimiting("AnprRead")]
+    [RequestSizeLimit(4_194_304)]
+    public async Task<IActionResult> RecognizePlate([FromQuery] int? expectedLotId = null)
+    {
+        await StaffLot(expectedLotId);
+        if (!_anpr.Enabled)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { fallback = true, message = "Dịch vụ ANPR nâng cao đang tắt." });
+
+        var rawContentType = Request.ContentType ?? "";
+        var mediaType = rawContentType.Split(';', 2)[0].Trim().ToLowerInvariant();
+        if (mediaType is not ("image/png" or "image/jpeg" or "image/webp"))
+            return StatusCode(StatusCodes.Status415UnsupportedMediaType, new { fallback = false, message = "Chỉ chấp nhận luồng byte ảnh PNG, JPEG hoặc WebP; không dùng multipart." });
+
+        if (Request.ContentLength is long declaredLength)
+        {
+            if (declaredLength <= 0)
+                return BadRequest(new { fallback = false, message = "Chưa có khung hình gửi nhận diện." });
+            if (declaredLength > _anpr.MaxUploadBytes)
+                return StatusCode(StatusCodes.Status413PayloadTooLarge, new { fallback = false, message = $"Ảnh vượt giới hạn {_anpr.MaxUploadBytes / (1024 * 1024)} MB." });
+        }
+
+        byte[] bytes;
+        var initialCap = Request.ContentLength is long cl && cl > 0 ? (int)Math.Min(cl, _anpr.MaxUploadBytes) : 65536;
+        using (var ms = new MemoryStream(initialCap))
+        {
+            var buffer = new byte[32768];
+            int read;
+            while ((read = await Request.Body.ReadAsync(buffer, HttpContext.RequestAborted)) > 0)
+            {
+                if (ms.Length + read > _anpr.MaxUploadBytes)
+                    return StatusCode(StatusCodes.Status413PayloadTooLarge, new { fallback = false, message = $"Ảnh vượt giới hạn {_anpr.MaxUploadBytes / (1024 * 1024)} MB." });
+                ms.Write(buffer, 0, read);
+            }
+            bytes = ms.ToArray();
+        }
+
+        if (bytes.Length == 0)
+            return BadRequest(new { fallback = false, message = "Chưa có khung hình gửi nhận diện." });
+
+        if (AnprClient.DetectImageMediaType(bytes) == null)
+            return StatusCode(StatusCodes.Status415UnsupportedMediaType, new { fallback = false, message = "Dữ liệu ảnh PNG, JPEG hoặc WebP không hợp lệ." });
+
+        var result = await _anpr.RecognizeAsync(bytes, HttpContext.RequestAborted);
+        if (!result.Available)
+        {
+            var isFallback = result.HttpStatus >= 500;
+            return StatusCode(result.HttpStatus, new { fallback = isFallback, message = result.ErrorMessage });
+        }
+
+        return Json(result.Data);
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -320,19 +445,35 @@ public class StaffController : Controller
         var staff = await GetCurrentStaffAsync();
         if (staff?.ParkingLotId == null) return RedirectToAction(nameof(Index));
 
-        var device = await _context.ParkingDevices
-            .FirstOrDefaultAsync(d => d.Id == deviceId && d.ParkingLotId == staff.ParkingLotId.Value && d.DeviceType == DeviceTypes.CameraAnpr);
+        var device = await _context.ParkingDevices.Include(d=>d.Gate)
+            .FirstOrDefaultAsync(d => d.Id == deviceId && d.ParkingLotId == staff.ParkingLotId.Value && d.DeviceType == DeviceTypes.CameraAnpr &&
+                (staff.AssignedParkingLot!.AiSlotMonitoringEnabled || d.Gate != null));
 
         if (device == null) return NotFound();
 
-        device.StreamUrl = string.IsNullOrWhiteSpace(streamUrl) ? null : streamUrl.Trim();
-        device.Status = string.IsNullOrWhiteSpace(status) ? DeviceStatuses.Online : status;
+        var url = string.IsNullOrWhiteSpace(streamUrl) ? null : streamUrl.Trim();
+        if (url != null && (!Uri.TryCreate(url, UriKind.Absolute, out var parsed) ||
+            (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps) || url.Length > 500))
+        {
+            TempData["Error"] = "Địa chỉ luồng camera chỉ chấp nhận http:// hoặc https:// (tối đa 500 ký tự), hoặc để trống.";
+            return returnTo == "Cameras" ? RedirectToAction(nameof(Cameras)) : RedirectToAction(nameof(Index));
+        }
+
+        var nextStatus = string.IsNullOrWhiteSpace(status) ? DeviceStatuses.Online : status.Trim().ToUpperInvariant();
+        if (nextStatus is not (DeviceStatuses.Online or DeviceStatuses.Offline or DeviceStatuses.Maintenance))
+        {
+            TempData["Error"] = "Trạng thái thiết bị không hợp lệ.";
+            return returnTo == "Cameras" ? RedirectToAction(nameof(Cameras)) : RedirectToAction(nameof(Index));
+        }
+
+        device.StreamUrl = url;
+        device.Status = nextStatus;
         device.LastCheckedAt = DateTime.Now;
         await _context.SaveChangesAsync();
 
         TempData["Success"] = string.IsNullOrEmpty(device.StreamUrl)
-            ? $"Đã chuyển '{device.Name}' về chế độ mô phỏng ANPR ({DisplayText.Label(device.Status)})."
-            : $"Đã lưu kết nối luồng camera '{device.Name}' ({device.StreamUrl}).";
+            ? $"Đã ngắt nguồn IP của {device.Name}."
+            : $"Đã lưu cấu hình mô phỏng cho camera '{device.Name}'.";
 
         return returnTo == "Cameras" ? RedirectToAction(nameof(Cameras)) : RedirectToAction(nameof(Index));
     }
@@ -342,7 +483,7 @@ public class StaffController : Controller
     {
         var staff = await _context.Users
             .Include(u => u.AssignedParkingLot)
-                .ThenInclude(p => p!.Devices)
+                .ThenInclude(p => p!.Devices).ThenInclude(d=>d.Gate)
             .Include(u => u.AssignedParkingLot)
                 .ThenInclude(p => p!.MapCells)
             .FirstOrDefaultAsync(u => u.Id == CurrentUserId && u.IsActive);
@@ -354,25 +495,17 @@ public class StaffController : Controller
 
         var lot = staff.AssignedParkingLot;
         var allCameras = lot.Devices
-            .Where(d => d.DeviceType == DeviceTypes.CameraAnpr)
+            .Where(d => d.DeviceType == DeviceTypes.CameraAnpr && (lot.AiSlotMonitoringEnabled || d.Gate != null))
             .OrderBy(d => d.Id)
             .ToList();
 
         if (zone == "gate")
         {
-            allCameras = allCameras
-                .Where(c => c.Location.Contains("VÀO", StringComparison.OrdinalIgnoreCase) ||
-                            c.Location.Contains("RA", StringComparison.OrdinalIgnoreCase) ||
-                            c.Location.Contains("Cổng", StringComparison.OrdinalIgnoreCase))
-                .ToList();
+            allCameras = allCameras.Where(c => c.Gate != null).ToList();
         }
         else if (zone == "indoor")
         {
-            allCameras = allCameras
-                .Where(c => !c.Location.Contains("Cổng", StringComparison.OrdinalIgnoreCase) &&
-                            !c.Location.Contains("VÀO", StringComparison.OrdinalIgnoreCase) &&
-                            !c.Location.Contains("RA", StringComparison.OrdinalIgnoreCase))
-                .ToList();
+            allCameras = allCameras.Where(c => c.Gate == null).ToList();
         }
 
         var recentSessions = await _context.ParkingSessions
@@ -388,5 +521,218 @@ public class StaffController : Controller
         ViewBag.RecentSessions = recentSessions;
 
         return View();
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> SlotMonitor()
+    {
+        var staff = await GetCurrentStaffAsync();
+        if (staff?.AssignedParkingLot == null)
+            return View("NoAssignedLot");
+
+        var utc = DateTime.UtcNow;
+        var lot = await _ops.Lot(staff.AssignedParkingLot.Id);
+        if (!lot.UsesMap || !lot.AiSlotMonitoringEnabled) return RedirectToAction(nameof(Index));
+        var state = Availability.For(lot, utc);
+
+        var activeSessions = await _context.ParkingSessions.AsNoTracking()
+            .Include(s => s.Slot)
+            .Where(s => s.ParkingLotId == lot.Id &&
+                (s.Status == SessionStatuses.Parking || s.Status == SessionStatuses.Paid))
+            .OrderByDescending(s => s.CheckInAt)
+            .ToListAsync();
+
+        var cameras = lot.Devices
+            .Where(d => d.DeviceType == DeviceTypes.CameraAnpr)
+            .OrderBy(d => d.Id)
+            .ToList();
+
+        var rois = await _context.SlotCameraRois.AsNoTracking()
+            .Include(r => r.Device)
+            .Include(r => r.Slot)
+            .Where(r => r.ParkingLotId == lot.Id && r.IsActive)
+            .OrderBy(r => r.Slot!.SlotCode)
+            .ToListAsync();
+
+        var observations = await _context.SlotObservations.AsNoTracking()
+            .Include(o => o.Slot)
+            .Include(o => o.Device)
+            .Include(o => o.Session)
+            .Where(o => o.ParkingLotId == lot.Id)
+            .OrderByDescending(o => o.ObservedUtc)
+            .ThenByDescending(o => o.Id)
+            .Take(40)
+            .ToListAsync();
+
+        var assignableSlots = lot.MapCells
+            .Where(c => c.CellType == MapCellTypes.Slot && c.Status != SlotStatuses.Maintenance)
+            .OrderBy(c => c.SlotCode)
+            .ToList();
+
+        ViewBag.Lot = lot;
+        ViewBag.Capacity = state;
+        ViewBag.ActiveSessions = activeSessions;
+        ViewBag.Cameras = cameras;
+        ViewBag.Rois = rois;
+        ViewBag.Observations = observations;
+        ViewBag.AssignableSlots = assignableSlots;
+        ViewBag.AnprEnabled = _anpr.Enabled;
+        return View();
+    }
+
+    private const long MaxSlotBatchTotalBytes = 10 * 1024 * 1024;
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [EnableRateLimiting("AnprRead")]
+    [SlotBatchUploadLimit(MaxSlotBatchTotalBytes)]
+    [RequestSizeLimit(MaxSlotBatchTotalBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxSlotBatchTotalBytes)]
+    public async Task<IActionResult> ProcessSlotFrames(int deviceId, List<IFormFile>? frames, CancellationToken cancellationToken = default)
+    {
+        var staff = await GetCurrentStaffAsync();
+        if (staff?.AssignedParkingLot == null)
+            return View("NoAssignedLot");
+
+        var lot = staff.AssignedParkingLot;
+        if (!lot.UsesMap || !lot.AiSlotMonitoringEnabled)
+        {
+            TempData["Error"] = "Bãi đỗ chưa bật giám sát ô bằng camera AI.";
+            return RedirectToAction(nameof(SlotMonitor));
+        }
+
+        var camera = lot.Devices.SingleOrDefault(d => d.Id == deviceId && d.DeviceType == DeviceTypes.CameraAnpr);
+        if (camera == null || camera.Status != DeviceStatuses.Online)
+        {
+            TempData["Error"] = "Camera không thuộc bãi đỗ hoặc đang ngoại tuyến.";
+            return RedirectToAction(nameof(SlotMonitor));
+        }
+
+        var rois = await _context.SlotCameraRois.AsNoTracking()
+            .Include(r => r.Slot)
+            .Where(r => r.ParkingLotId == lot.Id && r.DeviceId == camera.Id && r.IsActive && r.Slot != null)
+            .OrderBy(r => r.Slot!.SlotCode)
+            .ToListAsync(cancellationToken);
+
+        if (rois.Count == 0)
+        {
+            TempData["Error"] = "Camera này chưa có vùng ROI ô đỗ nào được cấu hình.";
+            return RedirectToAction(nameof(SlotMonitor));
+        }
+
+        if (frames == null || frames.Count < SlotMonitoringService.DefaultMinStableFrames || frames.Count > 10)
+        {
+            TempData["Error"] = $"Vui lòng chọn từ {SlotMonitoringService.DefaultMinStableFrames} đến 10 khung hình (PNG/JPEG/WebP).";
+            return RedirectToAction(nameof(SlotMonitor));
+        }
+
+        // Snapshot receive time BEFORE inference (replay upload, NOT live camera clock)
+        var capturedUtc = DateTime.UtcNow;
+        long totalBytes = 0;
+        var base64Frames = new List<string>(frames.Count);
+        using var batchHasher = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        batchHasher.AppendData(System.Text.Encoding.UTF8.GetBytes($"{lot.Id}:{camera.Id}:"));
+
+        foreach (var file in frames)
+        {
+            totalBytes += file.Length;
+            if (file.Length <= 0 || file.Length > _anpr.MaxUploadBytes || totalBytes > MaxSlotBatchTotalBytes)
+            {
+                TempData["Error"] = "Tổng dung lượng khung hình vượt giới hạn an toàn (10 MB) hoặc tệp trống.";
+                return RedirectToAction(nameof(SlotMonitor));
+            }
+            using var ms = new MemoryStream((int)file.Length);
+            await file.CopyToAsync(ms, cancellationToken);
+            var bytes = ms.ToArray();
+            if (AnprClient.DetectImageMediaType(bytes) == null)
+            {
+                TempData["Error"] = "Chỉ chấp nhận tệp ảnh PNG, JPEG hoặc WebP hợp lệ.";
+                return RedirectToAction(nameof(SlotMonitor));
+            }
+            batchHasher.AppendData(bytes);
+            base64Frames.Add(Convert.ToBase64String(bytes));
+        }
+
+        var batchHash = Convert.ToHexString(batchHasher.GetHashAndReset());
+        var roiInputs = rois.Select(r => new AnprClient.SlotRoiInput(r.SlotId, r.Slot!.SlotCode ?? "", r.X, r.Y, r.Width, r.Height)).ToList();
+
+        // Server-enforced policy: never allow clients to lower min_stable_frames below 3
+        var (ok, err, aiResult) = await _anpr.ConfirmSlotsAsync(
+            base64Frames,
+            roiInputs,
+            SlotMonitoringService.DefaultMinStableFrames,
+            SlotMonitoringService.DefaultMinConfidence,
+            cancellationToken);
+
+        if (!ok || aiResult == null)
+        {
+            TempData["Error"] = err ?? "Không gọi được dịch vụ nhận diện ô AI. Cổng vào/ra vẫn hoạt động bình thường.";
+            return RedirectToAction(nameof(SlotMonitor));
+        }
+
+        var batchInputs = aiResult.Slots.Select(item => new SlotObservationInput(
+            item.SlotId,
+            item.SlotCode,
+            item.Status,
+            string.IsNullOrWhiteSpace(item.Plate) ? null : item.Plate,
+            item.Confidence,
+            item.StableFrames,
+            $"status={item.Status}, frames={item.FramesChecked}")).ToList();
+
+        List<SlotObservationOutcome> outcomes;
+        try
+        {
+            outcomes = await _slotMonitor.ConfirmBatchAsync(
+                lot.Id,
+                camera.Id,
+                batchHash,
+                capturedUtc,
+                batchInputs,
+                $"mode=upload_replay, engine={aiResult.Engine}",
+                SlotMonitoringService.DefaultMinConfidence);
+        }
+        catch (ParkingRule rule)
+        {
+            TempData["Error"] = rule.Message;
+            return RedirectToAction(nameof(SlotMonitor));
+        }
+
+        var confirmed = outcomes.Count(o => o.Assigned);
+        var conflicts = outcomes.Count(o => o.Status == SlotObservationStatuses.IgnoredConflict);
+        var duplicates = outcomes.Count(o => o.Status == SlotObservationStatuses.IgnoredDuplicate);
+        var pending = outcomes.Count - confirmed - conflicts - duplicates;
+        var details = outcomes.Select(o => $"{o.SlotCode}: {o.Message}").ToList();
+
+        TempData["Success"] = $"[Upload đối chiếu · {aiResult.Engine} · {aiResult.LatencyMs:0} ms] {aiResult.FramesCount} khung hình: gán {confirmed}, chờ xác minh {pending}, xung đột {conflicts}, trùng lặp {duplicates}."
+            + (details.Count > 0 ? " " + string.Join(" | ", details) : "");
+        return RedirectToAction(nameof(SlotMonitor));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ResolveSlotObservation(long observationId, string actionType, long? targetSlotId, long? sessionId, string? reason)
+    {
+        var staff = await GetCurrentStaffAsync();
+        if (staff?.AssignedParkingLot == null)
+            return View("NoAssignedLot");
+
+        try
+        {
+            var outcome = await _slotMonitor.ResolveObservationAsync(
+                staff.AssignedParkingLot.Id,
+                observationId,
+                staff.Id,
+                actionType,
+                targetSlotId,
+                sessionId,
+                reason);
+            TempData["Success"] = outcome.Message;
+        }
+        catch (ParkingRule rule)
+        {
+            TempData["Error"] = rule.Message;
+        }
+
+        return RedirectToAction(nameof(SlotMonitor));
     }
 }

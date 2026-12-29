@@ -1,165 +1,1110 @@
-/* Public pages only. The preview shares the same breakpoints as a real phone. */
-.public-site{--accent:#155de2;--ink:#102642;--nav-height:74px;container:public / inline-size;margin:auto;background:#f6f8fc}
-@media(min-width:701px){.public-site.phone-preview{max-width:414px;box-shadow:0 0 0 100vmax #ced7e4}}
-.public-nav,.public-content,.wrap{width:min(90%,1280px);margin-inline:auto}
-.public-header{position:relative;z-index:1050}
-.public-nav{gap:12px;padding:0;flex-wrap:nowrap}
-.public-links{gap:clamp(16px,2cqw,36px);font-size:.94rem}
-.public-links a{color:#354b63}
-.nav-actions,.hero-actions,.search-box,.section-title{display:flex;align-items:center;gap:12px}
-.nav-actions button,.hero-actions button,#view-map{background:none;border:0;color:inherit;font-weight:600}
-.nav-actions button{font-size:.92rem;min-height:44px}
-.nav-actions i,.hero-actions i,.sp-tools i{font-size:1.14em}
-.nav-actions .entry{background:var(--accent);color:white;padding:11px 17px}
-.nav-actions .entry:hover,#parking .btn-primary:hover{background:#104abb}
-#menu-toggle,#view-map{display:none}
-#phone-view:hover,#view-map{color:var(--accent)}
-#parking{padding:0;--ink:#102642;overflow-wrap:anywhere}
-#parking .welcome{background:linear-gradient(90deg,#061935 3%,#081f40f2 24%,#0a2249ba 44%,#13274a30 79%),url(/images/parking-aerial.jpg) center 47%/cover;color:white}
-.welcome .wrap{position:relative;padding:32px 0 62px}
-.eyebrow,.kicker{display:block;font-size:.8rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
-.eyebrow{color:#bcd5ff;margin-bottom:15px}
-.eyebrow i{color:#56e5cc;margin-right:5px}
-#parking h1,.about-sp h1{font-size:clamp(2.1rem,3.6cqw,3.5rem);font-weight:800;line-height:1.08;letter-spacing:-.042em;margin:0}
-.welcome em{font-style:normal;color:#6cead7}
-#parking .welcome p{color:#ebf2ff;font-size:1.06rem;margin:10px 0 16px}
-.welcome svg{position:absolute;right:0;bottom:27%;width:34%;max-height:54%;overflow:visible;filter:drop-shadow(0 3px 6px #09234a66)}
-.hero-actions{flex-wrap:wrap;gap:8px;margin-bottom:14px}
-.hero-actions button{padding:9px 14px;border:1px solid #cedff4;border-radius:11px;background:white;color:#124d9f}
-.hero-actions i{margin-right:5px}
-.hero-actions button:hover{background:#d9ecff}
-#parking :is(button,a,select,input):focus-visible{outline:3px solid #124d9f;outline-offset:2px}
-#parking .search-box input::placeholder{color:#51667a;opacity:1}
-#parking .sp-tools{position:relative;display:flex;margin:-40px auto 12px;padding:15px;gap:12px;border:1px solid #e7eaf2;box-shadow:0 9px 26px #0e335113}
-.search-box{flex:1 1 230px;min-width:0;padding-left:12px;color:#49729c;gap:0}
-#parking .search-box input{border:0;width:100%;min-width:0;color:#163557}
-#parking .sp-tools .btn,#parking .sp-tools select{min-height:49px}
-#parking .sp-tools .btn{transition:none}
-#parking .sp-tools select{width:auto;font-weight:500;color:#32485f;border-color:#dbe3ed;padding-right:36px}
-#parking .btn-primary{background-color:var(--accent);border-color:var(--accent)}
-#parking .btn-outline-primary{color:#1657be;border-color:#c2d5f1}
-#parking .btn-outline-primary:hover{background:#edf4ff}
-.result-head{margin:0 0 19px}
-#parking h2,.about-sp h2{font-weight:740;font-size:clamp(1.45rem,2cqw,1.95rem);letter-spacing:-.035em}
-#resultCount{vertical-align:middle;letter-spacing:0}
-#parking #source{font-size:.88rem;color:#496079}
-#parking .sp-work{grid-template-columns:minmax(0,1fr) minmax(0,1.04fr);gap:24px}
-.sp-lot{grid-template-columns:112px minmax(0,1fr);gap:12px 16px;padding:18px}
-.sp-lot>*:not(.lot-info,.lot-photo){grid-column:1/-1}
-.lot-info{display:grid;gap:7px;align-content:center}
-#parking .lot-info h2{font-size:1.16rem;letter-spacing:-.02em}
-.lot-photo,.help figure{position:relative;margin:0;overflow:hidden;border-radius:12px;min-height:105px}
-.lot-photo img,.help img{position:absolute;width:100%;height:100%;object-fit:cover}
-.lot-photo figcaption,.help figcaption{position:absolute;left:6px;bottom:6px;background:#0c1a30b8;color:white;padding:2px 6px;font-size:.7rem;border-radius:5px}
-.sp-lot a{color:#1256bc}
-.sp-line{padding:10px 12px}
-.sp-geo #parking-map{height:clamp(400px,66vh,720px)}
-.home-section{margin-block:72px}
-.kicker{color:#165bc5;margin-bottom:8px}
-.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin-top:24px}
-.steps article,.rate-list,.about-sp{background:white;border:1px solid #dce5f0;border-radius:18px;padding:24px}
-.steps i{color:var(--accent);font-size:1.7rem}
-.steps h3{font-size:1.12rem;font-weight:700;margin:18px 0 10px}
-.section-title{justify-content:space-between;flex-wrap:wrap}
-.rate-list{padding:0 24px;margin:20px 0 12px}
-.rate-list article{display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr;gap:16px;align-items:center;padding:20px 0;font-size:.94rem}
-.rate-list b{color:#154fb4}
-.rate-list article+article,details+details{border-top:1px solid #dce4ef}
-.help,.about-sp,#lien-he .wrap{display:grid;grid-template-columns:1fr 1.2fr;gap:6%;align-items:center}
-.help figure{height:100%;min-height:285px}
-.help h2{padding-bottom:16px}
-details{padding:17px 0}
-summary{font-weight:650}
-#parking details p{margin-top:12px}
-#lien-he{background:#091e38;color:white;padding:48px 0}
-#lien-he a{color:#b8d7ff;text-decoration:none}
-#lien-he a:hover{text-decoration:underline}
-#lien-he .sp-brand{color:white;margin-bottom:25px}
-#parking #lien-he p{color:#d3dfef;margin:12px 0}
-.location{display:grid;gap:5px;padding:14px 0}
-.location+.location{border-top:1px solid #ffffff25}
-.location strong{color:white}
-.location span,figcaption{font-size:.9rem}
-.about-sp{padding:4%;grid-template-columns:1.2fr 1fr}
-.about-sp h1{font-size:clamp(2rem,3.4cqw,3rem);margin:16px 0}
-.about-sp h2{font-size:1.3rem}
-.about-sp img{width:100%;border-radius:16px;margin-bottom:10px}
-@container public (max-width:1100px){
- .public-header .public-links{display:none;position:absolute;top:100%;inset-inline:0;width:auto;padding:12px 5%;background:white;box-shadow:0 18px 25px #17294324}
- .public-header .public-links.expanded{display:grid;gap:3px}
- #menu-toggle{display:block;font-size:1.45rem;padding:0 4px}
- .steps{grid-template-columns:repeat(2,minmax(0,1fr))}
- #parking .sp-tools{display:grid;grid-template-columns:1fr auto auto auto}
- .sp-tools .search-box{grid-column:1/-1;border-bottom:1px solid #dde6ef}
- .sp-lot{grid-template-columns:82px minmax(0,1fr);gap:10px}
+/* ==========================================================================
+   SmartParking Vinh — Public Pages & Urban Map Layout (Synced with Stitch)
+   ========================================================================== */
+.public-site {
+    --accent: var(--sp-primary);
+    --ink: var(--sp-ink);
+    --nav-height: 72px;
+    container: public / inline-size;
+    margin: auto;
+    background: var(--sp-bg);
 }
-@container public (max-width:900px){
- #parking .sp-work,.help,.about-sp,#lien-he .wrap{grid-template-columns:minmax(0,1fr);gap:24px}
- .sp-geo{position:static;grid-row:1;display:none}
- .sp-geo.show-map,#view-map{display:block}
- .sp-geo #parking-map{height:330px}
- #view-map{padding:10px 0;font-size:.95rem}
- #source{order:3;width:100%}
- .welcome svg{width:30%;bottom:32%}
- .rate-list article{grid-template-columns:1fr 1fr;gap:10px}
- #parking .welcome p{max-width:68%}
+@media (min-width: 701px) {
+    .public-site.phone-preview {
+        max-width: 414px;
+        box-shadow: 0 0 0 100vmax #cbd5e1;
+    }
 }
-@container public (max-width:700px){
- .public-nav,.wrap{width:92%}
- .public-nav{min-height:64px;gap:6px}
- .nav-actions{gap:6px}
- .public-nav .sp-brand{font-size:1.08rem;gap:6px}
- .public-nav .sp-brand span{width:30px;height:31px;font-size:22px}
- .nav-actions .entry{font-size:.85rem;padding:8px 10px}
- .nav-actions .entry i{display:none}
- #phone-view span{display:none}
- #phone-view{font-size:1.3rem}
- .welcome .wrap{padding:18px 0 56px}
- #parking h1{font-size:clamp(1.25rem,6.2cqw,2.15rem)}
- #parking .welcome p{font-size:.94rem;max-width:100%}
- #parking .welcome{background-image:linear-gradient(80deg,#061932fa,#0a203fd1 50%,#0a203f60),url(/images/parking-aerial.jpg)}
- .welcome svg,.welcome .eyebrow,#parking .welcome p{display:none}
- #parking .result-head{margin:4px 0;gap:2px}
- #parking #source{font-size:.82rem}
- #parking .sp-tools #gps:only-of-type{grid-column:1/-1}
- .eyebrow,.kicker{font-size:.72rem}
- .hero-actions{gap:6px;margin-bottom:6px}
- .hero-actions button{flex:auto;font-size:.8rem;min-height:44px;padding:6px}
- .hero-actions i{margin-right:1px}
- #parking .sp-tools{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:8px;padding:10px}
- #parking .sp-tools select{width:100%;min-width:0;min-height:42px;padding-inline:6px 22px;background-position:right 4px center}
- #parking .stay-picker{min-width:0;gap:4px;padding:4px;font-size:.84rem;flex-wrap:nowrap}
- #parking .stay-picker input{width:4rem;padding:3px}
- #parking .sp-tools .btn{min-height:44px;font-size:.84rem;padding:8px 3px}
- #parking input,#parking select{font-size:16px}
- #parking #action-panel{width:min(94cqw,420px);padding:16px}
- #parking .sp-lot{padding:12px;gap:6px 10px}
- #parking .sp-line{padding:7px}
- #parking .sp-lot .facts:last-child{padding-top:7px}
- #parking .stay-quote{gap:4px 7px;font-size:.81rem}
- #parking .stay-quote small,#parking .stay-quote summary{font-size:.76rem;padding:3px 5px}
- #parking .stay-quote strong{font-size:1rem}
- #parking .sp-lot .facts:last-child a{font-size:.8rem}
- .lot-info .facts{gap:4px}
- .lot-info small{font-size:.76rem}
- #parking .lot-info h2{font-size:1.04rem}
- .sp-lot .facts,.sp-line{gap:7px;font-size:.83rem}
- #parking .sp-lot .btn{font-size:.85rem;padding:8px 10px}
- .home-section{margin-block:42px}
- .steps{gap:12px;grid-template-columns:1fr}
- .steps article{padding:18px}
- .steps i{float:left;margin-right:10px;font-size:1.25rem}
- .steps h3{margin:3px 0 10px}
- .rate-list{padding:0 15px}
- .rate-list article{grid-template-columns:1fr;gap:4px}
- .help figure{min-height:195px}
- .help{gap:18px}
- #lien-he{padding:30px 0}
+.wrap {
+    width: min(95%, 1440px);
+    margin-inline: auto;
+    padding-inline: 12px;
 }
-@media(max-width:700px){.public-site{--nav-height:65px}#phone-view{display:none}}
-@container public (max-width:365px){
- .public-nav .sp-brand{font-size:.96rem}
- .hero-actions i,.sp-tools .btn i{display:none}
- #parking .sp-tools .btn{font-size:.8rem}
- .sp-lot{grid-template-columns:66px minmax(0,1fr)}
+#view-map { display: none; }
+
+/* Urban Map 2-Column Split on Home (Left 45% Search & Cards | Right 55% Street Map) */
+#parking {
+    padding: 0;
+    --ink: var(--sp-ink);
+    overflow-wrap: anywhere;
 }
+.sp-urban-shell {
+    max-width: 1440px;
+    margin-inline: auto;
+    border-bottom: 1px solid var(--sp-line);
+    background: var(--sp-bg);
+}
+#parking .sp-work {
+    display: grid;
+    grid-template-columns: minmax(360px, 45%) minmax(0, 55%);
+    gap: 0;
+    align-items: stretch;
+}
+.sp-left-pane {
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--sp-line);
+    background: var(--sp-bg);
+    min-width: 0;
+}
+.sp-filter-head {
+    background: var(--sp-surface);
+    border-bottom: 1px solid var(--sp-line);
+    padding: 20px 22px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.sp-title-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+}
+#parking h1 {
+    font: 700 clamp(18px, 1.5cqw, 22px)/1.33 var(--sp-font-sans);
+    letter-spacing: -0.25px;
+    color: var(--sp-ink);
+    margin: 0;
+}
+.sp-count-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 10px;
+    border-radius: var(--sp-r-full);
+    background: var(--sp-surface-low);
+    border: 1px solid var(--sp-line-soft);
+    color: var(--sp-muted);
+    font: 600 12px/18px var(--sp-font-sans);
+    white-space: nowrap;
+}
+#resultCount {
+    background: transparent;
+    color: var(--sp-primary);
+    padding: 0;
+    font-family: var(--sp-font-mono);
+    font-weight: 700;
+    font-size: 13px;
+}
+#parking .sp-tools {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none!important;
+    background: transparent;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+#parking .search-box {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--sp-line);
+    border-radius: var(--sp-r);
+    background: var(--sp-bg);
+    color: var(--sp-muted);
+}
+#parking .search-box:focus-within {
+    border-color: var(--sp-primary);
+    outline: 2px solid var(--sp-primary);
+    outline-offset: 0;
+    background: var(--sp-surface);
+}
+#parking .search-box input {
+    border: 0;
+    background: transparent;
+    width: 100%;
+    min-width: 0;
+    padding: 8px 4px;
+    color: var(--sp-ink);
+    font-size: 15px;
+}
+#parking .search-box input::placeholder { color: var(--sp-outline); opacity: 1; }
+#parking .search-box input:focus,
+#parking .search-box input:focus-visible { outline: 0; box-shadow: none; }
+
+#lot-suggestions {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    z-index: 30;
+    max-height: min(320px, 44dvh);
+    overflow-y: auto;
+    background: var(--sp-surface);
+    border: 1px solid var(--sp-line);
+    border-radius: var(--sp-r-md);
+    box-shadow: 0 10px 28px #0f23421f;
+    overscroll-behavior: contain;
+}
+.sp-suggest-head {
+    padding: 8px 14px;
+    background: var(--sp-surface-low);
+    border-bottom: 1px solid var(--sp-line-soft);
+    font: 600 12px/16px var(--sp-font-sans);
+    color: var(--sp-muted);
+}
+#lot-options [role="option"], #no-lot {
+    padding: 10px 14px;
+    line-height: 1.4;
+    color: var(--sp-muted);
+    font-size: 13px;
+}
+#lot-options [role="option"] { cursor: pointer; display: grid; gap: 2px; }
+#lot-options [role="option"] + [role="option"] { border-top: 1px solid var(--sp-line-soft); }
+#lot-options strong { color: var(--sp-ink); font-size: 14px; }
+#lot-options [role="option"]:hover,
+#lot-options [aria-selected="true"] { background: var(--sp-primary-container); color: var(--sp-on-primary-container); }
+
+.sp-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+}
+.sp-filter-bar #order {
+    flex: 1 1 140px;
+    min-height: 44px;
+    border-radius: var(--sp-r);
+    font: 600 14px/20px var(--sp-font-sans);
+    color: var(--sp-ink);
+    border-color: var(--sp-line);
+}
+#parking .stay-picker {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 4px 10px;
+    border: 1px solid var(--sp-line);
+    border-radius: var(--sp-r);
+    background: var(--sp-surface);
+    color: var(--sp-ink);
+    font: 600 14px/20px var(--sp-font-sans);
+    margin: 0;
+}
+#parking .stay-picker span {
+    white-space: nowrap;
+}
+#parking .stay-picker input {
+    width: 4.4rem;
+    min-width: 0;
+    padding: 4px 6px;
+    border: 1px solid var(--sp-line);
+    border-radius: 6px;
+    background: var(--sp-bg);
+    color: var(--sp-ink);
+    font-family: var(--sp-font-mono);
+    font-weight: 700;
+    text-align: center;
+}
+#parking .stay-picker input:invalid { border-color: var(--sp-error); }
+.sp-filter-bar #gps {
+    margin-left: auto;
+    min-height: 44px;
+    white-space: nowrap;
+}
+
+#stay-status:empty, #parking #source:empty { display: none; }
+#stay-status {
+    font-size: 13px;
+    color: var(--sp-on-tertiary-container);
+    background: var(--sp-tertiary-container);
+    padding: 6px 10px;
+    border-radius: var(--sp-r);
+    margin: 0;
+}
+#parking #source {
+    font-size: 13px;
+    font-weight: 500;
+    color: #334155;
+    background: var(--sp-surface-low);
+    border: 1px solid var(--sp-line-soft);
+    padding: 8px 12px;
+    border-radius: var(--sp-r);
+    margin: 0;
+}
+
+#parking .results-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 0;
+    padding-top: 4px;
+    border-top: 1px solid var(--sp-line-soft);
+}
+.hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+}
+.hero-actions button, #view-map {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 6px 12px;
+    border-radius: var(--sp-r);
+    border: 1px solid var(--sp-line);
+    background: var(--sp-bg);
+    color: var(--sp-ink);
+    font: 600 13px/18px var(--sp-font-sans);
+}
+.hero-actions button:hover, #view-map:hover {
+    background: var(--sp-surface-mid);
+    border-color: #94a3b8;
+}
+
+/* Parking results */
+.sp-list-pane {
+    padding: 18px 22px 24px;
+}
+#parking .sp-lot {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px 16px;
+    padding: 18px;
+    background: var(--sp-surface);
+    border: 1px solid var(--sp-line);
+    border-radius: var(--sp-r-md) !important;
+    box-shadow: none !important;
+    transition: border-color 120ms ease-out;
+}
+#parking .sp-lot > *:not(.lot-info) {
+    grid-column: 1 / -1;
+}
+#parking .sp-lot:hover { border-color: var(--sp-primary); }
+#parking .sp-lot.active {
+    border-color: var(--sp-primary);
+    box-shadow: 0 0 0 2px #1d4ed824!important;
+}
+
+
+.lot-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+.lot-info .facts {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: nowrap;
+}
+#parking .lot-info h2 {
+    font: 600 16px/1.35 var(--sp-font-sans);
+    color: var(--sp-ink);
+    margin: 0;
+    min-width: 0;
+}
+#parking .lot-info h2 button {
+    color: inherit;
+    text-align: left;
+    font: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+}
+#parking .lot-info h2 button:hover { color: var(--sp-primary); }
+#parking .lot-info p {
+    font-size: 13px;
+    color: var(--sp-muted);
+    margin: 0;
+}
+.sp-rate-row {
+    flex-wrap: wrap!important;
+    align-items: baseline!important;
+    gap: 6px 12px!important;
+    margin-top: 2px;
+}
+.sp-rate-row strong {
+    font-size: 15px;
+    color: var(--sp-ink);
+}
+.sp-rate-row small {
+    font-size: 12.5px;
+    color: var(--sp-muted);
+}
+
+/* Status Pill Badges (WCAG AA >= 4.5 contrast verified) */
+.sp-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: var(--sp-r-full);
+    background: #ccfbf1;
+    color: #004d46;
+    font: 600 12px/16px var(--sp-font-sans);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.sp-status::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #006a61;
+}
+.sp-status.warn {
+    background: #fef3c7;
+    color: #78350f;
+}
+.sp-status.warn::before { background: #b45309; }
+.sp-status.muted {
+    background: #fee2e2;
+    color: #991b1b;
+}
+.sp-status.muted::before { background: #ba1a1a; }
+
+#parking .stay-quote {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    background: var(--sp-surface-low);
+    border: 1px solid var(--sp-line-soft);
+    padding: 8px 12px;
+    border-radius: var(--sp-r);
+    color: var(--sp-muted);
+    font-size: 13px;
+}
+#parking .stay-quote strong {
+    color: var(--sp-primary);
+    font-size: 15px;
+    font-weight: 700;
+}
+#parking .stay-quote small {
+    border-radius: var(--sp-r-full);
+    background: var(--sp-primary-container);
+    color: var(--sp-on-primary-container);
+    padding: 2px 8px;
+    font-weight: 600;
+    font-size: 12px;
+}
+#parking .stay-quote .recommended {
+    background: var(--sp-secondary);
+    color: #ffffff;
+    border-radius: var(--sp-r);
+    padding: 0;
+}
+#parking .stay-quote .recommended summary {
+    padding: 3px 9px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 12px;
+}
+#parking .stay-quote details p {
+    margin: 0;
+    padding: 0 9px 7px;
+    color: #ffffff;
+    font-size: 12.5px;
+}
+#parking .sp-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    background: var(--sp-primary-container);
+    color: var(--sp-on-primary-container);
+    border-radius: var(--sp-r);
+    padding: 8px 12px;
+    font-size: 13px;
+    font-weight: 500;
+}
+#parking .lot-note {
+    font-size: 13px;
+    color: var(--sp-muted);
+    margin: 0;
+}
+#parking .lot-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: wrap;
+    border-top: 1px solid var(--sp-line-soft);
+    padding-top: 10px;
+}
+#parking .lot-actions a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 42px;
+    padding: 8px 12px;
+    border-radius: var(--sp-r);
+    border: 1px solid var(--sp-line);
+    background: var(--sp-surface);
+    color: var(--sp-ink);
+    font: 600 13.5px/18px var(--sp-font-sans);
+    text-decoration: none;
+}
+#parking .lot-actions a::before { font-family: bootstrap-icons; content: "\f549"; color: var(--sp-primary); }
+#parking .lot-actions a[href*="IndoorMap"]::before { content: "\f3fc"; }
+#parking .lot-actions a:hover { background: var(--sp-surface-low); }
+#parking .lot-actions .btn { min-height: 44px; }
+
+.sp-empty-lots {
+    background: var(--sp-surface);
+    border: 1px solid var(--sp-line);
+    border-radius: var(--sp-r-md);
+    padding: 24px 16px;
+    text-align: center;
+    display: grid;
+    gap: 8px;
+    justify-items: center;
+}
+
+/* Right Map Column (55% Desktop) */
+#parking .sp-geo {
+    position: sticky;
+    top: 72px;
+    height: calc(100dvh - 72px);
+    min-height: 560px;
+    max-height: 860px;
+    background: var(--sp-surface-low);
+    border: 0;
+    border-radius: 0!important;
+    box-shadow: none!important;
+    display: flex;
+    flex-direction: column;
+}
+.sp-map-toolbar {
+    position: absolute;
+    top: 12px;
+    left: 56px;
+    right: 12px;
+    z-index: 500;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    pointer-events: none;
+}
+.sp-map-legend, .sp-map-expand {
+    pointer-events: auto;
+    background: var(--sp-surface);
+    border: 1px solid var(--sp-line);
+    border-radius: var(--sp-r);
+    padding: 7px 12px;
+    font: 600 12.5px/18px var(--sp-font-sans);
+    color: var(--sp-ink);
+    box-shadow: 0 2px 8px #0f234214;
+}
+.sp-map-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+}
+.sp-map-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.sp-map-legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.dot-ok { background: #006a61; }
+.dot-warn { background: #b45309; }
+.dot-err { background: #ba1a1a; }
+.sp-map-expand {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    text-decoration: none;
+    min-height: 36px;
+}
+.sp-map-expand:hover { background: var(--sp-surface-low); color: var(--sp-primary); }
+#parking .sp-geo #parking-map {
+    flex: 1;
+    height: 100%;
+    min-height: 420px;
+    background-color: #edf1f4;
+}
+.map-notice {
+    font-size: 13.5px;
+    font-weight: 500;
+    padding: 10px 14px;
+    background: var(--sp-tertiary-container);
+    color: var(--sp-on-tertiary-container);
+    border-top: 1px solid #fde68a;
+}
+
+/* Parking map status labels */
+.sp-pin {
+    border-radius: var(--sp-r-full);
+    background: #006a61;
+    border: 2px solid #ffffff;
+    padding: 5px 11px;
+    color: #ffffff;
+    white-space: nowrap;
+    width: max-content;
+    font: 700 12px/16px var(--sp-font-sans);
+    box-shadow: 0 3px 10px #0f234233;
+}
+.sp-pin-ok { background: #006a61; }
+.sp-pin-warn { background: #b45309; }
+.sp-pin-err { background: #ba1a1a; }
+.sp-pin-closed, .dot-closed { background: #475569; }
+.sp-pin-suspended, .dot-suspended { background: #6b21a8; }
+.sp-pin-unknown, .dot-unknown { background: #64748b; }
+.leaflet-marker-icon .sp-pin { transform:translate(-50%,-50%); max-width:190px; white-space:normal; text-align:center; overflow-wrap:anywhere; }
+.sp-lot-popup { max-width:260px; overflow-wrap:anywhere; }
+.sp-lot-popup .sp-popup-status { display:inline-block; white-space:normal; max-width:100%; }
+.sp-map-legend { flex-wrap:wrap; }
+#parking .sp-user-pin { background: #1d4ed8; box-shadow: 0 0 0 5px #1d4ed830; }
+
+/* Below-the-fold Public Sections (Steps, Pricing Summary, FAQ, Footer) */
+.home-section { margin-block: 56px; }
+.kicker {
+    display: block;
+    font: 700 12px/16px var(--sp-font-sans);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--sp-primary);
+    margin-bottom: 4px;
+}
+#parking h2, .about-sp h2 {
+    font: 700 clamp(18px, 1.8cqw, 22px)/1.35 var(--sp-font-sans);
+    letter-spacing: -0.25px;
+    color: var(--sp-ink);
+    margin: 0;
+}
+.section-title {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.steps {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+}
+.steps article, .rate-list, .about-sp {
+    background: var(--sp-surface);
+    border: 1px solid var(--sp-line);
+    border-radius: var(--sp-r-md);
+    padding: 20px;
+}
+.step-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+}
+.step-num {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--sp-primary-container);
+    color: var(--sp-on-primary-container);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+}
+.steps i { color: var(--sp-primary); font-size: 20px; }
+.steps h3 { font: 600 16px/1.4 var(--sp-font-sans); margin: 0 0 6px; color: var(--sp-ink); }
+.steps p { font-size: 13.5px; color: var(--sp-muted); margin: 0; }
+
+.rate-list { padding: 4px 20px; }
+.rate-list article {
+    display: grid;
+    grid-template-columns: 1.7fr 1fr 1fr 1fr;
+    gap: 14px;
+    align-items: center;
+    padding: 16px 0;
+    font-size: 14px;
+}
+.rate-list b { color: var(--sp-primary); }
+.rate-list article + article, details + details { border-top: 1px solid var(--sp-line-soft); }
+
+.help {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    align-items: stretch;
+}
+.help figure {
+    position: relative;
+    margin: 0;
+    overflow: hidden;
+    border-radius: var(--sp-r-md);
+    border: 1px solid var(--sp-line);
+    min-height: 280px;
+}
+.help img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+details { padding: 12px 0; }
+summary { font-weight: 600; color: var(--sp-ink); cursor: pointer; }
+#parking details p { margin: 8px 0 0; font-size: 13.5px; color: var(--sp-muted); }
+
+/* Footer (#lien-he) & Contact / Banner Components */
+.sp-promo-banner, .sp-hero-banner {
+    background: var(--sp-surface);
+    border: 1px solid var(--sp-line);
+    border-radius: var(--sp-r-lg);
+    padding: clamp(18px, 2.5vw, 28px);
+}
+.sp-banner-art {
+    border-radius: var(--sp-r-md);
+    overflow: hidden;
+    border: 1px solid var(--sp-line);
+    background: #0f2342;
+}
+.sp-hotline-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    border-radius: var(--sp-r-md);
+    background: var(--sp-surface-low);
+    border: 1px solid var(--sp-line);
+}
+.sp-hotline-num {
+    font-size: clamp(20px, 2.2vw, 26px);
+    font-weight: 800;
+    color: var(--sp-primary);
+    line-height: 1.2;
+}
+.sp-channel-card {
+    background: var(--sp-surface);
+    border: 1px solid var(--sp-line);
+    border-radius: var(--sp-r-md);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+.sp-channel-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+}
+.sp-icon-phone { background: var(--sp-primary-container); color: var(--sp-primary); }
+.sp-icon-zalo { background: #e0f2fe; color: #0068ff; }
+.sp-icon-fb { background: #dbeafe; color: #1877f2; }
+.sp-icon-yt { background: var(--sp-error-container); color: #dc2626; }
+
+.sp-social-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 5px 12px;
+    border-radius: var(--sp-r-full);
+    border: 1px solid var(--sp-line);
+    background: var(--sp-surface);
+    color: var(--sp-ink);
+    font: 600 13px/18px var(--sp-font-sans);
+    text-decoration: none;
+}
+.sp-social-pill:hover { background: var(--sp-surface-low); color: var(--sp-primary); }
+.sp-pill-zalo { background: #e0f2fe; border-color: #bae6fd; color: #0369a1; }
+.sp-pill-zalo:hover { background: #bae6fd; color: #075985; }
+.sp-footer-hotline {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: var(--sp-r);
+    background: var(--sp-surface-low);
+    border: 1px solid var(--sp-line-soft);
+}
+
+#lien-he {
+    background: var(--sp-surface);
+    border-top: 1px solid var(--sp-line);
+    color: var(--sp-ink);
+    padding: 40px 0;
+}
+#lien-he .wrap {
+    display: grid;
+    grid-template-columns: 1fr 1.2fr;
+    gap: 32px;
+    align-items: start;
+}
+#lien-he h2 { margin: 12px 0 8px; }
+#parking #lien-he p { color: var(--sp-muted); font-size: 14px; }
+.footer-heading {
+    font: 700 12px/16px var(--sp-font-sans);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--sp-muted);
+    margin-bottom: 8px;
+}
+.location {
+    display: grid;
+    gap: 3px;
+    padding: 12px 0;
+    text-decoration: none;
+    color: var(--sp-ink);
+}
+.location + .location { border-top: 1px solid var(--sp-line-soft); }
+.location strong { color: var(--sp-primary); font-size: 15px; }
+.location:hover strong { text-decoration: underline; }
+.location span { font-size: 13px; color: var(--sp-muted); }
+#lien-he .footer-copyright { grid-column: 1 / -1; padding-top: 18px; border-top: 1px solid var(--sp-line); color: var(--sp-muted); font-size: 13px; text-align: center; }
+
+/* Guest Action Modal (#action-panel) */
+.sp-dialog-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid var(--sp-line-soft);
+}
+#panel-title {
+    font: 700 18px/1.35 var(--sp-font-sans);
+    margin: 0;
+}
+#panel-content { display: grid; gap: 12px; }
+#panel-content label.form-label {
+    font: 600 13.5px/18px var(--sp-font-sans);
+    color: var(--sp-ink);
+    display: grid;
+    gap: 5px;
+}
+#panel-content input { margin: 0; font-family: var(--sp-font-mono); }
+#dialog-quote {
+    background: var(--sp-primary-container);
+    color: var(--sp-on-primary-container);
+    padding: 10px 12px;
+    border-radius: var(--sp-r);
+    font-size: 13.5px;
+    font-weight: 500;
+    margin: 0;
+}
+.sp-ticket {
+    background: var(--sp-bg);
+    border: 2px solid var(--sp-secondary);
+    border-radius: var(--sp-r-md);
+    padding: 16px;
+    text-align: center;
+    display: grid;
+    gap: 8px;
+    justify-items: center;
+}
+.sp-ticket code {
+    font-size: 15px;
+    padding: 4px 10px;
+    background: var(--sp-surface);
+    border: 1px solid var(--sp-line);
+    border-radius: var(--sp-r);
+    color: var(--sp-ink);
+}
+
+/* Container Responsive Breakpoints (Tablet, Mobile 390px, Phone Preview 414px, Small 320px) */
+@container public (max-width: 1050px) {
+    .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #parking .sp-lot { grid-template-columns: minmax(0, 1fr); }
+
+}
+@container public (max-width: 900px) {
+    #parking .sp-work, .help, #lien-he .wrap {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .sp-left-pane { border-right: 0; }
+    #parking .sp-geo {
+        position: static;
+        grid-row: 1;
+        height: 300px;
+        min-height: 300px;
+        border-bottom: 1px solid var(--sp-line);
+        display: none;
+    }
+    #parking .sp-geo.show-map { display: flex; }
+    #view-map { display: inline-flex; }
+    .rate-list article { grid-template-columns: 1fr 1fr; gap: 8px; }
+}
+@container public (max-width: 700px) {
+    .sp-filter-head { padding: 8px 12px; gap: 6px; }
+    .sp-filter-head .sp-field-label { font-size: 11.5px; margin-bottom: 2px; }
+    .sp-list-pane { padding: 10px 12px 18px; }
+    #parking h1 { font-size: 16px; }
+    #parking .sp-tools { gap: 6px; }
+    #parking .search-box { min-height: 40px; }
+    .sp-filter-bar {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+    }
+    .sp-filter-bar #order, #parking .stay-picker, .sp-filter-bar #gps, .sp-filter-bar #demo {
+        min-height: 40px;
+    }
+    .sp-filter-bar #gps, .sp-filter-bar #demo {
+        width: 100%;
+        margin-left: 0;
+        padding-inline: 8px;
+        font-size: 13px;
+    }
+    .sp-filter-bar #gps:last-child {
+        grid-column: 1 / -1;
+    }
+    #parking .stay-picker { justify-content: space-between; width: 100%; }
+    #parking .stay-picker span { white-space: nowrap; }
+    #parking .stay-picker input { width: 3.6rem; }
+    #parking .results-title { gap: 6px; padding-top: 2px; }
+    .hero-actions { flex: 1; display: flex; gap: 6px; }
+    .hero-actions button { flex: 1; min-height: 36px; padding: 4px 8px; font-size: 12.5px; }
+    #view-map { min-height: 36px; padding: 4px 10px; font-size: 12.5px; }
+    #parking .sp-lot {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 10px;
+        gap: 6px 10px;
+    }
+
+.lot-info .facts { flex-wrap: wrap; }
+    #parking .lot-info h2 { font-size: 14.5px; }
+    #parking .stay-quote, #parking .sp-line { padding: 6px 10px; }
+    #parking .lot-actions { padding-top: 6px; gap: 6px; }
+    #parking .lot-actions a { flex: 0 1 auto; min-height: 38px; padding: 5px 8px; font-size: 12.5px; white-space: nowrap; }
+    #parking .lot-actions .btn { flex: 1 1 auto; min-height: 38px; padding: 6px 10px; font-size: 13px; white-space: nowrap; }
+    .steps { grid-template-columns: 1fr; gap: 12px; }
+    .rate-list { padding: 4px 14px; }
+    .rate-list article { grid-template-columns: 1fr; gap: 4px; }
+    .help figure { min-height: 200px; }
+    .home-section { margin-block: 32px; }
+}
+@media (max-width: 700px) {
+    .public-site { --nav-height: 64px; }
+    #phone-view { display: none; }
+}
+@container public (max-width: 365px) {
+    .hero-actions i, #view-map i { display: none; }
+    #parking .sp-lot { grid-template-columns: minmax(0, 1fr); }
+
+}
+
+/* D11 · Map-first search, row-based results and unobtrusive supporting information. */
+#parking .sp-left-pane { background: #fff; }
+#parking .sp-filter-head { padding: 18px 20px 12px; gap: 10px; }
+#parking .sp-title-row h1 { font-size: clamp(19px, 1.6cqw, 23px); letter-spacing: 0; font-weight: 650; }
+.sp-count-pill { border: 0; padding: 0; background: transparent; color: var(--sp-muted); }
+#resultCount { font-family: var(--sp-font-sans); color: inherit; }
+#parking .search-box { background: #fff; }
+.sp-filter-bar #order, #parking .stay-picker { font-weight: 500; }
+#parking .stay-picker input { font-family: var(--sp-font-sans); background: #fff; }
+.hero-actions button, #view-map { background: #fff; font-weight: 500; }
+#parking .results-title { padding-top: 9px; }
+.sp-list-pane { padding: 0; }
+#results { gap: 0 !important; }
+#parking .sp-lot {
+    grid-template-columns: minmax(0,1fr);
+    gap: 5px;
+    padding: 15px 20px;
+    border: 0;
+    border-bottom: 1px solid var(--sp-line);
+    border-radius: 0 !important;
+    background: #fff;
+}
+#parking .sp-lot:hover { background: #f8fafc; }
+#parking .sp-lot.active { background: #eef4fa; box-shadow: inset 3px 0 var(--sp-primary) !important; }
+#parking .lot-info h2 { font-size: 17px; line-height: 1.35; font-weight: 650; }
+.lot-info .facts { flex-wrap: wrap; align-items: baseline; }
+.sp-rate-row { gap: 4px 12px !important; }
+.sp-rate-row strong, #parking .stay-quote strong { font-family: var(--sp-font-sans); color: var(--sp-ink); font-weight: 650; }
+.sp-rate-row small { line-height: 1.5; }
+.sp-status { white-space: normal; flex-shrink: 1; max-width: 100%; border-radius: 4px; font-weight: 600; padding: 3px 7px; }
+.sp-status:not(.warn):not(.muted) { background: var(--sp-secondary-container); color: var(--sp-on-secondary-container); }
+#parking .stay-quote { background: transparent; border: 0; padding: 0; font-size: 13px; }
+#parking .stay-quote small { border-radius: 3px; background: var(--sp-surface-low); color: var(--sp-muted); }
+#parking .stay-quote .recommended { background: var(--sp-secondary-container); color: var(--sp-on-secondary-container); }
+#parking .stay-quote details p { color: var(--sp-on-secondary-container); }
+#parking .sp-line { background: var(--sp-surface-low); color: var(--sp-ink); padding: 5px 8px; }
+#parking .lot-actions { border: 0; justify-content: flex-start; padding-top: 4px; gap: 7px; }
+#parking .lot-actions:empty { display: none; }
+#parking .lot-actions a { font-size: 13px; min-height: 38px; padding: 6px 10px; background: transparent; }
+.sp-pin { border-radius: 4px; padding: 4px 8px; font-weight: 600; box-shadow: 0 1px 4px #17253640; }
+.sp-map-legend, .sp-map-expand { border-radius: 4px; padding: 6px 9px; font-weight: 500; box-shadow: 0 1px 4px #17253620; }
+.home-section { margin-block: 32px; }
+.steps { gap: 0; background: #fff; border: 1px solid var(--sp-line); border-radius: var(--sp-r-md); }
+.steps article { padding: 16px; border: 0; border-right: 1px solid var(--sp-line-soft); border-radius: 0; }
+.steps article:last-child { border-right: 0; }
+.step-head { margin-bottom: 6px; }
+.step-num { width: auto; height: auto; border-radius: 0; background: transparent; font-size: 23px; font-family: var(--sp-font-sans); font-weight: 650; }
+.steps .step-head i { display: none; }
+.rate-list { padding: 0 16px; }
+.rate-list article { padding: 12px 0; }
+.rate-list b { color: var(--sp-ink); font-family: var(--sp-font-sans); }
+.help { gap: 0; }
+.help .sp-card { padding: 18px; }
+.sp-channel-icon { background: transparent; width: auto; height: auto; border-radius: 0; color: var(--sp-primary); }
+.sp-channel-card { gap: 8px; }
+.sp-hotline-num { font-weight: 650; }
+.sp-directory { background: #fff; border: 1px solid var(--sp-line); border-radius: var(--sp-r-md); }
+.sp-directory > div + div { border-top: 1px solid var(--sp-line-soft); }
+.sp-directory article { border: 0 !important; border-radius: 0; }
+.sp-directory article > div { min-width: 0; }
+.sp-directory article .sp-mono { font-family: var(--sp-font-sans); }
+@container public (max-width: 1050px) { .steps article { border-bottom: 1px solid var(--sp-line-soft); } }
+@container public (max-width: 700px) {
+    #parking .sp-filter-head { padding: 10px 12px; }
+    #parking .sp-title-row h1 { font-size: 18px; }
+    #parking .sp-lot { padding: 12px; gap: 5px; }
+    #parking .lot-info h2 { font-size: 16px; }
+    .sp-status { font-size: 12px; }
+    .steps article { border-right: 0; }
+    .steps article:last-child { border-bottom: 0; }
+    .sp-directory .align-items-end { align-items: flex-start !important; }
+}
+@container public (min-width: 901px) { #view-map { display: none; } }
+
+/* D12 · Public identity and functional micro-interactions. */
+#parking .sp-filter-head {
+    background: linear-gradient(130deg,#163b58 0%,#164e60 57%,#126158 100%);
+    border-bottom-color: #2c7a70;
+}
+#parking .sp-title-row h1 { color: #fff; font-weight: 700; }
+#parking .sp-field-label { color: #d6e9ec; }
+#parking .sp-count-pill {
+    background: #ffffff19; color: #f0fcf9; border: 1px solid #ffffff45;
+    border-radius: 5px; padding: 4px 8px;
+}
+#parking .results-title { border-top-color: #ffffff35; }
+#parking .hero-actions button, #parking #view-map {
+    background: #ffffff16; color: #fff; border-color: #ffffff50;
+}
+#parking .hero-actions button:hover, #parking #view-map:hover { background: #ffffff30; border-color: #c5e6e2; }
+#parking #gps.btn-primary {
+    --bs-btn-color: #fff; --bs-btn-hover-color: #fff;
+    --bs-btn-bg: #087a70; --bs-btn-border-color: #43bdac;
+    --bs-btn-hover-bg: #086b61; --bs-btn-hover-border-color: #89e5d1;
+    background-color: #087a70; color: #fff; border-color: #43bdac;
+}
+#parking #gps.btn-primary:hover { background-color: #086b61; border-color: #89e5d1; }
+#parking #gps.btn-outline-primary { --bs-btn-color: #125e59; --bs-btn-hover-color: #125e59; --bs-btn-active-color: #125e59; background: #fff; color: #125e59; border-color: #a6d4cb; }
+#parking #gps.btn-outline-primary:hover { background: #e8f7f2; color: #125e59; border-color: #a6d4cb; }
+#parking #gps { transition: transform .15s ease, box-shadow .15s ease; }
+#parking #gps:focus-visible, #parking .hero-actions button:focus-visible, #parking #view-map:focus-visible { outline-color: #b4f5e3; }
+#parking .sp-lot { position: relative; }
+#parking .sp-lot:nth-child(even) { background-color: #f9fbfc; }
+#parking .sp-lot:hover { background: #eff9f5; }
+#parking .sp-lot.active { background: #eaf6f3; box-shadow: inset 4px 0 #138c79 !important; }
+#parking .lot-info h2 button:hover { color: #08756b; }
+#parking .stay-quote strong { color: #145b80; }
+#parking .lot-actions a { border-color: #c9dbde; background-color: #fff; color: #215c70; }
+#parking .lot-actions a:hover { background: #e9f7f3; border-color: #7eb9aa; }
+#parking .sp-map-expand { color: #1e5a70; background: #f6fffc; border-color: #aacfc6; }
+.sp-map-legend { border-color: #b8d4d5; }
+.sp-pin { border-radius: 5px; box-shadow: 0 2px 5px #102e4444; }
+.sp-pin:hover, .leaflet-marker-icon:focus .sp-pin { filter: brightness(1.09); box-shadow: 0 3px 9px #102e4466; }
+.steps { border-top: 3px solid #309486; }
+.step-num { color: #087a70; }
+.rate-list { border-top: 3px solid #5087b1; }
+.sp-hero-banner, .sp-promo-banner { background: linear-gradient(140deg,#f0f9f6,#fff 62%); border-top: 3px solid #208a7d; }
+.sp-hotline-bar { background: #e7f5f0; border-color: #bfdfd4; }
+.sp-channel-card { border-top: 3px solid #73b8aa; }
+.sp-directory { border-top: 3px solid #4f9baf; }
+#lien-he { background: #edf5f5; border-top-color: #c6dede; }
+@media (prefers-reduced-motion: no-preference) {
+    #parking .sp-filter-head .sp-title-row { animation: sp-enter 220ms ease-out both; }
+    #parking .sp-lot, #parking .lot-actions a, #parking .hero-actions button, #parking #view-map, .sp-pin, .sp-map-expand {
+        transition: background-color 170ms ease, border-color 170ms ease, color 170ms ease, box-shadow 170ms ease, filter 170ms ease;
+    }
+    .leaflet-popup-content-wrapper { animation: sp-panel-enter 150ms ease-out both; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #parking .sp-filter-head .sp-title-row, .leaflet-popup-content-wrapper { animation: none !important; }
+}
+/* The same state classifier as the map controls the result-row hue. */
+#parking .sp-lot { --lot-state-color: #64748b; }
+#parking .sp-lot[data-state="ok"] { --lot-state-color: #087a70; }
+#parking .sp-lot[data-state="warn"] { --lot-state-color: #b45309; }
+#parking .sp-lot[data-state="err"] { --lot-state-color: #ba1a1a; }
+#parking .sp-lot[data-state="closed"] { --lot-state-color: #475569; }
+#parking .sp-lot[data-state="suspended"] { --lot-state-color: #6b21a8; }
+#parking .sp-lot::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--lot-state-color); }
+#parking .sp-lot[data-state="closed"] .sp-status, #parking .sp-lot[data-state="unknown"] .sp-status { background: #edf1f5; color: #3e5062; }
+#parking .sp-lot[data-state="suspended"] .sp-status { background: #f3e9fc; color: #6b21a8; }
+#parking .sp-lot[data-state] .sp-status::before { background: var(--lot-state-color); }
+
+
+/* D18: geographic map styling, no new data sources. */
+.sp-street-tiles { filter: saturate(.74) brightness(1.055) contrast(.96); }
+.sp-pin-ok { --pin-tone:#08795e; }
+.sp-pin-warn { --pin-tone:#a84d06; }
+.sp-pin-err { --pin-tone:#bd2635; }
+.sp-pin-closed { --pin-tone:#475569; }
+.sp-pin-suspended { --pin-tone:#6b7280; background:#6b7280; }
+.dot-suspended { background:#6b7280; }
+.sp-pin-unknown { --pin-tone:#64748b; }
+.leaflet-marker-icon .sp-pin {
+    position:relative; display:flex; align-items:center; gap:7px; width:max-content; max-width:178px;
+    padding:5px 9px 5px 5px; border-radius:9px; border:1px solid #d2dae0;
+    background:#fff; color:#173047; font-size:12px; line-height:1.25; font-weight:750;
+    text-align:left; box-shadow:0 3px 12px #13243e38; transform:translate(-50%,-100%);
+    white-space:normal; overflow-wrap:normal;
+}
+.leaflet-marker-icon .sp-pin::before {
+    content:'P'; flex:0 0 30px; width:30px; height:30px; display:grid; place-items:center;
+    background:var(--pin-tone,#64748b); color:#fff; border-radius:7px; font:800 22px/1 var(--sp-font-sans);
+}
+.leaflet-marker-icon .sp-pin::after {
+    content:''; position:absolute; width:8px; height:8px; left:calc(50% - 4px); bottom:-5px;
+    background:#fff; border-right:1px solid #d2dae0; border-bottom:1px solid #d2dae0; transform:rotate(45deg);
+}
+.leaflet-marker-icon .sp-pin:hover, .leaflet-marker-icon:focus .sp-pin { border-color:var(--pin-tone,#64748b); box-shadow:0 5px 18px #13243e55; }
+.leaflet-popup-content-wrapper { border-radius:15px; box-shadow:0 10px 32px #152f4d36; }
+.leaflet-popup-content { margin:16px 17px; }
+.leaflet-popup-tip { box-shadow:0 7px 18px #142c4340; }
+.sp-map-detail { display:flex; flex-direction:column; gap:9px; min-width:200px; color:#173047; }
+.sp-map-detail-title { display:flex; align-items:center; gap:10px; padding-right:12px; }
+.sp-map-detail-title h6 { font-size:15px; line-height:1.3; }
+.sp-map-detail-glyph { width:36px; height:36px; flex:0 0 36px; display:grid; place-items:center; border-radius:9px; color:#fff; font-size:25px; font-weight:800; }
+.sp-map-detail-address { color:#526478; font-size:12px; line-height:1.45; }
+.sp-map-detail .sp-popup-status { align-self:flex-start; border:0; border-radius:999px; box-shadow:none; padding:4px 10px; }
+.sp-map-detail-count, .sp-map-detail-notice { font-size:12px; line-height:1.4; margin:0!important; }
+.sp-map-detail-count { color:#27465b; font-weight:650; }
+.sp-map-detail-notice { color:#49586a; background:#f1f4f6; padding:7px 9px; border-radius:7px; }
+.sp-map-capacity-track { height:6px; background:#e2e8f0; border-radius:99px; overflow:hidden; }
+.sp-map-capacity-fill { display:block; height:100%; border-radius:99px; }
+.sp-map-fee { display:flex; align-items:center; justify-content:space-between; gap:8px; background:#f0f6f7; border-radius:8px; padding:10px 9px; }
+.sp-map-fee-label { color:#526478; font-size:12px; }
+.sp-map-fee strong { font-size:14px; color:#174c56; }
+.sp-map-eta { color:#2563eb; font-weight:650; font-size:12px; }
+.sp-map-actions .btn { min-height:36px; border-radius:7px; }
+.sp-route-summary { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.sp-route-summary>div { display:grid; padding:13px 10px; background:#edf5ff; border:1px solid #cbdcf4; border-radius:9px; color:#234567; }
+.sp-route-summary strong { font-size:20px; font-weight:750; color:#1d4ed8; }
+.sp-route-summary span { font-size:11px; }
+.leaflet-control-zoom.leaflet-bar, .leaflet-control-layers { border:1px solid #d0dae2; border-radius:10px; box-shadow:0 3px 12px #152d4930; overflow:hidden; }
+.sp-map-toolbar .sp-map-expand { border-radius:8px; box-shadow:0 3px 11px #142c4426; background:#fff; }
+.sp-map-toolbar .sp-map-legend { border-radius:8px; box-shadow:0 3px 11px #142c4426; }
+@media (max-width:600px) {
+    .leaflet-marker-icon .sp-pin { max-width:132px; font-size:10px; gap:4px; padding:4px 6px 4px 4px; }
+    .leaflet-marker-icon .sp-pin::before { flex-basis:23px; width:23px; height:23px; font-size:17px; }
+    .city-map-modes #city-fit { font-size:11px; }
+    .sp-map-detail { min-width:160px; }
+}
+
+.leaflet-marker-icon .sp-user-pin { color:#214f9b; border-color:#c3d8fc; transform:translate(-50%,-100%); } .leaflet-marker-icon .sp-user-pin::before { content:""; flex-basis:13px; width:13px;height:13px;border-radius:50%;background:#2563eb;box-shadow:0 0 0 3px #c6dcff; }
+
+.sp-current-position-icon { background:transparent; border:0; }
+.sp-current-position-dot { position:relative; width:24px; height:24px; border-radius:50%; background:#2563eb; border:4px solid white; box-shadow:0 0 0 2px #94b7ff,0 2px 6px #173b7555; }
+.sp-current-position-dot::after { content:"Vị trí xe"; position:absolute; left:50%; bottom:calc(100% + 8px); transform:translateX(-50%); background:#fff; color:#174ba1; border:1px solid #c9d9ef; border-radius:6px; padding:4px 8px; font-size:12px; font-weight:750; white-space:nowrap; box-shadow:0 2px 6px #173b752c; }

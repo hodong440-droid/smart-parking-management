@@ -49,6 +49,8 @@ public sealed class LotTerms
             UnitMinutes is not int unit || ExitWindowMinutes is not int exit)
             throw new ParkingRule("Nhập đủ đơn giá, đơn vị tính, phút miễn phí và hạn ra.");
         ValidatePrice(price, grace, unit, MaxDailyPrice, exit);
+        if (grace != 0 || unit != 60)
+            throw new ParkingRule("Bãi đỗ tính phí từ lúc vào, làm tròn theo mỗi 60 phút; không miễn phút đầu.");
         if (price == 0 && !ConfirmFree) throw new ParkingRule("Hãy xác nhận bãi miễn phí khi đặt đơn giá 0 đồng.");
         var hours = Availability.NormalizeHours(OpenHours);
         Availability.ProtectReservations(lot, hours, utc);

@@ -1,0 +1,124 @@
+@model List<SmartParking.Models.ParkingLot>
+@{
+    ViewData["Title"] = "Liên hệ & Hỗ trợ";
+    var lots = Model?.OrderBy(l => l.Id).ToList() ?? new List<SmartParking.Models.ParkingLot>();
+    var availability = ViewBag.PublicLots as Dictionary<int, SmartParking.Controllers.HomeController.PublicLot>;
+    var states = ViewBag.Availability as Dictionary<int, SmartParking.Services.Availability>;
+    var totalCapacity = states?.Values.Sum(s => s.Total) ?? 0;
+    var openCount = availability?.Values.Count(x => x.Open) ?? 0;
+}
+
+<div class="d-flex flex-column gap-4">
+    <section class="sp-hero-banner" aria-label="Thông tin liên hệ SmartParking TP. Vinh">
+        <div class="row g-4 align-items-center">
+            <div class="col-12 d-flex flex-column gap-3">
+                <div>
+                    <span class="sp-badge sp-badge-ok mb-2"><span data-live-open-count>@openCount</span>/@lots.Count bãi đang mở &bull; @totalCapacity suất ô tô</span>
+                    <h1 class="sp-display mb-2">Liên hệ &amp; Hỗ trợ SmartParking Vinh</h1>
+                    <p class="text-muted mb-0">Hỗ trợ đặt chỗ OTP, đối soát phí gửi xe và thông tin bãi đỗ tại TP. Vinh.</p>
+                </div>
+                <div class="sp-hotline-bar">
+                    <div>
+                        <div class="sp-label-sm text-muted">HOTLINE &amp; ZALO</div>
+                        <div class="sp-hotline-num sp-mono">0823 757 789</div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a href="https://zalo.me/0823757789" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Nhắn Zalo ngay</a>
+                        <button type="button" class="btn btn-outline-secondary btn-sm bg-white" onclick="copyHotline(this, '0823757789')">
+                            <span>Sao chép SĐT</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section aria-labelledby="channels-heading" class="d-flex flex-column gap-3">
+        <h2 id="channels-heading" class="sp-h2 mb-0">Kênh hỗ trợ</h2>
+        <div class="row g-3">
+            <div class="col-md-6">
+                <article class="sp-channel-card h-100">
+                    <span class="sp-channel-icon sp-icon-phone" aria-hidden="true"><i class="bi bi-telephone-inbound-fill"></i></span>
+                    <div>
+                        <h3 class="sp-title mb-1">Tổng đài điều phối</h3>
+                        <div class="fs-5 fw-bold text-primary sp-mono mb-1">0823 757 789</div>
+                        <p class="sp-body-sm mb-0">Hỗ trợ đặt chỗ OTP, thanh toán và xử lý tại cổng.</p>
+                    </div>
+                    <button type="button" class="btn btn-outline-secondary btn-sm w-100 mt-auto" onclick="copyHotline(this, '0823757789')">
+                        <span>Sao chép số</span>
+                    </button>
+                </article>
+            </div>
+
+            <div class="col-md-6">
+                <article class="sp-channel-card h-100">
+                    <span class="sp-channel-icon sp-icon-zalo" aria-hidden="true">
+                        <svg viewBox="0 0 32 32" width="22" height="22" fill="currentColor"><path d="M16 3C8.27 3 2 8.58 2 15.47c0 3.93 2.05 7.43 5.25 9.72-.22 1.48-.82 3.16-1.56 4.22a.5.5 0 0 0 .48.78c2.25-.23 4.53-1.1 6.13-2.02 1.18.31 2.42.48 3.7.48 7.73 0 14-5.58 14-12.47S23.73 3 16 3zm-5.2 15.2H6.6v-1.4l2.76-3.6H6.75v-1.4h4v1.36l-2.82 3.64h2.87v1.4zm4.85 0h-1.4v-.5a1.85 1.85 0 0 1-1.45.6c-1.26 0-2.2-1.08-2.2-2.5s.94-2.5 2.2-2.5c.6 0 1.12.22 1.45.6v-.5h1.4v4.8zm2.55 0h-1.4v-6.6h1.4v6.6zm3.8.1c-1.48 0-2.55-1.05-2.55-2.5s1.07-2.5 2.55-2.5 2.55 1.05 2.55 2.5-1.07 2.5-2.55 2.5z"/><circle cx="13.45" cy="15.8" r="1.15"/><circle cx="22" cy="15.8" r="1.15"/></svg>
+                    </span>
+                    <div>
+                        <h3 class="sp-title mb-1">Zalo liên hệ</h3>
+                        <div class="fw-bold sp-mono text-dark mb-1">zalo.me/0823757789</div>
+                        <p class="sp-body-sm mb-0">Trao đổi trực tiếp về lượt gửi, đối soát phí hoặc thông tin bãi.</p>
+                    </div>
+                    <a href="https://zalo.me/0823757789" target="_blank" rel="noopener" class="btn btn-primary btn-sm w-100 mt-auto">Mở Zalo</a>
+                </article>
+            </div>
+        </div>
+    </section>
+
+    <section aria-label="Địa chỉ các bãi đỗ" class="sp-card sp-card-lg">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <h2 class="sp-h2 mb-0">Địa chỉ @lots.Count bãi đỗ trong hệ thống</h2>
+            <a asp-action="Map" class="btn btn-outline-secondary btn-sm">Bản đồ chỉ đường</a>
+        </div>
+
+        <div class="sp-directory">
+            @foreach (var lot in lots)
+            {
+                var st = availability![lot.Id];
+                var badgeCls = !st.Accepting ? "sp-badge sp-badge-err" : st.Free <= 3 ? "sp-badge sp-badge-warn" : "sp-badge sp-badge-ok";
+                <div>
+                    <article class="p-3 rounded border d-flex gap-3 align-items-start h-100">
+                        <div class="flex-grow-1 min-w-0">
+                            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                                <h3 class="sp-title mb-0">@lot.Name</h3>
+                                <div class="d-flex flex-column align-items-end gap-1">
+                                    <span data-live-lot="@lot.Id" class="@badgeCls">@st.Label</span>
+                                    <span data-live-used="@lot.Id" class="sp-body-sm sp-mono">@(st.Verified ? (st.Suspended || !st.Open ? $"Vật lý: {st.Free} trống / {st.Used} đã dùng / {st.Total} · Nhận mới: 0" : $"Đã dùng {st.Used}/{st.Total}") + (st.Blocked > 0 ? $" · khóa/bận chưa gắn lượt {st.Blocked}" : "") : "Đang xác minh")</span>
+                                </div>
+                            </div>
+                            <div class="sp-body-sm mt-1">@lot.Address &bull; @lot.OpenHours &bull; <strong class="sp-mono text-primary">@lot.PricePerUnit.ToString("N0")đ/@(lot.UnitMinutes)p</strong></div>
+                            <div class="d-flex flex-wrap gap-2 mt-2">
+                                <a asp-action="Map" asp-route-lotId="@lot.Id" data-live-lot-route="@lot.Id" hidden="@(!st.Accepting)" class="btn btn-outline-secondary btn-xs">Chỉ đường</a>
+                                @if (lot.UsesMap && lot.MapRows > 0)
+                                {
+                                    <a asp-action="IndoorMap" asp-route-id="@lot.Id" data-live-lot-map="@lot.Id" hidden="@(!st.Open)" class="btn btn-outline-secondary btn-xs">Sơ đồ 2D/3D</a>
+                                }
+                                <a href="/?lotId=@lot.Id" data-live-lot-cta="@lot.Id" class="btn btn-primary btn-xs">@(st.Accepting ? "Xem & giữ chỗ" : "Xem bãi")</a>
+                            </div>
+                        </div>
+                    </article>
+                </div>
+            }
+        </div>
+    </section>
+</div>
+
+@section Scripts {
+    <script>
+        function copyHotline(btn, number) {
+            const label = btn.querySelector('span') || btn;
+            const original = label.textContent;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(number).catch(() => {});
+            }
+            label.textContent = 'Đã chép ' + number;
+            setTimeout(() => { label.textContent = original; }, 2200);
+        }
+    </script>
+}
+
+@if (availability != null)
+{
+    <partial name="_LiveCatalog" />
+}

@@ -31,6 +31,7 @@ public sealed class AuditPage
         "User.Password" => "Đổi mật khẩu", "User.Reset" => "Cấp lại mật khẩu",
         "User.Upgrade" => "Nâng cấp đăng nhập", "Lot.Price" => "Đổi giá",
         "Lot.Status" => "Trạng thái bãi", "Lot.Plan" => "Gói của bãi",
+        "Lot.Activate" => "Đưa bãi vào sử dụng",
         "Lot.Create" => "Đăng ký bãi", "Lot.Edit" => "Cấu hình bãi",
         "Slot.Status" => "Tình trạng ô", "Package.Edit" => "Gói dịch vụ",
         "Device.Edit" => "Thiết bị", "Hold.Release" => "Trả suất",

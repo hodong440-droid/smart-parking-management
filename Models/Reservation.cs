@@ -25,6 +25,36 @@ public class Reservation
     public int? ResolvedById { get; set; }
     public DateTime? ResolvedUtc { get; set; }
 
+    // One simulated deposit per reservation, keyed by the unique RequestId.
+    public const decimal FixedDeposit = 10000m;
+    public const int DepositHoldMinutes = 30;
+    public const string DepositHeld = "HELD", DepositApplied = "APPLIED",
+        DepositRefunded = "REFUNDED", DepositForfeited = "FORFEITED";
+    public decimal DepositAmount { get; set; }
+    [MaxLength(12)] public string? DepositStatus { get; set; }
+    public DateTime? DepositPaidUtc { get; set; }
+    public DateTime? DepositResolvedUtc { get; set; }
+    public decimal DepositCredit { get; set; }
+    public decimal DepositRefund { get; set; }
+
+    public void RefundDeposit(DateTime utc)
+    {
+        if (DepositStatus != DepositHeld) return;
+        DepositStatus = DepositRefunded;
+        DepositRefund = DepositAmount;
+        DepositResolvedUtc = utc;
+    }
+
+    public decimal ApplyDeposit(decimal maximumCredit, DateTime utc)
+    {
+        if (DepositStatus != DepositHeld) return 0m;
+        DepositCredit = Math.Clamp(maximumCredit, 0m, DepositAmount);
+        DepositRefund = DepositAmount - DepositCredit;
+        DepositStatus = DepositCredit > 0 ? DepositApplied : DepositRefunded;
+        DepositResolvedUtc = utc;
+        return DepositCredit;
+    }
+
     public bool TryArrive(DateTime utc)
     {
         if (!Active(utc)) return false;

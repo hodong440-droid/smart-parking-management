@@ -2,7 +2,8 @@
 @using SmartParking.Models
 @using System.Text.Json
 @{
-    ViewData["Title"] = "Sơ đồ 2D/3D & Chỉ dẫn trong bãi - " + Model.Name;
+    ViewData["Title"] = (Model.OutdoorSingleLevel ? "Sơ đồ bãi ngoài trời 2D/3D - " : "Sơ đồ 2D/3D & Chỉ dẫn trong bãi - ") + Model.Name;
+    var occupiedSlots = Model.Sessions.Where(x => x.SlotId.HasValue).Select(x => x.SlotId!.Value).ToHashSet();
     var cellsJson = Model.MapCells.Select(c => new
     {
         id = c.Id,
@@ -12,18 +13,19 @@
         cellType = c.CellType,
         slotCode = c.SlotCode,
         zone = c.Zone,
-        status = c.Status
+        status = c.Status,
+        hasVehicle = occupiedSlots.Contains(c.Id)
     }).ToList();
 }
 
 @section Styles {
     <style>
         .cad-board-wrap {
-            background: #141a23;
-            border-radius: 16px;
-            padding: 20px;
+            background: var(--sp-surface-low);
+            border: 1px solid var(--sp-line);
+            border-radius: var(--sp-r-md);
+            padding: 18px;
             overflow-x: auto;
-            box-shadow: inset 0 0 30px rgba(0,0,0,0.4);
         }
         .cad-stage {
             position: relative;
@@ -32,8 +34,8 @@
         }
         .cad-grid {
             display: grid;
-            grid-template-columns: repeat(@Model.MapCols, 54px);
-            grid-template-rows: repeat(@Model.MapRows, 54px);
+            grid-template-columns: repeat(@Model.MapCols, 52px);
+            grid-template-rows: repeat(@Model.MapRows, 52px);
             gap: 4px;
         }
         .cad-cell {
@@ -42,26 +44,29 @@
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            font-size: 10px;
+            font-size: 10.5px;
             font-weight: 700;
+            font-family: var(--sp-font-mono);
             position: relative;
             user-select: none;
             transition: transform 0.12s ease;
         }
-        .cad-WALL { background: #2b3442; border: 1px solid #3c4758; color: #6c7a8e; }
-        .cad-ROAD { background: #1e2733; border: 1px dashed #2e3b4e; cursor: pointer; }
-        .cad-ROAD:hover { background: #263344; }
-        .cad-ENTRANCE { background: #0d6efd; color: #fff; box-shadow: 0 0 12px rgba(13,110,253,0.6); cursor: pointer; }
-        .cad-EXIT { background: #6f42c1; color: #fff; }
-        .cad-RAMP_UP { background: #fd7e14; color: #fff; box-shadow: 0 0 12px rgba(253,126,20,0.6); cursor: pointer; }
-        .cad-RAMP_DOWN { background: #20c997; color: #000; box-shadow: 0 0 12px rgba(32,201,151,0.6); cursor: pointer; }
-        .cad-SLOT.status-AVAILABLE { background: #198754; color: #fff; border: 2px solid #75b798; cursor: pointer; }
-        .cad-SLOT.status-AVAILABLE:hover { transform: scale(1.06); }
-        .cad-SLOT.status-OCCUPIED { background: #dc3545; color: #fff; border: 2px solid #ea868f; opacity: 0.85; }
-        .cad-SLOT.status-MAINTENANCE { background: #6c757d; color: #fff; opacity: 0.6; }
+        .cad-WALL { background: #cbd5e1; border: 1px solid #94a3b8; color: #334155; }
+        .cad-ROAD { background: #ffffff; border: 1px dashed #cbd5e1; color: #64748b; cursor: pointer; }
+        .cad-ROAD:hover { background: #eff6ff; }
+        .cad-ENTRANCE { background: #0f2342; color: #fff; cursor: pointer; }
+        .cad-EXIT { background: #1d4ed8; color: #fff; }
+        .cad-RAMP_UP { background: #b45309; color: #fff; cursor: pointer; }
+        .cad-RAMP_DOWN { background: #006a61; color: #fff; cursor: pointer; }
+        .cad-SLOT.status-AVAILABLE { background: #ccfbf1; color: #004d46; border: 1.5px solid #006a61; cursor: pointer; }
+        .cad-SLOT.status-AVAILABLE:hover { transform: scale(1.05); background: #99f6e4; }
+        .cad-SLOT.status-OCCUPIED { background: #fee2e2; color: #991b1b; border: 1.5px solid #dc2626; }
+        .cad-SLOT.status-MAINTENANCE { background: #ece9e0; color: #475569; border: 1px solid #94a3b8; }
         .cad-SLOT.target-slot {
-            outline: 3px solid #ffc107;
-            box-shadow: 0 0 16px rgba(255, 193, 7, 0.9);
+            background: #1d4ed8!important;
+            color: #ffffff!important;
+            border-color: #1e3a8a!important;
+            outline: 3px solid #f59e0b;
             transform: scale(1.06);
             z-index: 3;
         }
@@ -76,11 +81,11 @@
         }
         .route-line {
             fill: none;
-            stroke: #00e676;
+            stroke: #1d4ed8;
             stroke-width: 5;
             stroke-linecap: round;
             stroke-linejoin: round;
-            stroke-dasharray: 10 6;
+            stroke-dasharray: 9 6;
             animation: dashMove 1s linear infinite;
         }
         @@keyframes dashMove {
@@ -101,9 +106,9 @@
         }
         #threeContainer {
             width: 100%;
-            height: 540px;
-            background: #e5e7eb;
-            border-radius: 16px;
+            height: clamp(340px, 55vh, 540px);
+            background: #e4eff0;
+            border-radius: 8px;
             overflow: hidden;
             position: relative;
             border: 1px solid #cbd5e1;
@@ -120,99 +125,169 @@
             box-shadow: 0 2px 8px rgba(0,0,0,0.1);
             pointer-events: none;
         }
+        #arrival-count{color:#13549a;background:#e8f2ff;border-radius:8px;padding:6px 12px}
+        #indoorGuidePanel{line-height:1.6;color:#33475e}
+        #btnSimulateDrive,#nearest-slot,#indoorGps,#btnMode2D,#btnMode3D{min-height:44px;font-weight:600}
+        #indoorGps{order:3;border-color:#d4dfeb}
+        #indoorGps:hover{background:#edf5ff}
+        #threeContainer canvas { display:block; width:100%; height:100%; touch-action:none; }
+        .three-hint { z-index:2; max-width:92%; border-radius:6px; background:#ffffffdf; }
+        @@media (prefers-reduced-motion:reduce) { .route-line { animation:none!important; } }
     </style>
 }
 
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+<header class="d-flex flex-wrap justify-content-between align-items-end pb-3 mb-3 border-bottom gap-3">
     <div>
-        <a asp-action="Map" class="text-decoration-none small"><i class="bi bi-arrow-left me-1"></i>Quay lại Bản đồ</a>
-        <h3 class="fw-bold mb-0 mt-1"><i class="bi bi-box-seam-fill text-primary me-2"></i>@Model.Name</h3>
-        <small id="sync-status" role="status"></small>
-        <small class="text-muted"><i class="bi bi-geo-alt me-1"></i>@Model.Address &bull; Mặt bằng @Model.MapRows x @Model.MapCols (2D / 3D Real-time)</small>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <h1 class="sp-h1 mb-0">@Model.Name</h1>
+            <strong id="arrival-count" class="sp-badge sp-badge-ok" role="status">Suất còn nhận: @ViewBag.FreeForArrival</strong>
+            <small id="sync-status" class="text-muted" role="status"></small>
+        </div>
+        <p class="sp-body-sm mb-0 mt-1">@Model.Address &bull; @Model.OpenHours &bull; @(Model.GraceMinutes > 0 ? $"Miễn {Model.GraceMinutes} phút đầu" : "Tính phí ngay từ khi vào")</p>
     </div>
 
     <div class="d-flex flex-wrap gap-2 align-items-center">
-        <div class="btn-group shadow-sm" role="group">
-            <button type="button" id="btnMode3D" class="btn btn-primary fw-semibold" onclick="setViewMode('3D')">
-                <i class="bi bi-badge-3d-fill me-1"></i>Bản đồ 3D
-            </button>
-            <button type="button" id="btnMode2D" class="btn btn-outline-primary bg-white fw-semibold" onclick="setViewMode('2D')">
-                <i class="bi bi-grid-3x3 me-1"></i>Sơ đồ 2D
-            </button>
+        <a asp-action="Map" asp-route-lotId="@Model.Id" class="btn btn-outline-secondary">Chỉ đường tới cổng</a>
+        <a href="/?lotId=@Model.Id" class="btn btn-primary">Giữ 1 suất đỗ</a>
+    </div>
+</header>
+
+@if (ViewBag.IndoorState is SmartParking.Services.Availability indoorState)
+{
+    var physicalSlots = Model.MapCells.Count(c => c.CellType == MapCellTypes.Slot);
+    var floors = Model.MapCells.Where(c => c.CellType == MapCellTypes.Slot).Select(c => c.Floor).Distinct().Count();
+    var indoorUsed = indoorState.Total - indoorState.Free;
+    <section class="sp-card p-3 mb-4" aria-label="Thống kê ô vật lý và sức chứa kinh doanh">
+        <div class="d-flex flex-wrap align-items-center gap-2 gap-md-3 small">
+            <span><strong class="sp-mono">@physicalSlots</strong> @(Model.OutdoorSingleLevel ? "ô ngoài trời (1 mặt bằng)" : $"ô vật lý ({floors} tầng)")</span>
+            <span class="text-muted">&bull;</span>
+            <span><strong class="sp-mono text-primary">@indoorState.Total</strong> ô có đường vào (sức chứa kinh doanh)</span>
+            @if (indoorState.Unreachable > 0)
+            {
+                <span class="text-muted">&bull;</span>
+                <span class="sp-badge sp-badge-neutral sp-badge-nodot"><strong class="sp-mono me-1">@indoorState.Unreachable</strong> ô ngoài tuyến (không có đường từ cổng)</span>
+            }
+            <span class="text-muted">&bull;</span>
+            <span class="sp-mono">Đã dùng <strong>@indoorUsed/@indoorState.Total</strong> &bull; Còn <strong>@indoorState.Free/@indoorState.Total</strong> suất</span>
+            <span class="text-muted">(@indoorState.Inside xe trong bãi &bull; giữ @indoorState.Held@(indoorState.Blocked > 0 ? $" · khóa/bận chưa gắn lượt {indoorState.Blocked}" : ""))</span>
         </div>
-    </div>
-</div>
+    </section>
+}
 
-<!-- Thanh chọn Tầng & Chú thích -->
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-    <div id="floorTabsContainer" class="d-flex flex-wrap gap-2"></div>
-    <div id="threeFloorToggleWrap" class="form-check form-switch">
-        <input class="form-check-input" type="checkbox" id="showAllFloors3D" onchange="rebuild3DScene()">
-        <label class="form-check-label small fw-semibold" for="showAllFloors3D">Xem toàn bộ các tầng (3D)</label>
-    </div>
-</div>
-<div class="d-flex flex-wrap align-items-center gap-2 small mb-3">
-    <span class="badge bg-success">Ô trống</span>
-    <span class="badge bg-danger">Có xe / Đã gán</span>
-    <span class="badge bg-secondary">Bảo trì / Ngoài tuyến</span>
-    <span class="badge bg-warning text-dark">Ô đích dẫn đường</span>
-    <span class="badge bg-primary">Cổng VÀO</span>
-    <span class="badge bg-info text-dark">Chế độ mô phỏng lối đi</span>
-    <span id="webglFallbackNotice" class="text-warning-emphasis fw-semibold d-none">· Thiết bị thiếu WebGL, tự động chuyển sang Sơ đồ 2D</span>
-</div>
-
-<div class="row g-4">
-    <div class="col-lg-9">
-        <!-- Khung 3D Three.js -->
-        <div id="threeWrapper">
-            <div id="threeContainer">
-                <div class="three-hint">
-                    <i class="bi bi-camera-video me-1"></i>Góc nhìn thứ 3 bám theo xe &bull; Cuộn: Zoom &bull; Click ô có chấm xanh để dẫn đường
+<div class="row g-4 align-items-start">
+    <!-- Cột trái (8 cột): Sơ đồ 2D/3D -->
+    <div class="col-lg-8 d-flex flex-column gap-4">
+        <section class="sp-card sp-card-lg d-flex flex-column gap-3" aria-label="Sơ đồ mặt bằng bãi đỗ">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h2 class="sp-h2 mb-0">@(Model.OutdoorSingleLevel ? "Sơ đồ bãi ngoài trời 2D/3D (1 mặt bằng)" : "Sơ đồ ô đỗ trực tiếp")</h2>
+                <div class="p-1 rounded sp-surface-low border d-inline-flex gap-1" role="group" aria-label="Chế độ xem sơ đồ">
+                    <button type="button" id="btnMode3D" class="btn btn-primary btn-sm" aria-pressed="false" onclick="setViewMode('3D')">3D</button>
+                    <button type="button" id="btnMode2D" class="btn btn-outline-secondary btn-sm bg-white" aria-pressed="true" onclick="setViewMode('2D')">2D</button>
                 </div>
             </div>
-        </div>
 
-        <!-- Khung 2D CAD -->
-        <div id="twoDWrapper" class="cad-board-wrap text-center d-none">
-            <div class="cad-stage">
-                <div id="cadGrid" class="cad-grid"></div>
-                <svg id="cadSvgOverlay"></svg>
-                <div id="carGpsDot" class="car-gps-dot d-none" title="Vị trí hiện tại của xe"></div>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 @(Model.OutdoorSingleLevel ? "d-none" : "")">
+                <div id="floorTabsContainer" class="d-flex flex-wrap gap-2"></div>
+                <div id="threeFloorToggleWrap" class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" id="showAllFloors3D" >
+                    <label class="form-check-label small fw-semibold" for="showAllFloors3D">Xem toàn bộ các tầng (3D)</label>
+                </div>
             </div>
-        </div>
-    </div>
 
-    <div class="col-lg-3">
-        <div class="card border-0 shadow-sm rounded-4 h-100">
-            <div class="card-body p-4">
-                <h5 class="fw-bold mb-3"><i class="bi bi-sign-turn-right-fill text-success me-2"></i>Chỉ dẫn vào ô đỗ</h5>
-                <div id="indoorGuidePanel">
-                    <p class="text-muted small">Đang tìm ô trống gần cổng vào nhất...</p>
+            <div class="d-flex flex-wrap align-items-center gap-2 small p-2 px-3 rounded sp-surface-low">
+                <span class="sp-badge sp-badge-ok">Ô trống</span>
+                <span class="sp-badge sp-badge-err">Bận / Đã gán</span>
+                <span class="sp-badge sp-badge-neutral">Bảo trì / Ngoài tuyến</span>
+                <span class="sp-badge sp-badge-info">Ô đích dẫn đường</span>
+                <span class="sp-badge sp-badge-warn">@(Model.OutdoorSingleLevel ? "Cổng vào" : "Cổng vào / Dốc tầng")</span>
+                <span id="webglFallbackNotice" class="text-warning-emphasis fw-semibold d-none">&bull; Thiết bị thiếu WebGL, tự động chuyển sang Sơ đồ 2D</span>
+            </div>
+
+            <!-- Khung 3D Three.js -->
+            <div id="threeWrapper">
+                <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                    <button id="overview3d" class="btn btn-outline-primary btn-sm" type="button"><i class="bi bi-box" aria-hidden="true"></i> Góc tổng quan</button>
+                    <button id="top3d" class="btn btn-outline-secondary btn-sm" type="button"><i class="bi bi-arrows-angle-contract" aria-hidden="true"></i> Nhìn từ trên</button>
+                    <small class="text-muted">Kéo để xoay · Cuộn/chụm để phóng to</small>
                 </div>
-                <hr />
-                <div class="d-grid gap-2">
-                    <button type="button" id="btnSimulateDrive" class="btn btn-primary btn-sm" onclick="toggleDriveSimulation()">
-                        <i class="bi bi-navigation-fill me-1"></i>Bắt đầu dẫn đường (Mô phỏng)
-                    </button>
-                    <button type="button" class="btn btn-outline-info btn-sm text-dark" id="indoorGps" onclick="enableRealGpsWatch()">
-                        <i class="bi bi-crosshair me-1"></i>Ước lượng từ GPS · Thử nghiệm
-                    </button>
-                    <button type="button" class="btn btn-outline-success btn-sm" onclick="findNearestSlot()">
-                        <i class="bi bi-magic me-1"></i>Tự động chọn ô trống gần nhất
-                    </button>
-                </div>
-                <div class="mt-3 p-2 bg-light rounded border text-center">
-                    <div class="small text-muted mb-1">Di chuyển vị trí xe (2D/3D):</div>
-                    <div class="d-flex justify-content-center gap-1">
-                        <button type="button" class="btn btn-xs btn-outline-dark px-2" onclick="moveCarStep(-1, 0)">&uarr;</button>
-                        <button type="button" class="btn btn-xs btn-outline-dark px-2" onclick="moveCarStep(1, 0)">&darr;</button>
-                        <button type="button" class="btn btn-xs btn-outline-dark px-2" onclick="moveCarStep(0, -1)">&larr;</button>
-                        <button type="button" class="btn btn-xs btn-outline-dark px-2" onclick="moveCarStep(0, 1)">&rarr;</button>
+                <div id="threeContainer">
+                    <div class="three-hint">
+                        <i class="bi bi-cursor me-1" aria-hidden="true"></i>Mô hình CAD theo dữ liệu hệ thống · Xe xanh là xe chỉ dẫn mô phỏng.
                     </div>
                 </div>
             </div>
-        </div>
+
+            <!-- Khung 2D CAD -->
+            <div id="twoDWrapper" class="cad-board-wrap text-center d-none">
+                <div class="cad-stage">
+                    <div id="cadGrid" class="cad-grid"></div>
+                    <svg id="cadSvgOverlay"></svg>
+                    <div id="carGpsDot" class="car-gps-dot d-none" title="Vị trí hiện tại của xe"></div>
+                </div>
+            </div>
+        </section>
+
+        <details class="sp-card">
+            <summary class="sp-title">Xem hướng dẫn vào và ra cổng</summary>
+            <div class="row g-3 mt-1">
+                <div class="col-md-4"><div class="small"><strong>1. Tới cổng vào:</strong> Giảm tốc trước vạch kiểm soát để camera đọc biển số.</div></div>
+                <div class="col-md-4"><div class="small"><strong>2. Nhận ô đỗ:</strong> @(Model.AiSlotMonitoringEnabled ? "Tài xế tự chọn ô trống trên bãi; camera AI trong bãi xác nhận mã ô sau." : "Nhân viên khớp suất giữ hoặc nhận xe vãng lai và gán ô trống gần nhất.")</div></div>
+                <div class="col-md-4"><div class="small"><strong>3. Thanh toán:</strong> Tra phí OTP trực tuyến (hạn ra @Model.ExitWindowMinutes phút) hoặc trả tại chốt ra.</div></div>
+            </div>
+        </details>
     </div>
+
+    <!-- Cột phải (4 cột): Chỉ dẫn ô đỗ + Ảnh bãi + Bảng giá -->
+    <aside class="col-lg-4 d-flex flex-column gap-4" aria-label="Chỉ dẫn ô và bảng giá">
+        <div class="sp-card sp-card-lg">
+            <h2 class="sp-title mb-2">Chỉ dẫn vào ô đỗ</h2>
+            <div id="indoorGuidePanel">
+                <p class="text-muted small mb-0">Đang tìm ô trống gần cổng vào nhất...</p>
+            </div>
+            <div class="d-grid gap-2 mt-3 pt-3 border-top">
+                <button type="button" id="btnSimulateDrive" class="btn btn-primary btn-sm" onclick="toggleDriveSimulation()">Mô phỏng đường đi</button>
+                <button type="button" id="nearest-slot" class="btn btn-outline-secondary btn-sm" onclick="findNearestSlot()">Tìm ô gần nhất</button>
+            </div>
+            <details class="mt-3 small">
+                <summary class="text-muted">Công cụ thử vị trí xe trên sơ đồ</summary>
+                <div class="d-grid gap-2 mt-2">
+                    <button type="button" class="btn btn-outline-secondary btn-xs" id="indoorGps" onclick="enableRealGpsWatch()">Ước lượng từ GPS (Thử nghiệm)</button>
+                    <div class="d-flex justify-content-center gap-1">
+                        <button type="button" class="btn btn-xs btn-outline-secondary px-2" aria-label="Lên" onclick="moveCarStep(-1, 0)">&uarr;</button>
+                        <button type="button" class="btn btn-xs btn-outline-secondary px-2" aria-label="Xuống" onclick="moveCarStep(1, 0)">&darr;</button>
+                        <button type="button" class="btn btn-xs btn-outline-secondary px-2" aria-label="Trái" onclick="moveCarStep(0, -1)">&larr;</button>
+                        <button type="button" class="btn btn-xs btn-outline-secondary px-2" aria-label="Phải" onclick="moveCarStep(0, 1)">&rarr;</button>
+                    </div>
+                </div>
+            </details>
+        </div>
+
+        <div class="sp-card">
+            <h2 class="sp-title mb-2">Mặt bằng bãi</h2>
+            <p class="small mb-1">@(Model.OutdoorSingleLevel ? "Bãi ngoài trời một mặt bằng" : "Bãi có sơ đồ phân tầng")</p>
+            <p class="small text-muted mb-0">@Model.MapCells.Count(c => c.CellType == MapCellTypes.Slot) ô thiết kế · Mở cửa @Model.OpenHours</p>
+        </div>
+
+        <section class="sp-card sp-card-lg d-flex flex-column gap-2" aria-label="Bảng giá gửi xe tại bãi">
+            <h2 class="sp-title mb-1">Bảng giá tại bãi</h2>
+            <div class="d-flex justify-content-between py-1 border-bottom small">
+                <span class="text-muted">Đơn giá</span>
+                <strong class="sp-mono text-primary">@Model.PricePerUnit.ToString("N0")đ / @Model.UnitMinutes phút</strong>
+            </div>
+            <div class="d-flex justify-content-between py-1 border-bottom small">
+                <span class="text-muted">Tính phí</span>
+                <strong class="sp-mono">@(Model.GraceMinutes > 0 ? $"Miễn {Model.GraceMinutes} phút đầu" : "Từ khi vào")</strong>
+            </div>
+            <div class="d-flex justify-content-between py-1 border-bottom small">
+                <span class="text-muted">Trần 24 giờ</span>
+                <strong class="sp-mono">@(Model.MaxDailyPrice.HasValue ? Model.MaxDailyPrice.Value.ToString("N0") + "đ" : "Không giới hạn")</strong>
+            </div>
+            <div class="d-flex justify-content-between py-1 small">
+                <span class="text-muted">Hạn ra sau trả phí</span>
+                <strong class="sp-mono">@Model.ExitWindowMinutes phút</strong>
+            </div>
+        </section>
+    </aside>
 </div>
 
 @section Scripts {
@@ -228,10 +303,12 @@
         const assignedSlot = Number(new URLSearchParams(location.search).get('slot'));
         const rows = @Model.MapRows;
         const cols = @Model.MapCols;
-        const cellSize = 54;
+        const cellSize = 52;
         const gap = 4;
 
-        let viewMode = '3D';
+        const isOutdoorSingleLevel = @(Model.OutdoorSingleLevel ? "true" : "false");
+        const requestedMode=new URLSearchParams(location.search).get('view');
+        let viewMode = requestedMode==='3d'?'3D':requestedMode==='2d'?'2D':isOutdoorSingleLevel?'2D':'3D';
         let threeReady = false;
         let currentFloor = 1;
         let selectedSlotId = null;
@@ -249,20 +326,23 @@
             const b2d = document.getElementById('btnMode2D');
             const fToggle = document.getElementById('threeFloorToggleWrap');
 
+            if(b3d)b3d.setAttribute('aria-pressed',String(mode==='3D'));
+            if(b2d)b2d.setAttribute('aria-pressed',String(mode==='2D'));
             if (mode === '3D') {
                 w3d.classList.remove('d-none');
                 w2d.classList.add('d-none');
-                fToggle.classList.remove('d-none');
-                b3d.className = 'btn btn-primary fw-semibold';
-                b2d.className = 'btn btn-outline-primary bg-white fw-semibold';
+                if (fToggle) fToggle.classList.toggle('d-none',isOutdoorSingleLevel||getFloors().length<2);
+                if (b3d) b3d.className = 'btn btn-primary fw-semibold';
+                if (b2d) b2d.className = 'btn btn-outline-primary bg-white fw-semibold';
                 onThreeResize();
+                overviewCamera(false);
                 rebuild3DScene();
             } else {
-                w3d.classList.add('d-none');
-                w2d.classList.remove('d-none');
-                fToggle.classList.add('d-none');
-                b2d.className = 'btn btn-primary fw-semibold';
-                b3d.className = 'btn btn-outline-primary bg-white fw-semibold';
+                if (w3d) w3d.classList.add('d-none');
+                if (w2d) w2d.classList.remove('d-none');
+                if (fToggle) fToggle.classList.add('d-none');
+                if (b2d) b2d.className = 'btn btn-primary fw-semibold';
+                if (b3d) b3d.className = 'btn btn-outline-primary bg-white fw-semibold';
                 renderGrid();
                 updateCarDot();
                 if (currentPath) drawRoute(currentPath);
@@ -279,6 +359,7 @@
 
         function renderFloorTabs() {
             const container = document.getElementById('floorTabsContainer');
+            if (!container || isOutdoorSingleLevel) return;
             const floors = getFloors();
             container.innerHTML = floors.map(f => {
                 const avail = cells.filter(c => c.floor === f && c.cellType === 'SLOT' && c.status === 'AVAILABLE').length;
@@ -300,7 +381,7 @@
             renderGrid();
             updateCarDot();
             if (currentPath) drawRoute(currentPath);
-            if (viewMode === '3D') rebuild3DScene();
+            if (viewMode === '3D') { if(!followCarCamera)overviewCamera(false); rebuild3DScene(); }
         }
 
         function updateCarDot() {
@@ -361,7 +442,7 @@
                     else if (cell.cellType === 'EXIT') content = `<i class="bi bi-box-arrow-left fs-5"></i><span>RA</span>`;
                     else if (cell.cellType === 'RAMP_UP') content = `<i class="bi bi-arrow-up-circle-fill fs-5"></i><span>LÊN T${currentFloor + 1}</span>`;
                     else if (cell.cellType === 'RAMP_DOWN') content = `<i class="bi bi-arrow-down-circle-fill fs-5"></i><span>XUỐNG T${currentFloor - 1}</span>`;
-                    else if (cell.cellType === 'SLOT') content = `<i class="bi bi-car-front-fill"></i><span>${safeText(cell.slotCode)}</span>`;
+                    else if (cell.cellType === 'SLOT') content = `<i class="bi ${cell.hasVehicle===true?'bi-car-front-fill':cell.status==='MAINTENANCE'?'bi-wrench-adjustable':cell.status==='OCCUPIED'?'bi-slash-circle':'bi-p-square'}"></i><span>${safeText(cell.slotCode)}</span>`;
                     else if (cell.cellType === 'WALL') content = `<i class="bi bi-bricks opacity-25"></i>`;
 
                     let clickAttr = '';
@@ -442,11 +523,17 @@
 
             let guideHtml = '';
             if (arrived) {
-                guideHtml = 'Bạn đã tới đúng ô đỗ. Vui lòng đỗ xe gọn trong vạch kẻ.';
+                guideHtml = isOutdoorSingleLevel
+                    ? 'Bạn đã tới ô gợi ý. Hãy đỗ gọn trong vạch kẻ; camera trong bãi sẽ xác nhận mã ô sau (hiện hỗ trợ upload đối chiếu).'
+                    : 'Bạn đã tới đúng ô đỗ. Vui lòng đỗ xe gọn trong vạch kẻ.';
             } else if (multiFloor) {
                 guideHtml = `
                     <strong>Chặng 1 (Tầng ${startCell.floor}):</strong> Đi theo đường xanh tới dốc <strong>LÊN T${targetCell.floor}</strong>.<br/>
                     <strong>Chặng 2 (Tầng ${targetCell.floor}):</strong> Lên dốc và rẽ vào ô <strong>${safeText(targetCell.slotCode)}</strong>.`;
+            } else if (isOutdoorSingleLevel) {
+                guideHtml = `
+                    1. Đi theo đường dẫn màu xanh trên mặt bằng ngoài trời.<br/>
+                    2. Tự chọn ô trống phù hợp (gợi ý ô <strong>${safeText(targetCell.slotCode)}</strong>, viền vàng) — camera trong bãi xác nhận sau.`;
             } else {
                 guideHtml = `
                     1. Đi theo đường dẫn màu xanh trên <strong>Tầng ${targetCell.floor}</strong>.<br/>
@@ -454,12 +541,12 @@
             }
 
             const isAssignedTarget = assignedSlot && targetCell.id === assignedSlot;
-            const routePurpose = isAssignedTarget
-                ? `Tầng ${targetCell.floor} &bull; Tuyến đến ô đã gán`
-                : `Tầng ${targetCell.floor} &bull; Tuyến gợi ý ô trống gần cổng`;
+            const routePurpose = isOutdoorSingleLevel
+                ? (isAssignedTarget ? 'Bãi ngoài trời &bull; Tuyến đến ô đã gán' : 'Bãi ngoài trời &bull; Ô gợi ý tự chọn (chưa gán)')
+                : (isAssignedTarget ? `Tầng ${targetCell.floor} &bull; Tuyến đến ô đã gán` : `Tầng ${targetCell.floor} &bull; Ô tham khảo`);
             panel.innerHTML = `
                 <div class="p-3 ${arrived ? 'bg-primary text-white' : 'bg-success-subtle text-success-emphasis border border-success'} rounded-3 mb-3 text-center">
-                    <div class="small">${arrived ? 'Đã đến vị trí đỗ!' : routePurpose}</div>
+                    <div class="small">${arrived ? (isOutdoorSingleLevel ? 'Đã đến ô gợi ý!' : 'Đã đến vị trí đỗ!') : routePurpose}</div>
                     <div class="display-6 fw-bold">${safeText(targetCell.slotCode)}</div>
                     <div class="small">${safeText(targetCell.zone || 'Khu đỗ xe')}</div>
                 </div>
@@ -467,7 +554,24 @@
                 <div class="small text-muted">${guideHtml}</div>`;
         }
 
+        let freeForArrival = @ViewBag.FreeForArrival;
+        const driveButton=document.getElementById('btnSimulateDrive');
+        const nearestButton=document.getElementById('nearest-slot');
+        function resetGuide(message){
+            if(driveTimer)toggleDriveSimulation();
+            if(gpsWatchId!==null)enableRealGpsWatch();
+            selectedSlotId=null;
+            currentPath=null;
+            driveButton.disabled=true;
+            document.getElementById('indoorGps').disabled=true;
+            document.getElementById('indoorGuidePanel').textContent=message;
+            renderFloorTabs();
+            renderGrid();
+            if(viewMode==='3D')rebuild3DScene();
+        }
         function selectSlot(slotId, allowSwitchToTargetFloor = false) {
+            if(assignedSlot && slotId!==assignedSlot)return;
+            if(!assignedSlot && freeForArrival<=0)return;
             selectedSlotId = slotId;
             const entrance = cells.find(c => c.cellType === 'ENTRANCE');
             if (!carPos && entrance) carPos = { floor: entrance.floor, row: entrance.row, col: entrance.col };
@@ -480,6 +584,8 @@
             updateCarDot();
             if (startCell && target) {
                 currentPath = bfsPath3D(startCell, target);
+                driveButton.disabled=!currentPath?.length;
+                document.getElementById('indoorGps').disabled=driveButton.disabled;
                 drawRoute(currentPath);
                 describePath(currentPath, startCell, target);
             }
@@ -489,17 +595,15 @@
         function findNearestSlot() {
             const entrance = cells.find(c => c.cellType === 'ENTRANCE');
             const startCell = carPos ? (getCell(carPos.floor, carPos.row, carPos.col) || entrance) : entrance;
-            if (!startCell) return;
-            const available = cells.filter(c => c.cellType === 'SLOT' && c.status === 'AVAILABLE');
-            if (available.length === 0) {
-                document.getElementById('indoorGuidePanel').innerHTML = `<div class="alert alert-danger small">Tất cả các tầng đều đã hết chỗ trống!</div>`;
-                currentPath = null;
-                selectedSlotId = null;
-                renderFloorTabs();
-                renderGrid();
-                if (viewMode === '3D') rebuild3DScene();
-                return;
+            if(!startCell)return resetGuide('Chưa xác định được cổng vào.');
+            if(assignedSlot){
+                const assigned=cells.find(c=>c.id===assignedSlot && c.cellType==='SLOT' && c.status==='OCCUPIED');
+                if(!assigned)return resetGuide('Ô trong liên kết đã thay đổi. Tra lại lượt gửi hoặc liên hệ nhân viên.');
+                return selectSlot(assignedSlot,true);
             }
+            if(freeForArrival<=0)return resetGuide('Bãi hiện không nhận thêm xe. Khách đã giữ chỗ vui lòng đến cổng.');
+            const available=cells.filter(c=>c.cellType==='SLOT' && c.status==='AVAILABLE');
+            if(!available.length)return resetGuide('Không còn ô trống trên sơ đồ.');
 
             let bestSlot = null, bestLen = Infinity;
             for (const s of available) {
@@ -507,7 +611,7 @@
                 if (path && path.length < bestLen) { bestLen = path.length; bestSlot = s; }
             }
             if (bestSlot) selectSlot(bestSlot.id, false);
-            else document.getElementById('indoorGuidePanel').textContent='Không tìm được đường. Hãy liên hệ nhân viên.';
+            else resetGuide('Không tìm được đường. Hãy liên hệ nhân viên.');
         }
 
         function toggleDriveSimulation() {
@@ -515,15 +619,16 @@
             if (driveTimer) {
                 clearInterval(driveTimer);
                 driveTimer = null;
-                btn.innerHTML = `<i class="bi bi-navigation-fill me-1"></i>Bắt đầu dẫn đường (Mô phỏng)`;
+                btn.innerHTML = `<i class="bi bi-navigation-fill me-1"></i>Mô phỏng đường đi`;
                 btn.classList.replace('btn-danger', 'btn-primary');
                 return;
             }
 
-            if (!selectedSlotId) findNearestSlot();
+            if (!selectedSlotId || !currentPath?.length) return;
             const entrance = cells.find(c => c.cellType === 'ENTRANCE');
             if (!carPos && entrance) carPos = { floor: entrance.floor, row: entrance.row, col: entrance.col };
             followCarCamera = true;
+            overviewMode = false;
             focusCameraOnCar(true);
 
             btn.innerHTML = `<i class="bi bi-stop-circle me-1"></i>Dừng dẫn đường`;
@@ -532,7 +637,7 @@
             driveTimer = setInterval(() => {
                 const startCell = getCell(carPos.floor, carPos.row, carPos.col);
                 const target = cells.find(c => c.id === selectedSlotId);
-                if (!startCell || !target) return;
+                if (!startCell || !target) { toggleDriveSimulation(); return; }
                 const path = bfsPath3D(startCell, target);
                 if (!path || path.length <= 1) { toggleDriveSimulation(); return; }
                 setCarPosition(path[1].floor, path[1].row, path[1].col);
@@ -564,358 +669,233 @@
                 }
             }, () => {
                 if(gpsWatchId!==null) enableRealGpsWatch();
-                alert('Không bắt được tín hiệu GPS (hoặc bạn đang ở trong nhà/hầm). Hãy dùng nút "Bắt đầu dẫn đường" để mô phỏng.');
+                alert('Không có tín hiệu GPS. Chọn "Bắt đầu dẫn đường" để mô phỏng.');
             }, { enableHighAccuracy: true, maximumAge: 1000 });
         }
 
-        // ==================== THREE.JS 3D RENDERER (TỰ ĐỘNG CHUYỂN 2D KHI THIẾU WEBGL) ====================
+        // 3D view is a presentation of the same public cell data; no new parking allocations.
         const container3D = document.getElementById('threeContainer');
-        let scene = null, camera = null, renderer = null, controls = null, worldGroup = null;
-        let desiredCamTarget = null, desiredCamPos = null;
-        let followCarCamera = true;
-
-        const cellUnit = 1.25;
-        const floorHeight = 4.2;
-        const clickableMeshes = [];
-
-        function cellToWorld(floor, row, col) {
-            const x = (col - (cols - 1) / 2) * cellUnit;
-            const z = (row - (rows - 1) / 2) * cellUnit;
-            const y = (floor - 1) * floorHeight;
-            return { x, y, z };
+        let scene=null,camera=null,renderer=null,controls=null,worldGroup=null,renderFrame=0;
+        let desiredCamTarget=null,desiredCamPos=null,followCarCamera=false,overviewMode=true,overviewTop=false;
+        const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+        const cellUnit=1.25,floorHeight=4.2,clickableMeshes=[];
+        const allFloors=()=>!isOutdoorSingleLevel && !!document.getElementById('showAllFloors3D')?.checked;
+        function cellToWorld(floor,row,col){
+            return {x:(col-(cols-1)/2)*cellUnit,y:isOutdoorSingleLevel?0:(floor-1)*floorHeight,z:(row-(rows-1)/2)*cellUnit};
         }
-
-        function focusCameraOnCar(animate = true) {
-            if (!threeReady || !carPos || !desiredCamTarget || !desiredCamPos) return;
-            const cw = cellToWorld(carPos.floor, carPos.row, carPos.col);
-            desiredCamTarget.set(cw.x, cw.y, cw.z);
-            desiredCamPos.set(cw.x - 3.8, cw.y + 8.5, cw.z + 5.2);
-            if (!animate && controls && camera) {
-                controls.target.copy(desiredCamTarget);
-                camera.position.copy(desiredCamPos);
-            }
+        function requestRender(){
+            if(threeReady && viewMode==='3D' && !document.hidden && !renderFrame)renderFrame=requestAnimationFrame(render3DFrame);
         }
-
-        try {
-            if (!window.THREE) throw new Error('Missing THREE');
-            scene = new THREE.Scene();
-            scene.background = new THREE.Color(0xe5e7eb);
-
-            camera = new THREE.PerspectiveCamera(45, (container3D.clientWidth || 800) / 540, 0.1, 200);
-            camera.position.set(0, 9.5, 6.5);
-
-            renderer = new THREE.WebGLRenderer({ antialias: true });
-            renderer.setSize(container3D.clientWidth || 800, 540);
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-            container3D.appendChild(renderer.domElement);
-
-            controls = new THREE.OrbitControls(camera, renderer.domElement);
-            controls.enableDamping = true;
-            controls.dampingFactor = 0.08;
-            controls.maxPolarAngle = Math.PI / 2.2;
-            controls.minDistance = 4;
-            controls.maxDistance = 26;
-
-            desiredCamTarget = new THREE.Vector3(0, 0, 0);
-            desiredCamPos = new THREE.Vector3(0, 9.5, 6.5);
-
-            const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
-            scene.add(ambientLight);
-            const dirLight = new THREE.DirectionalLight(0xffffff, 0.55);
-            dirLight.position.set(12, 24, 14);
-            scene.add(dirLight);
-
-            worldGroup = new THREE.Group();
-            scene.add(worldGroup);
-            threeReady = true;
-        } catch (webglErr) {
-            threeReady = false;
-            const btn3D = document.getElementById('btnMode3D');
-            if (btn3D) {
-                btn3D.disabled = true;
-                btn3D.title = 'Trình duyệt hoặc thiết bị không hỗ trợ WebGL 3D';
+        function render3DFrame(){
+            renderFrame=0;
+            if(!threeReady||viewMode!=='3D'||document.hidden)return;
+            if(followCarCamera&&!allFloors()){
+                const factor=reducedMotion.matches?1:0.18;
+                camera.position.lerp(desiredCamPos,factor);controls.target.lerp(desiredCamTarget,factor);
+                if(camera.position.distanceTo(desiredCamPos)>.03||controls.target.distanceTo(desiredCamTarget)>.03)requestRender();
             }
+            controls.update();renderer.render(scene,camera);
+        }
+        function overviewCamera(top=false){
+            if(!threeReady)return;
+            followCarCamera=false;overviewMode=true;overviewTop=top;
+            const w=container3D.clientWidth||800,h=container3D.clientHeight||500;
+            camera.aspect=w/Math.max(1,h);
+            const bounds=allFloors()?getFloors():[currentFloor];
+            const lowY=cellToWorld(bounds[0],0,0).y-.2;
+            const highY=cellToWorld(bounds.at(-1),0,0).y+.85;
+            const floorY=(lowY+highY)/2;
+            const halfX=cols*cellUnit/2+.25,halfZ=rows*cellUnit/2+.25;
+            const direction=new THREE.Vector3(top?0:.67,top?1:.84,top ? .005 : .67).normalize();
+            let distance=Math.max(7,Math.hypot(halfX*2,halfZ*2,highY-lowY));
+            controls.target.set(0,floorY,0);
+            // Fit the projected real CAD bounds, not an arbitrary fixed camera distance.
+            camera.far=Math.max(300,distance*5);
+            camera.updateProjectionMatrix();
+            for(let i=0;i<5;i++){
+                camera.position.copy(controls.target).addScaledVector(direction,distance);
+                camera.lookAt(controls.target);camera.updateMatrixWorld();
+                let ratio=0;
+                for(const x of [-halfX,halfX])for(const y of [lowY,highY])for(const z of [-halfZ,halfZ]){
+                    const p=new THREE.Vector3(x,y,z).project(camera);
+                    ratio=Math.max(ratio,Math.abs(p.x)/.88,Math.abs(p.y)/.84);
+                }
+                if(Math.abs(ratio-1)<.03)break;
+                distance=Math.max(4,distance*Math.max(.55,Math.min(1.8,ratio)));
+            }
+            camera.position.copy(controls.target).addScaledVector(direction,distance);
+            controls.maxDistance=Math.max(40,distance*3);
+            camera.far=Math.max(300,distance*5);camera.updateProjectionMatrix();
+            controls.update();requestRender();
+        }
+        function focusCameraOnCar(animate=true){
+            if(!threeReady||!carPos)return;
+            const w=cellToWorld(carPos.floor,carPos.row,carPos.col);
+            desiredCamTarget.set(w.x,w.y,w.z);desiredCamPos.set(w.x-4,w.y+8.5,w.z+5.5);
+            if(!animate||reducedMotion.matches){controls.target.copy(desiredCamTarget);camera.position.copy(desiredCamPos);}
+            requestRender();
+        }
+        function onThreeResize(){
+            if(!threeReady)return;
+            const w=container3D.clientWidth,h=container3D.clientHeight;
+            if(w>0&&h>0){camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);if(overviewMode)overviewCamera(overviewTop);else requestRender();}
+        }
+        function fallback3D(){
+            threeReady=false;const b=document.getElementById('btnMode3D');
+            if(b){b.disabled=true;b.title='Trình duyệt hoặc thiết bị không hỗ trợ WebGL 3D';}
             document.getElementById('webglFallbackNotice')?.classList.remove('d-none');
+            setViewMode('2D');
         }
-
-        function createCarMesh(colorHex) {
-            const g = new THREE.Group();
-            // Thân xe thon dài
-            const body = new THREE.Mesh(
-                new THREE.BoxGeometry(0.92, 0.24, 0.48),
-                new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35 })
-            );
-            body.position.y = 0.16;
-            // Kính & nóc xe
-            const cabin = new THREE.Mesh(
-                new THREE.BoxGeometry(0.48, 0.18, 0.42),
-                new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.2 })
-            );
-            cabin.position.set(-0.04, 0.35, 0);
-            // 4 bánh xe
-            const wheelGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.06, 10);
-            wheelGeo.rotateX(Math.PI / 2);
-            const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a });
-            [[-0.28, 0.24], [0.28, 0.24], [-0.28, -0.24], [0.28, -0.24]].forEach(([wx, wz]) => {
-                const w = new THREE.Mesh(wheelGeo, wheelMat);
-                w.position.set(wx, 0.09, wz);
-                g.add(w);
-            });
-            g.add(body, cabin);
+        try{
+            if(!window.THREE||!THREE.OrbitControls)throw Error('WebGL library unavailable');
+            scene=new THREE.Scene();scene.background=new THREE.Color(0xe4eff0);
+            camera=new THREE.PerspectiveCamera(42,1,0.1,300);
+            renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'low-power'});
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.6));
+            // Preserve the high-contrast state palette instead of washing out slot colors.
+            renderer.domElement.setAttribute('aria-label','Mô hình bãi đỗ có thể xoay và phóng to');
+            container3D.appendChild(renderer.domElement);
+            controls=new THREE.OrbitControls(camera,renderer.domElement);
+            controls.enableDamping=!reducedMotion.matches;controls.dampingFactor=.11;
+            controls.maxPolarAngle=Math.PI*.47;controls.minDistance=3;
+            controls.addEventListener('start',()=>{followCarCamera=false;overviewMode=false;});
+            controls.addEventListener('change',requestRender);
+            desiredCamTarget=new THREE.Vector3();desiredCamPos=new THREE.Vector3();
+            scene.add(new THREE.HemisphereLight(0xf5ffff,0x9aafaf,.88));
+            const light=new THREE.DirectionalLight(0xffffff,.70);light.position.set(12,24,14);scene.add(light);
+            worldGroup=new THREE.Group();scene.add(worldGroup);
+            threeReady=true;
+            renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();fallback3D();});
+        }catch{threeReady=false;const b=document.getElementById('btnMode3D');if(b)b.disabled=true;document.getElementById('webglFallbackNotice')?.classList.remove('d-none');}
+        function box(w,h,d,color,x,y,z,group=worldGroup){
+            const obj=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color,roughness:.82}));
+            obj.position.set(x,y,z);group.add(obj);return obj;
+        }
+        function outline(obj,color){
+            const e=new THREE.LineSegments(new THREE.EdgesGeometry(obj.geometry),new THREE.LineBasicMaterial({color}));
+            e.position.copy(obj.position);e.rotation.copy(obj.rotation);worldGroup.add(e);
+        }
+        function label(text,color,x,y,z,size=.76,background=null){
+            const el=document.createElement('canvas');el.width=256;el.height=112;
+            const ctx=el.getContext('2d');ctx.clearRect(0,0,256,112);
+            if(background){ctx.fillStyle=background;ctx.fillRect(8,18,240,76);}
+            ctx.fillStyle=color;ctx.font='700 42px "Segoe UI",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(text||''),128,56,240);
+            const texture=new THREE.CanvasTexture(el);texture.minFilter=THREE.LinearFilter;
+            const m=new THREE.Mesh(new THREE.PlaneGeometry(size,size*.44),new THREE.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false}));
+            m.rotation.x=-Math.PI/2;m.position.set(x,y,z);worldGroup.add(m);
+        }
+        function carMesh(color){
+            const g=new THREE.Group();
+            box(.94,.20,.48,color,0,.15,0,g);box(.52,.17,.41,0x283c50,-.035,.33,0,g);
+            box(.06,.045,.33,0xf3e8c0,.45,.20,0,g);box(.045,.045,.33,0xc24141,-.46,.20,0,g);
+            for(const x of [-.28,.28])for(const z of [-.25,.25]){
+                const tire=new THREE.Mesh(new THREE.CylinderGeometry(.085,.085,.065,10),new THREE.MeshStandardMaterial({color:0x13232d}));
+                tire.rotation.x=Math.PI/2;tire.position.set(x,.085,z);g.add(tire);
+            }
             return g;
         }
-
-        function createGateAssembly(isEntrance) {
-            const g = new THREE.Group();
-            const booth = new THREE.Mesh(
-                new THREE.BoxGeometry(0.28, 0.55, 0.36),
-                new THREE.MeshStandardMaterial({ color: isEntrance ? 0x1d4ed8 : 0x475569 })
-            );
-            booth.position.set(0, 0.28, -0.45);
-            g.add(booth);
-
-            const post = new THREE.Mesh(
-                new THREE.BoxGeometry(0.08, 0.42, 0.08),
-                new THREE.MeshStandardMaterial({ color: 0xdc2626 })
-            );
-            post.position.set(0.16, 0.21, -0.25);
-            const arm = new THREE.Mesh(
-                new THREE.BoxGeometry(0.05, 0.05, 0.85),
-                new THREE.MeshStandardMaterial({ color: 0xfacc15 })
-            );
-            arm.position.set(0.16, 0.36, 0.15);
-            g.add(post, arm);
-
-            const loopGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(0.7, 0.01, 0.45));
-            const loopLine = new THREE.LineSegments(loopGeo, new THREE.LineBasicMaterial({ color: 0x1e293b }));
-            loopLine.position.set(0, 0.02, 0.12);
-            g.add(loopLine);
-
-            const camPole = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.02, 0.02, 0.85, 8),
-                new THREE.MeshStandardMaterial({ color: 0x64748b })
-            );
-            camPole.position.set(-0.20, 0.42, -0.20);
-            const camHead = new THREE.Mesh(
-                new THREE.BoxGeometry(0.12, 0.07, 0.07),
-                new THREE.MeshStandardMaterial({ color: 0xffffff })
-            );
-            camHead.position.set(-0.16, 0.84, -0.16);
-            g.add(camPole, camHead);
-            return g;
+        function clearScene(){
+            const g=new Set(),m=new Set(),t=new Set();
+            worldGroup.traverse(o=>{if(o.geometry)g.add(o.geometry);if(o.material)for(const mat of(Array.isArray(o.material)?o.material:[o.material])){m.add(mat);if(mat.map)t.add(mat.map);}});
+            while(worldGroup.children.length)worldGroup.remove(worldGroup.children[0]);
+            t.forEach(x=>x.dispose());m.forEach(x=>x.dispose());g.forEach(x=>x.dispose());
+            clickableMeshes.length=0;
         }
-
-        function createOverheadCamera() {
-            const g = new THREE.Group();
-            const pole = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.02, 0.02, 0.85, 8),
-                new THREE.MeshStandardMaterial({ color: 0x94a3b8 })
-            );
-            pole.position.y = 0.42;
-            const head = new THREE.Mesh(
-                new THREE.BoxGeometry(0.11, 0.06, 0.06),
-                new THREE.MeshStandardMaterial({ color: 0x1e293b })
-            );
-            head.position.set(0.05, 0.84, 0);
-            const led = new THREE.Mesh(
-                new THREE.SphereGeometry(0.022, 8, 8),
-                new THREE.MeshBasicMaterial({ color: 0x22c55e })
-            );
-            led.position.set(0.11, 0.84, 0);
-            g.add(pole, head, led);
-            return g;
-        }
-
-        function rebuild3DScene() {
-            if (!threeReady || !worldGroup) return;
-            while (worldGroup.children.length > 0) worldGroup.remove(worldGroup.children[0]);
-            clickableMeshes.length = 0;
-
-            const showAll = document.getElementById('showAllFloors3D').checked;
-            const visibleCells = showAll ? cells : cells.filter(c => c.floor === currentFloor);
-            const floorsToDraw = showAll ? getFloors() : [currentFloor];
-
-            floorsToDraw.forEach(f => {
-                const slabGeo = new THREE.BoxGeometry(cols * cellUnit + 0.4, 0.10, rows * cellUnit + 0.4);
-                const floorSlab = new THREE.Mesh(
-                    slabGeo,
-                    new THREE.MeshStandardMaterial({
-                        color: 0xd1d5db,
-                        transparent: showAll && f > 1,
-                        opacity: showAll && f > 1 ? 0.35 : 1.0
-                    })
-                );
-                floorSlab.position.set(0, (f - 1) * floorHeight - 0.06, 0);
-                worldGroup.add(floorSlab);
-
-                const slabBorder = new THREE.LineSegments(
-                    new THREE.EdgesGeometry(slabGeo),
-                    new THREE.LineBasicMaterial({ color: 0x94a3b8 })
-                );
-                slabBorder.position.copy(floorSlab.position);
-                worldGroup.add(slabBorder);
-            });
-
-            visibleCells.forEach(c => {
-                const pos = cellToWorld(c.floor, c.row, c.col);
-
-                if (c.cellType === 'WALL') {
-                    const isPerimeter = (c.row === 0 || c.row === rows - 1 || c.col === 0 || c.col === cols - 1);
-                    if (isPerimeter) {
-                        // Tường bao là gờ vỉa thấp mảnh để không che khuất tầm nhìn
-                        const curbGeo = new THREE.BoxGeometry(cellUnit * 0.96, 0.14, cellUnit * 0.96);
-                        const curb = new THREE.Mesh(curbGeo, new THREE.MeshStandardMaterial({ color: 0xb0b8c4 }));
-                        curb.position.set(pos.x, pos.y + 0.07, pos.z);
-                        const curbEdge = new THREE.LineSegments(
-                            new THREE.EdgesGeometry(curbGeo),
-                            new THREE.LineBasicMaterial({ color: 0x64748b })
-                        );
-                        curbEdge.position.copy(curb.position);
-                        worldGroup.add(curb, curbEdge);
-                    } else {
-                        // Cột trụ bên trong bãi thon gọn, thoáng tầm nhìn
-                        const pillarGeo = new THREE.BoxGeometry(0.28, 0.85, 0.28);
-                        const pillar = new THREE.Mesh(pillarGeo, new THREE.MeshStandardMaterial({ color: 0x94a3b8 }));
-                        pillar.position.set(pos.x, pos.y + 0.42, pos.z);
-                        const pillarEdge = new THREE.LineSegments(
-                            new THREE.EdgesGeometry(pillarGeo),
-                            new THREE.LineBasicMaterial({ color: 0x475569 })
-                        );
-                        pillarEdge.position.copy(pillar.position);
-                        worldGroup.add(pillar, pillarEdge);
-
-                        if (c.row === 4 && (c.col === 3 || c.col === 10)) {
-                            const cam = createOverheadCamera();
-                            cam.position.set(pos.x, pos.y + 0.85, pos.z);
-                            worldGroup.add(cam);
-                        }
+        function rebuild3DScene(){
+            if(!threeReady||viewMode!=='3D')return;
+            clearScene();
+            const showAll=allFloors();
+            const visibleCells=showAll?cells:cells.filter(c=>c.floor===currentFloor);
+            const floors=showAll?getFloors():[currentFloor];
+            for(const f of floors){
+                const y=cellToWorld(f,0,0).y;
+                const slab=box(cols*cellUnit+.40,.17,rows*cellUnit+.40,0x52636a,0,y-.095,0);
+                outline(slab,0x284a52);
+            }
+            let slots=0,vehicles=0;
+            for(const c of visibleCells){
+                const {x,y,z}=cellToWorld(c.floor,c.row,c.col);
+                if(c.cellType==='WALL'){
+                    const perimeter=c.row===0||c.col===0||c.row===rows-1||c.col===cols-1;
+                    const h=(isOutdoorSingleLevel||perimeter) ? .13 : .65;
+                    const w=isOutdoorSingleLevel||perimeter?cellUnit*.96:.32;
+                    box(w,h,w,0x9eaeae,x,y+h/2,z);
+                }else if(c.cellType==='ROAD'){
+                    box(cellUnit*.99,.025,cellUnit*.99,0x384b52,x,y+.009,z);
+                    const road=(r,col)=>getCell(c.floor,r,col)?.cellType==='ROAD';
+                    const alongX=road(c.row,c.col-1)&&road(c.row,c.col+1);
+                    const alongZ=road(c.row-1,c.col)&&road(c.row+1,c.col);
+                    if(alongX!==alongZ)box(alongX ? .32 : .035,.009,alongX ? .035 : .32,0x9fadaa,x,y+.03,z);
+                }else if(c.cellType==='ENTRANCE'||c.cellType==='EXIT'){
+                    const entry=c.cellType==='ENTRANCE';
+                    const gate=box(cellUnit*.95,.065,cellUnit*.95,entry?0x14766c:0x24678e,x,y+.03,z);
+                    outline(gate,0xe3faf3);label(entry?'VÀO':'RA','#ffffff',x,y+.075,z,.98);
+                    // Gate signs are diagram labels, not fabricated physical barrier/camera hardware.
+                    box(.09,.56,.09,0x334c52,x-cellUnit*.38,y+.28,z-cellUnit*.38);
+                    box(.54,.23,.08,entry?0x14766c:0x24678e,x-cellUnit*.12,y+.56,z-cellUnit*.38);
+                }else if(!isOutdoorSingleLevel&&(c.cellType==='RAMP_UP'||c.cellType==='RAMP_DOWN')){
+                    const ramp=box(cellUnit*.92,.08,cellUnit*.98,0xc28c43,x,y+.05,z);outline(ramp,0xffdb89);
+                    label(c.cellType==='RAMP_UP'?'DỐC ↑':'DỐC ↓','#172536',x,y+.10,z,.98);
+                }else if(c.cellType==='SLOT'){
+                    slots++;
+                    const target=c.id===selectedSlotId;
+                    const color=target?0x1d6cab:c.status==='AVAILABLE'?0x24846b:c.status==='OCCUPIED'?0xa84949:0x778489;
+                    const pad=box(cellUnit*.88,.04,cellUnit*.88,color,x,y+.024,z);
+                    outline(pad,target?0xffd26e:0xe4efeb);
+                    label(c.slotCode,c.status==='MAINTENANCE'?'#f3f6f6':'#ffffff',x,y+.053,z+cellUnit*.29,cellUnit*.77);
+                    if(c.status==='AVAILABLE'){
+                        pad.userData.slotId=c.id;clickableMeshes.push(pad);
                     }
-                } else if (c.cellType === 'ENTRANCE' || c.cellType === 'EXIT') {
-                    const gate = createGateAssembly(c.cellType === 'ENTRANCE');
-                    gate.position.set(pos.x, pos.y, pos.z);
-                    worldGroup.add(gate);
-                } else if (c.cellType === 'RAMP_UP') {
-                    const rampGeo = new THREE.BoxGeometry(cellUnit * 0.92, 0.08, cellUnit * 1.10);
-                    const ramp = new THREE.Mesh(rampGeo, new THREE.MeshStandardMaterial({ color: 0x94a3b8 }));
-                    ramp.position.set(pos.x, pos.y + 0.35, pos.z);
-                    ramp.rotation.x = Math.PI / 6;
-                    const rampEdge = new THREE.LineSegments(
-                        new THREE.EdgesGeometry(rampGeo),
-                        new THREE.LineBasicMaterial({ color: 0xf97316 })
-                    );
-                    rampEdge.position.copy(ramp.position);
-                    rampEdge.rotation.copy(ramp.rotation);
-                    worldGroup.add(ramp, rampEdge);
-                } else if (c.cellType === 'SLOT') {
-                    const isTarget = c.id === selectedSlotId;
-                    const lineColor = isTarget ? 0xeab308 : 0xffffff;
-                    const slotOutline = new THREE.LineSegments(
-                        new THREE.EdgesGeometry(new THREE.BoxGeometry(cellUnit * 0.88, 0.01, cellUnit * 0.88)),
-                        new THREE.LineBasicMaterial({ color: lineColor })
-                    );
-                    slotOutline.position.set(pos.x, pos.y + 0.015, pos.z);
-                    worldGroup.add(slotOutline);
-
-                    if (c.status === 'AVAILABLE') {
-                        const hitPad = new THREE.Mesh(
-                            new THREE.PlaneGeometry(cellUnit * 0.88, cellUnit * 0.88),
-                            new THREE.MeshBasicMaterial({ visible: false })
-                        );
-                        hitPad.rotation.x = -Math.PI / 2;
-                        hitPad.position.set(pos.x, pos.y + 0.02, pos.z);
-                        hitPad.userData = { slotId: c.id };
-                        clickableMeshes.push(hitPad);
-                        worldGroup.add(hitPad);
-                    }
-
-                    const sensorColor = isTarget ? 0xeab308 : (c.status === 'OCCUPIED' ? 0xef4444 : 0x22c55e);
-                    const sensorDot = new THREE.Mesh(
-                        new THREE.SphereGeometry(0.075, 12, 12),
-                        new THREE.MeshBasicMaterial({ color: sensorColor })
-                    );
-                    sensorDot.position.set(pos.x, pos.y + 0.05, pos.z - cellUnit * 0.30);
-                    worldGroup.add(sensorDot);
-
-                    if (c.status === 'OCCUPIED') {
-                        const parkedCar = createCarMesh(0x991b1b);
-                        parkedCar.position.set(pos.x, pos.y + 0.02, pos.z);
-                        worldGroup.add(parkedCar);
+                    if(c.hasVehicle===true){
+                        const car=carMesh(0xdce6ed);car.position.set(x,y+.045,z-.12);worldGroup.add(car);vehicles++;
+                    }else if(c.status==='OCCUPIED'){
+                        label('BẬN','#ffffff',x,y+.053,z-cellUnit*.13,cellUnit*.72);
                     }
                 }
-            });
-
-            // Đường dẫn 3D chỉ vẽ đoạn thuộc tầng đang hiển thị (nếu tắt chế độ 2 tầng)
-            if (currentPath && currentPath.length >= 2) {
-                const pathPts = showAll ? currentPath : currentPath.filter(p => p.floor === currentFloor);
-                if (pathPts.length >= 2) {
-                    const pts = pathPts.map(p => {
-                        const w = cellToWorld(p.floor, p.row, p.col);
-                        return new THREE.Vector3(w.x, w.y + 0.07, w.z);
-                    });
-                    const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.05);
-                    const tubeGeo = new THREE.TubeGeometry(curve, pts.length * 6, 0.055, 8, false);
-                    const tubeMat = new THREE.MeshBasicMaterial({ color: 0x2563eb });
-                    worldGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
+            }
+            if(currentPath&&currentPath.length>=2){
+                const points=currentPath.filter(p=>showAll||p.floor===currentFloor);
+                if(points.length>=2){
+                    const pts=points.map(p=>{const w=cellToWorld(p.floor,p.row,p.col);return new THREE.Vector3(w.x,w.y+.075,w.z);});
+                    const curve=new THREE.CatmullRomCurve3(pts,false,'catmullrom',.05);
+                    worldGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve,Math.max(2,pts.length*4),.05,6,false),new THREE.MeshBasicMaterial({color:0x54d6f2})));
                 }
             }
-
-            if (carPos && (showAll || carPos.floor === currentFloor)) {
-                const cw = cellToWorld(carPos.floor, carPos.row, carPos.col);
-                const myCar = createCarMesh(0x0284c7);
-                myCar.position.set(cw.x, cw.y + 0.02, cw.z);
-                worldGroup.add(myCar);
-                if (followCarCamera && !showAll) {
-                    focusCameraOnCar(true);
-                }
+            if(carPos&&selectedSlotId&&(showAll||carPos.floor===currentFloor)){
+                const w=cellToWorld(carPos.floor,carPos.row,carPos.col);
+                const car=carMesh(0x2c9ccb);car.position.set(w.x,w.y+.025,w.z);worldGroup.add(car);
+                if(followCarCamera&&!showAll)focusCameraOnCar(true);
             }
+            container3D.dataset.slots=String(slots);container3D.dataset.vehicles=String(vehicles);container3D.dataset.floors=String(floors.length);
+            requestRender();
         }
-
-        function onThreeResize() {
-            if (!threeReady || !renderer || !camera) return;
-            const w = container3D.clientWidth;
-            if (w > 0) {
-                camera.aspect = w / 540;
-                camera.updateProjectionMatrix();
-                renderer.setSize(w, 540);
-            }
-        }
-        window.addEventListener('resize', onThreeResize);
-
-        if (threeReady && renderer && controls) {
-            const raycaster = new THREE.Raycaster();
-            const mouse = new THREE.Vector2();
-            renderer.domElement.addEventListener('click', (event) => {
-                const rect = renderer.domElement.getBoundingClientRect();
-                mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-                mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-                raycaster.setFromCamera(mouse, camera);
-                const hits = raycaster.intersectObjects(clickableMeshes);
-                if (hits.length > 0 && hits[0].object.userData.slotId) {
-                    selectSlot(hits[0].object.userData.slotId, true);
-                }
+        window.addEventListener('resize',onThreeResize);
+        document.addEventListener('visibilitychange',requestRender);
+        if(threeReady){
+            const raycaster=new THREE.Raycaster(),mouse=new THREE.Vector2();let start=null;
+            renderer.domElement.addEventListener('pointerdown',e=>{start={x:e.clientX,y:e.clientY};});
+            renderer.domElement.addEventListener('click',e=>{
+                if(!start||Math.hypot(e.clientX-start.x,e.clientY-start.y)>7)return;
+                const rect=renderer.domElement.getBoundingClientRect();
+                mouse.set((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1);
+                raycaster.setFromCamera(mouse,camera);
+                const hit=raycaster.intersectObjects(clickableMeshes)[0];
+                if(hit?.object?.userData?.slotId)selectSlot(hit.object.userData.slotId,true);
             });
-
-            function animate3D() {
-                requestAnimationFrame(animate3D);
-                if (followCarCamera && !document.getElementById('showAllFloors3D').checked) {
-                    controls.target.lerp(desiredCamTarget, 0.08);
-                    camera.position.lerp(desiredCamPos, 0.08);
-                }
-                controls.update();
-                renderer.render(scene, camera);
-            }
-            animate3D();
-            controls.addEventListener('start', () => { followCarCamera = false; });
+            document.getElementById('overview3d').onclick=()=>overviewCamera(false);
+            document.getElementById('top3d').onclick=()=>overviewCamera(true);
+            document.getElementById('showAllFloors3D')?.addEventListener('change',()=>{overviewCamera(false);rebuild3DScene();});
+            window.addEventListener('pagehide',()=>{if(renderFrame)cancelAnimationFrame(renderFrame);renderFrame=0;});
+            window.addEventListener('pageshow',requestRender);
         }
 
         // Khởi tạo lưới 2D và tuyến dẫn đường độc lập hoàn toàn với WebGL
         renderFloorTabs();
         renderGrid();
-        if (assignedSlot && cells.some(c=>c.id===assignedSlot && c.cellType==='SLOT' && c.status==='OCCUPIED'))
-            selectSlot(assignedSlot, true);
-        else findNearestSlot();
-        if (!threeReady) setViewMode('2D');
-        else { focusCameraOnCar(false); rebuild3DScene(); }
+        nearestButton.hidden=!!assignedSlot;
+        nearestButton.disabled=freeForArrival<=0;
+        findNearestSlot();
+        setViewMode(threeReady?viewMode:'2D');
 
         ParkingSync.watch(async () => {
                 const res = await fetch('/Home/GetIndoorMapState/@Model.Id', {cache:'no-store'});
@@ -924,7 +904,16 @@
                     return false;
                 }
                 if (!res.ok) return false;
-                cells = await res.json();
+                const free=res.headers.get('X-Free-For-Arrival');
+                const nextCells=await res.json();
+                const oldFree=freeForArrival;
+                if(free!==null)freeForArrival=Number(free);
+                const changed=JSON.stringify(nextCells)!==JSON.stringify(cells)||freeForArrival!==oldFree;
+                cells=nextCells;
+                if(!changed)return;
+                nearestButton.disabled=freeForArrival<=0;
+                document.getElementById('arrival-count').textContent='Suất còn nhận: '+freeForArrival;
+                if(!assignedSlot && freeForArrival<=0){findNearestSlot();return}
                 const current = cells.find(c => c.id === selectedSlotId);
                 if (!current || (current.status !== 'AVAILABLE' && !(current.id===assignedSlot && current.status==='OCCUPIED'))) {
                     findNearestSlot();

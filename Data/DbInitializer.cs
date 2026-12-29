@@ -40,16 +40,32 @@ public static class DbInitializer
 
         if (!context.ParkingDevices.Any())
         {
-            var allLots = context.ParkingLots.ToList();
+            var allLots = context.ParkingLots.OrderBy(l => l.Id).ToList();
             var devices = new List<ParkingDevice>();
             foreach (var lot in allLots)
             {
                 devices.AddRange(new[]
                 {
-                    new ParkingDevice { ParkingLotId = lot.Id, Name = "Camera ANPR Cổng Vào", DeviceType = DeviceTypes.CameraAnpr, Location = "Cổng VÀO", Status = DeviceStatuses.Online },
-                    new ParkingDevice { ParkingLotId = lot.Id, Name = "Camera ANPR Cổng Ra", DeviceType = DeviceTypes.CameraAnpr, Location = "Cổng RA", Status = DeviceStatuses.Online },
-                    new ParkingDevice { ParkingLotId = lot.Id, Name = "Thanh Barie Tự Động 01", DeviceType = DeviceTypes.Barrier, Location = "Cổng VÀO", Status = DeviceStatuses.Online },
-                    new ParkingDevice { ParkingLotId = lot.Id, Name = "Bộ điều khiển Cảm biến Ô đỗ", DeviceType = DeviceTypes.Sensor, Location = "Toàn bãi", Status = DeviceStatuses.Online }
+                    new ParkingDevice
+                    {
+                        ParkingLotId = lot.Id,
+                        Name = "Camera ANPR Cổng Vào",
+                        DeviceType = DeviceTypes.CameraAnpr,
+                        Location = "Cổng VÀO",
+                        Status = DeviceStatuses.Online,
+                        Gate = new GateCamera { GateCode = $"VINH-{lot.Id:00}-IN", Direction = "IN" }
+                    },
+                    new ParkingDevice
+                    {
+                        ParkingLotId = lot.Id,
+                        Name = "Camera ANPR Cổng Ra",
+                        DeviceType = DeviceTypes.CameraAnpr,
+                        Location = "Cổng RA",
+                        Status = DeviceStatuses.Online,
+                        Gate = new GateCamera { GateCode = $"VINH-{lot.Id:00}-OUT", Direction = "OUT" }
+                    },
+                    new ParkingDevice { ParkingLotId = lot.Id, Name = "Thanh Barie Tự Động 01", DeviceType = DeviceTypes.Barrier, Location = "Cổng VÀO", Status = DeviceStatuses.Offline },
+                    new ParkingDevice { ParkingLotId = lot.Id, Name = "Bộ điều khiển Cảm biến Ô đỗ", DeviceType = DeviceTypes.Sensor, Location = "Toàn bãi", Status = DeviceStatuses.Offline }
                 });
             }
             context.ParkingDevices.AddRange(devices);
@@ -63,7 +79,7 @@ public static class DbInitializer
                 new ServicePackage
                 {
                     PackageName = "Gói Cơ bản (Basic)",
-                    Description = "Bãi nhỏ, bãi truyền thống mới chuyển đổi. Kết nối camera IP nhận diện biển số, đếm chỗ trống tổng và thu tiền QR.",
+                    Description = "Quản lý bãi ô tô, nhận diện biển số bằng ảnh/video/webcam, đếm sức chứa và đối soát phí mô phỏng.",
                     Price = 500000m,
                     DurationDays = 30,
                     MaxParkingLots = 1,
@@ -78,7 +94,7 @@ public static class DbInitializer
                 new ServicePackage
                 {
                     PackageName = "Gói Tiêu chuẩn (Pro)",
-                    Description = "Bãi thương mại, chung cư, tòa nhà. Mở khóa tự động mở barie (QR/ETC), API cảm biến từng ô đỗ, ca trực & Audit Log.",
+                    Description = "Quản lý bãi ô tô với sơ đồ, camera/OCR, phân ca trực và nhật ký vận hành.",
                     Price = 1500000m,
                     DurationDays = 30,
                     MaxParkingLots = 3,
@@ -93,7 +109,7 @@ public static class DbInitializer
                 new ServicePackage
                 {
                     PackageName = "Gói Doanh nghiệp (Enterprise)",
-                    Description = "Chuỗi bãi đỗ, trung tâm thương mại lớn. Không giới hạn quy mô, xuất báo cáo Excel/PDF, LED chỉ dẫn & ưu tiên bản đồ.",
+                    Description = "Quản lý nhiều bãi ô tô, theo dõi sức chứa, lịch sử gửi xe, báo cáo doanh thu trong hệ thống và đối soát mô phỏng.",
                     Price = 3500000m,
                     DurationDays = 30,
                     MaxParkingLots = null,
@@ -119,7 +135,7 @@ public static class DbInitializer
 
             foreach (var lot in unlinkedLots)
             {
-                ServicePackage? target = lot.Name.Contains("Demo CAD") ? ent
+                ServicePackage? target = (lot.Name.Contains("Demo CAD") || lot.Name == "Bãi đỗ xe Hầm Ngầm Quảng Trường Vinh") ? ent
                     : lot.Name.Contains("Vincom") ? pro
                     : basic ?? pro ?? ent;
 
@@ -191,7 +207,7 @@ public static class DbInitializer
             Address = "123 Lê Lợi, TP. Vinh, Nghệ An",
             OpenHours = "06:00 - 23:00",
             Status = ParkingLotStatuses.Approved,
-            GraceMinutes = 15,
+            GraceMinutes = 0,
             UnitMinutes = 60,
             PricePerUnit = 25000m,
             MaxDailyPrice = 200000m,
@@ -201,13 +217,13 @@ public static class DbInitializer
 
         var lot2 = new ParkingLot
         {
-            DemoLocation = true, GateLatitude = 18.6681, GateLongitude = 105.6805,
+            DemoLocation = true, UsesMap = true, GateLatitude = 18.6681, GateLongitude = 105.6805,
             OwnerId = owner2.Id,
             Name = "Bãi đỗ ô tô Vincom Vinh",
             Address = "Quang Trung, TP. Vinh, Nghệ An",
             OpenHours = "24/7",
             Status = ParkingLotStatuses.Approved,
-            GraceMinutes = 15,
+            GraceMinutes = 0,
             UnitMinutes = 60,
             PricePerUnit = 30000m,
             MaxDailyPrice = 250000m,
@@ -307,13 +323,13 @@ public static class DbInitializer
 
         var cadLot = new ParkingLot
         {
-            DemoLocation = true, GateLatitude = 18.6712, GateLongitude = 105.6941,
+            DemoLocation = true, UsesMap = true, GateLatitude = 18.6712, GateLongitude = 105.6941,
             OwnerId = owner.Id,
-            Name = "Bãi đỗ xe Hầm Ngầm Quảng Trường Vinh (Demo CAD)",
+            Name = "Bãi đỗ xe Hầm Ngầm Quảng Trường Vinh",
             Address = "Số 2 Trường Thi, TP. Vinh, Nghệ An",
             OpenHours = "24/7",
             Status = ParkingLotStatuses.Approved,
-            GraceMinutes = 15,
+            GraceMinutes = 0,
             UnitMinutes = 60,
             PricePerUnit = 20000m,
             MaxDailyPrice = 160000m,

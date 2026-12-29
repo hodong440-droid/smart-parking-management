@@ -1,7 +1,7 @@
 (()=>{
 const id=s=>document.getElementById(s);
 const video=id('gate-video'),canvas=id('gate-image'),capture=id('capture'),stop=id('camera-stop'),message=id('ocr-message'),field=id('plate-confirm');
-let stream,worker,busy=false;
+let stream,busy=false;
 const region=id('plate-region');
 function clearReading(){
     resetInspection();
@@ -45,7 +45,7 @@ function resetInspection(){
     id('entry-label').textContent=id('current-label').textContent=id('exit-info').textContent='';
     updateVerification();
 }
-id('cancel-review').onclick=clearReading;
+id('cancel-review').onclick=()=>{files.reset();startMedia()};
 entry.onerror=()=>{entry.hidden=true;id('no-entry-photo').hidden=false};
 function compareVehicle(data){
     const read=id('ocr-plate').value;
@@ -167,7 +167,7 @@ for(const form of document.querySelectorAll('.hold-arrival')){
     });
 }
 const liveButton=id('camera-live'), accept=id('accept-reading');
-let session=0, live=null, pending=Promise.resolve();
+let session=0, live=null;
 function closeCamera(){
     session++;
     clearTimeout(live?.timer);
@@ -183,21 +183,21 @@ function closeCamera(){
 function cancelLive(){
     if(!live)return;
     closeCamera();
-    message.textContent='Đã dừng đọc liên tục. Kiểm tra biển số trước khi ghi lượt.';
+    message.textContent='Đã dừng đọc liên tục.';
 }
 field.addEventListener('input',cancelLive);
 stop.onclick=()=>{closeCamera();message.textContent='Đã tắt webcam.'};
 window.addEventListener('pagehide',()=>{
+    files.reset();
     closeCamera();
     clearReading();
-    worker?.terminate();worker=null;
-    pending=Promise.resolve();
+    PlateReader.reset();
     reading(false);
 });
 async function openCamera(continuous){
-    if(busy || (continuous && live))return;
+    if((busy && !files.scanning()) || (continuous && live))return;
     if((field.value || phone.value) && !confirm('Bắt đầu đọc xe mới và xóa thông tin đang nhập?'))return;
-    closeCamera();
+    files.reset();closeCamera();
     const current=session;
     reading(true);clearReading();
     try{
@@ -216,9 +216,9 @@ async function openCamera(continuous){
         if(continuous){
             live={last:'',proposal:null};
             liveButton.setAttribute('aria-pressed','true');
-            message.textContent='Đang tìm biển số. Chọn kết quả khi đã đối chiếu với xe.';
+            message.textContent='Đang tìm biển số…';
             scan(current);
-        }else message.textContent='Giữ một biển ô tô rõ nét trong khung rồi nhấn Chụp và đọc.';
+        }else message.textContent='';
     }catch{
         if(current!==session)return;
         closeCamera();reading(false);
@@ -228,14 +228,7 @@ async function openCamera(continuous){
 id('camera-start').onclick=()=>openCamera(false);
 liveButton.onclick=()=>live?cancelLive():openCamera(true);
 
-function takeFrame(source,w,h){
-    const frame=document.createElement('canvas');
-    const scale=Math.min(960/w,1200/h);
-    frame.width=Math.max(1,Math.round(w*scale));
-    frame.height=Math.max(1,Math.round(h*scale));
-    frame.getContext('2d').drawImage(source,0,0,frame.width,frame.height);
-    return frame;
-}
+const {takeFrame}=PlateReader;
 function showBox(frame,box){
     region.hidden=!box;
     if(!box)return;
@@ -250,59 +243,41 @@ function showFrame(frame,box){
     canvas.hidden=false;id('gate-help').hidden=true;
     showBox(frame,box);
 }
-function missing(status){
-    return status==='ambiguous'
+function missing(status,engineLabel){
+    const suffix=engineLabel?' · '+engineLabel:'';
+    return (status==='ambiguous'
         ? 'Có nhiều vùng nghi là biển số. Chụp riêng một xe hoặc nhập tay.'
-        : 'Chưa tìm thấy vùng biển số rõ nét. Chụp gần hơn hoặc nhập tay.';
+        : 'Chưa tìm thấy vùng biển số rõ nét. Chụp gần hơn hoặc nhập tay.')+suffix;
 }
 // Serialise all reads, including switching from live mode to one photo.
-function readPlate(frame,area,current){
-    const job=pending.then(async()=>{
-        if(current!==session)return;
-        if(!worker){
-            const base=location.origin+'/lib/plate-ocr/';
-            const created=await Tesseract.createWorker('eng',1,{workerPath:base+'worker.min.js',langPath:base,corePath:base+'tesseract-core-lstm.wasm.js',gzip:true});
-            if(current!==session){created.terminate();return}
-            worker=created;
-        }
-        await worker.setParameters({tessedit_char_whitelist:'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ.-',tessedit_pageseg_mode:area.rows===2?'6':'7'});
-        if(current!==session)return;
-        const {data}=await worker.recognize(PlateRegion.crop(frame,area.box));
-        const text=data.text.trim().replace(/\s+/g,' ').toUpperCase();
-        const error=ParkingInputs.plate(text);
-        const score=Number.isFinite(data.confidence)?'Điểm OCR '+Math.round(data.confidence)+'/100':'Chưa có điểm OCR';
-        return {error,plate:error?'':text.replace(/[ .-]/g,''),score,
-            confidence:Number.isFinite(data.confidence)?Math.round(data.confidence):null};
-    });
-    pending=job.catch(()=>{
-        if(current===session){worker?.terminate();worker=null}
-    });
-    return job;
+function inspectFrame(frame,current){
+    return PlateReader.inspectFrame(frame,()=>current===session);
 }
 function applyReading(result){
     field.value=id('ocr-plate').value=result.plate;
     id('ocr-score').value=result.confidence??'';
     checkCorrection();checkPlate();
-    message.textContent='OCR đọc được '+result.plate+' · '+result.score+'. Kiểm tra trước khi ghi lượt.';
+    message.textContent=result.plate+' · '+result.score;
 }
 async function scan(current){
     if(current!==session || !live)return;
     try{
         if(!video.videoWidth || !video.videoHeight)throw Error('Camera frame unavailable');
+        const start=performance.now();
         const frame=takeFrame(video,video.videoWidth,video.videoHeight);
-        const area=PlateRegion.detect(frame);
+        const inspected=await inspectFrame(frame,current);
+        if(current!==session || !live || !inspected)return;
+        const {area,result}=inspected;
         showBox(frame,area.box);
-        const result=area.box?await readPlate(frame,area,current):null;
-        if(current!==session || !live)return;
         const value=result?.plate || '';
         if(!value || live.last!==value){
             live.proposal=null;accept.hidden=true;accept.textContent='';
             live.last=value;
-            const info=!area.box?missing(area.status):value?'Đang kiểm tra lại biển số…':'Chưa đọc rõ biển. Giữ xe trong khung hoặc nhập tay.';
+            const info=!area.box?missing(area.status,area.engineLabel):value?'Đang kiểm tra lại biển số…':(result?.error||'Chưa đọc rõ biển. Giữ xe trong khung hoặc nhập tay.');
             if(message.textContent!==info)message.textContent=info;
         }else if(!live.proposal){
             // Two consecutive matching frames reduce flicker. Never submit a gate operation.
-            live.proposal={frame,box:area.box,result};
+            live.proposal={frame,box:area.box,result,ms:Math.round(performance.now()-start)};
             accept.textContent='Dùng biển '+value;
             accept.hidden=false;
             message.textContent=result.score+' · Kiểm tra biển với xe trước khi chọn.';
@@ -320,26 +295,28 @@ accept.onclick=()=>{
     closeCamera();
     showFrame(proposal.frame,proposal.box);
     applyReading(proposal.result);
+    files.record('Webcam',null,proposal.result,{box:proposal.box},proposal.ms);
 };
-async function recognize(source,w,h){
+async function recognize(source,w,h,kind='Webcam'){
     const current=session;
     const start=performance.now();
-    message.textContent='Đang đọc ảnh trên thiết bị…';
+    message.textContent=PlateReader.remoteEnabled()?'Đang nhận diện biển số…':'Đang đọc ảnh trên thiết bị…';
     try{
         if(!w||!h){message.textContent='Chưa có hình từ camera.';return}
         const frame=source instanceof HTMLCanvasElement?source:takeFrame(source,w,h);
-        const area=PlateRegion.detect(frame);
+        const inspected=await inspectFrame(frame,current);
+        if(current!==session || !inspected)return;
+        const {area,result}=inspected;
         showFrame(frame,area.box);
-        if(!area.box){message.textContent=missing(area.status);return}
-        const result=await readPlate(frame,area,current);
-        if(current!==session)return;
-        if(result.error)message.textContent=result.error+' Hãy chụp lại hoặc nhập tay.';
+        files.record(kind,null,result,area,Math.round(performance.now()-start));
+        if(!area.box){message.textContent=missing(area.status,area.engineLabel);return}
+        if(!result || result.error)message.textContent=(result?.error||'Chưa đọc được biển số.')+' Hãy chụp lại hoặc nhập tay.';
         else applyReading(result);
     }catch{
         if(current===session)message.textContent='Không đọc được ảnh. Hãy thử ảnh khác hoặc nhập tay.';
     }finally{
         if(current===session){
-            message.textContent+=' · '+Math.round(performance.now()-start)+' ms';
+            if(message.textContent)message.textContent+=' · '+Math.round(performance.now()-start)+' ms';
             reading(false);
         }
     }
@@ -350,22 +327,38 @@ capture.onclick=()=>{
     closeCamera();clearReading();reading(true);
     recognize(frame,frame.width,frame.height);
 };
-id('plate-photo').onchange=async e=>{
-    const file=e.target.files[0];if(!file||busy)return;
-    closeCamera();clearReading();reading(true);
-    const current=session;
-    let image;
-    try{
-        image=await createImageBitmap(file);
-        if(current===session)await recognize(image,image.width,image.height);
-    }catch{
-        if(current===session){
-            id('gate-help').hidden=false;
-            message.textContent='Tệp ảnh không hợp lệ.';
+function startMedia(){
+    closeCamera();clearReading();reading(false);
+    id('gate-help').hidden=false;
+    message.textContent='';
+}
+const files=PlateFiles({
+    start:startMedia,
+    lock(value){
+        // A different file or webcam may cancel a scan. Don't let late frames replace a manual edit.
+        busy=value;
+        field.readOnly=id('inspect').disabled=value;
+        document.querySelectorAll('.use-hold,.inspect-row').forEach(b=>b.disabled=value);
+    },
+    use(frame,area,result){
+        showFrame(frame,area.box);
+        if(result?.plate)applyReading(result);
+        else message.textContent=result?.error||missing(area.status,area.engineLabel);
+        field.scrollIntoView({block:'nearest'});
+    },
+    async image(source,kind){
+        const current=session;
+        reading(true);
+        let image;
+        try{
+            image=source instanceof File?await createImageBitmap(source):source;
+            if(current===session)await recognize(image,image.width,image.height,kind);
+        }catch{
+            if(current===session)message.textContent='Tệp ảnh không hợp lệ.';
+        }finally{
+            image?.close?.();
+            if(current===session){reading(false);id('plate-photo').value=''}
         }
-    }finally{
-        image?.close();
-        if(current===session){reading(false);e.target.value=''}
     }
-};
+});
 })();

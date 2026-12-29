@@ -22,6 +22,9 @@ public partial class AppDbContext : DbContext
     public DbSet<ParkingSession> ParkingSessions => Set<ParkingSession>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<ParkingMapCell> ParkingMapCells => Set<ParkingMapCell>();
+    public DbSet<SlotCameraRoi> SlotCameraRois => Set<SlotCameraRoi>();
+    public DbSet<SlotObservation> SlotObservations => Set<SlotObservation>();
+    public DbSet<GateCamera> GateCameras => Set<GateCamera>();
     public DbSet<ParkingDevice> ParkingDevices => Set<ParkingDevice>();
     public DbSet<ServicePackage> ServicePackages => Set<ServicePackage>();
     public DbSet<Reservation> Reservations => Set<Reservation>();
@@ -57,7 +60,8 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<ParkingLot>(entity =>
         {
-            entity.Property(p => p.UsesMap).HasDefaultValue(true).HasSentinel(true);
+            entity.ToTable(t => t.HasCheckConstraint("CK_ParkingLots_Status", "[Status] COLLATE Latin1_General_100_BIN2 IN ('PENDING','APPROVED','REJECTED','SUSPENDED')"));
+            entity.Property(p => p.UsesMap).HasDefaultValue(false);
             entity.Property(p => p.PricePerUnit).HasPrecision(18, 2).IsConcurrencyToken();
             entity.Property(p => p.MaxDailyPrice).HasPrecision(18, 2);
             entity.HasOne(p => p.Owner)
@@ -79,7 +83,12 @@ public partial class AppDbContext : DbContext
         const string plateFormat = "DATALENGTH([Plate]) = 16 AND [Plate] COLLATE Latin1_General_100_BIN2 LIKE '[0-9][0-9][A-Z][0-9][0-9][0-9][0-9][0-9]'";
         modelBuilder.Entity<Reservation>(entity =>
         {
+            entity.ToTable(t => t.HasCheckConstraint("CK_Reservations_Status", "[Status] COLLATE Latin1_General_100_BIN2 IN ('HELD','ARRIVED','USED','EXPIRED','CANCELLED')"));
+            entity.ToTable(t => t.HasCheckConstraint("CK_Reservations_DepositStatus", "[DepositStatus] IS NULL OR [DepositStatus] COLLATE Latin1_General_100_BIN2 IN ('HELD','APPLIED','REFUNDED','FORFEITED')"));
             entity.ToTable(t => t.HasCheckConstraint("CK_Reservations_Plate", plateFormat));
+            entity.Property(r => r.DepositAmount).HasPrecision(18, 2);
+            entity.Property(r => r.DepositCredit).HasPrecision(18, 2);
+            entity.Property(r => r.DepositRefund).HasPrecision(18, 2);
             entity.HasIndex(r => r.RequestId).IsUnique();
             entity.HasIndex(r => r.Code).IsUnique();
             entity.HasIndex(r => r.PhoneKey).IsUnique().HasFilter("[Status] IN ('HELD','ARRIVED')");
@@ -99,6 +108,7 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<ParkingSession>(entity =>
         {
+            entity.ToTable(t => t.HasCheckConstraint("CK_ParkingSessions_Status", "[Status] COLLATE Latin1_General_100_BIN2 IN ('PARKING','PAID','COMPLETED','EXPIRED','CANCELLED')"));
             entity.HasOne(s => s.Vehicle).WithMany()
                 .HasForeignKey(s => new { s.VehicleId, s.LicensePlateNormalized })
                 .HasPrincipalKey(v => new { v.Id, v.Plate })
@@ -129,6 +139,7 @@ public partial class AppDbContext : DbContext
             .HasForeignKey<GatePhoto>(p => p.SessionId);
         modelBuilder.Entity<PaymentTransaction>(entity =>
         {
+            entity.ToTable(t => t.HasCheckConstraint("CK_PaymentTransactions_Status", "[Status] COLLATE Latin1_General_100_BIN2 IN ('PENDING','COMPLETED','FAILED')"));
             entity.HasIndex(e => e.PaymentRef).IsUnique();
             entity.Property(e => e.Amount).HasPrecision(18, 2);
             entity.HasOne(t => t.Session)
@@ -146,16 +157,45 @@ public partial class AppDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<GateCamera>(entity =>
+        {
+            entity.HasKey(g => g.DeviceId);
+            entity.HasOne(g => g.Device).WithOne(d => d.Gate).HasForeignKey<GateCamera>(g => g.DeviceId);
+            entity.HasIndex(g => g.GateCode).IsUnique();
+            entity.ToTable(t => t.HasCheckConstraint("CK_GateCameras_Direction", "[Direction] IN ('IN','OUT')"));
+        });
+
         modelBuilder.Entity<ParkingDevice>(entity =>
         {
+            entity.ToTable(t => t.HasCheckConstraint("CK_ParkingDevices_Status", "[Status] COLLATE Latin1_General_100_BIN2 IN ('ONLINE','OFFLINE','MAINTENANCE')"));
             entity.HasOne(d => d.ParkingLot)
                 .WithMany(p => p.Devices)
                 .HasForeignKey(d => d.ParkingLotId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<SlotCameraRoi>(entity =>
+        {
+            entity.HasIndex(r => new { r.DeviceId, r.SlotId }).IsUnique();
+            entity.HasIndex(r => r.ParkingLotId);
+            entity.HasOne(r => r.ParkingLot).WithMany().HasForeignKey(r => r.ParkingLotId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(r => r.Device).WithMany().HasForeignKey(r => r.DeviceId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(r => r.Slot).WithMany().HasForeignKey(r => r.SlotId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SlotObservation>(entity =>
+        {
+            entity.HasIndex(o => o.EventId).IsUnique();
+            entity.HasIndex(o => new { o.ParkingLotId, o.Status, o.ObservedUtc });
+            entity.HasOne(o => o.ParkingLot).WithMany().HasForeignKey(o => o.ParkingLotId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(o => o.Device).WithMany().HasForeignKey(o => o.DeviceId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(o => o.Slot).WithMany().HasForeignKey(o => o.SlotId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(o => o.Session).WithMany().HasForeignKey(o => o.SessionId).OnDelete(DeleteBehavior.Restrict);
+        });
+
         modelBuilder.Entity<Incident>(entity =>
         {
+            entity.ToTable(t => t.HasCheckConstraint("CK_Incidents_Status", "[Status] COLLATE Latin1_General_100_BIN2 IN ('OPEN','IN_PROGRESS','RESOLVED')"));
             entity.Property(i => i.Version).HasDefaultValueSql("NEWID()");
             entity.HasIndex(i => new { i.ParkingLotId, i.Status, i.CreatedUtc });
             entity.HasIndex(i => new { i.ParkingLotId, i.Kind, i.TargetType, i.TargetId })

@@ -92,7 +92,7 @@ public sealed class VisitsController(AppDbContext db) : Controller
         foreach (var payment in payments)
         {
             var method = payment.Method switch {
-                "CASH" => "Tiền mặt", "TRANSFER" => "Chuyển khoản", "ONLINE" => "Trực tuyến", _ => "Chưa rõ phương thức"
+                "CASH" => "Tiền mặt", "TRANSFER" => "Chuyển khoản", "ONLINE" => "Trực tuyến", "DEPOSIT" => "Cọc đối trừ", _ => "Chưa rõ phương thức"
             };
             if (payment.PaidAt is DateTime at)
                 steps.Add(new(at, "Thu phí", $"{payment.Amount:N0} đ · {method}" + (payment.IsSimulated ? " · Mô phỏng" : "")));

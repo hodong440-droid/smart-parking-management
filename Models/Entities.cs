@@ -103,11 +103,14 @@ public static class SlotStatuses
 
 public class ParkingLot
 {
-    public bool UsesMap { get; set; } = true;
+    public bool UsesMap { get; set; } = false;
+    public bool OutdoorSingleLevel { get; set; }
+    public bool AiSlotMonitoringEnabled { get; set; }
     public int? Capacity { get; set; }
     public double? GateLatitude { get; set; }
     public double? GateLongitude { get; set; }
     public bool DemoLocation { get; set; }
+    public DateTime? GateVerifiedUtc { get; set; }
     public ICollection<Reservation> Reservations { get; set; } = new List<Reservation>();
     public int Id { get; set; }
 
@@ -130,7 +133,7 @@ public class ParkingLot
     public string? StatusReason { get; set; }
 
     // Quy tắc tính giá Ô tô theo block thời gian (mô hình ETC)
-    public int GraceMinutes { get; set; } = 15;
+    public int GraceMinutes { get; set; } = 0;
     public int UnitMinutes { get; set; } = 60;
     public decimal PricePerUnit { get; set; } = 25000m;
     public decimal? MaxDailyPrice { get; set; } = 200000m;
@@ -166,8 +169,17 @@ public class ParkingLot
     public ICollection<ServiceRenewal> ServiceRenewals { get; set; } = new List<ServiceRenewal>();
 }
 
+public sealed class GateCamera
+{
+    public int DeviceId { get; set; }
+    public ParkingDevice Device { get; set; } = null!;
+    [MaxLength(32)] public string GateCode { get; set; } = "";
+    [MaxLength(8)] public string Direction { get; set; } = "";
+}
+
 public class ParkingDevice
 {
+    public GateCamera? Gate { get; set; }
     public int Id { get; set; }
 
     public int ParkingLotId { get; set; }
@@ -257,6 +269,10 @@ public class ParkingSession
     public Guid Ticket { get; set; } = Guid.NewGuid();
     public long? SlotId { get; set; }
     public ParkingMapCell? Slot { get; set; }
+    public DateTime? SlotObservedUtc { get; set; }
+    [MaxLength(20)] public string? SlotSource { get; set; }
+    public double? SlotConfidence { get; set; }
+    public int? SlotCameraId { get; set; }
     public bool NeedsReview { get; set; }
     public long Id { get; set; }
 
@@ -333,4 +349,58 @@ public class PaymentTransaction
 
     public DateTime CreatedAt { get; set; } = DateTime.Now;
     public DateTime? PaidAt { get; set; }
+}
+
+public static class SlotSources
+{
+    public const string Auto = "AUTO";
+    public const string CameraAi = "CAMERA_AI";
+    public const string StaffManual = "STAFF_MANUAL";
+}
+
+public static class SlotObservationStatuses
+{
+    public const string Confirmed = "CONFIRMED";
+    public const string PendingReview = "PENDING_REVIEW";
+    public const string Rejected = "REJECTED";
+    public const string IgnoredStale = "IGNORED_STALE";
+    public const string IgnoredDuplicate = "IGNORED_DUPLICATE";
+    public const string IgnoredConflict = "IGNORED_CONFLICT";
+}
+
+public sealed class SlotCameraRoi
+{
+    public int Id { get; set; }
+    public int ParkingLotId { get; set; }
+    public ParkingLot? ParkingLot { get; set; }
+    public int DeviceId { get; set; }
+    public ParkingDevice? Device { get; set; }
+    public long SlotId { get; set; }
+    public ParkingMapCell? Slot { get; set; }
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double Width { get; set; }
+    public double Height { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+public sealed class SlotObservation
+{
+    public long Id { get; set; }
+    public Guid EventId { get; set; } = Guid.NewGuid();
+    public int ParkingLotId { get; set; }
+    public ParkingLot? ParkingLot { get; set; }
+    public int DeviceId { get; set; }
+    public ParkingDevice? Device { get; set; }
+    public long SlotId { get; set; }
+    public ParkingMapCell? Slot { get; set; }
+    public long? SessionId { get; set; }
+    public ParkingSession? Session { get; set; }
+    [MaxLength(20)] public string? PlateNormalized { get; set; }
+    public double Confidence { get; set; }
+    public int StableFrames { get; set; }
+    public DateTime ObservedUtc { get; set; } = DateTime.UtcNow;
+    [Required, MaxLength(30)] public string Status { get; set; } = SlotObservationStatuses.PendingReview;
+    [MaxLength(250)] public string? Note { get; set; }
+    public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
 }

@@ -1,9 +1,13 @@
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using SmartParking.Models;
+
+[assembly: InternalsVisibleTo("Rules")]
 
 namespace SmartParking.Services;
 
@@ -13,22 +17,28 @@ public record Journey(int Meters, int Seconds, bool Demo, double Lat, double Lng
         ? Math.Clamp((Seconds+59)/60+5,10,20) : 0;
 }
 
-public class RouteService(IHttpClientFactory clients,IWebHostEnvironment env)
+public class RouteService(IHttpClientFactory clients,IWebHostEnvironment env,SmartParking.Data.AppDbContext db,SimulationGate simulation)
 {
+    public bool TestRoutes => env.IsDevelopment() && (
+        (simulation.Enabled && simulation.Eligible(db)) ||
+        (db.Database.GetDbConnection().Database is string name &&
+         name == Environment.GetEnvironmentVariable("SP_TEST_DB") &&
+         Regex.IsMatch(name, @"^SmartParking_Test_(P1|P23)_[A-F0-9]{8}\z")));
+
     public async Task<Journey> Estimate(ParkingLot lot,double? lat,double? lng,bool demo,CancellationToken ct)
     {
         if(lot.GateLatitude is not double y || lot.GateLongitude is not double x)
             throw new ParkingRule("Chưa có tọa độ cổng.");
-        if(demo && env.IsDevelopment() && lot.DemoLocation)
+        if(demo && TestRoutes && lot.DemoLocation)
         {
             // Same demonstration departure point for all three example lots.
             var (m,s)=lot.Id switch { 1=>(1200,720), 2=>(2400,420), 3=>(400,120), _=>(2700,720) };
             return new Journey(m,s,true,y,x);
         }
-        if(demo) throw new ParkingRule("Chỉ dùng lộ trình mẫu với cổng mẫu.");
+        if(demo) throw new ParkingRule("Cần vị trí xe để tính đường.");
         if(lat is not (>=-90 and <=90) || lng is not (>=-180 and <=180)) throw new ParkingRule("Cần vị trí xe.");
-        if(lot.DemoLocation && !env.IsDevelopment())
-            throw new ParkingRule("Cổng mẫu chưa được xác minh để đặt chỗ.");
+        if(lot.DemoLocation && !TestRoutes)
+            throw new ParkingRule("Chưa xác minh vị trí cổng để đặt chỗ.");
         var url=FormattableString.Invariant($"https://router.project-osrm.org/route/v1/driving/{lng:F5},{lat:F5};{x:F5},{y:F5}?overview=false&radiuses=100;100");
         using var client = clients.CreateClient("driving");
         try
@@ -100,15 +110,17 @@ public interface IOtpSender
     Task<string?> Send(string phone,string otp);
 }
 
-public sealed class DemoOtpSender(IWebHostEnvironment env) : IOtpSender
+public sealed class DemoOtpSender(IWebHostEnvironment env, IConfiguration config) : IOtpSender
 {
-    public Task<string?> Send(string phone,string otp) => env.IsDevelopment()
+    public bool Enabled => env.IsDevelopment() && config.GetValue("Otp:DemoEnabled", false);
+    public Task<string?> Send(string phone,string otp) => Enabled
         ? Task.FromResult<string?>(otp) : throw new ParkingRule("Chưa cấu hình dịch vụ SMS.");
 }
 
 public sealed class GuestAccess(IMemoryCache cache, IOtpSender sender, IConfiguration config, IWebHostEnvironment env)
 {
     private readonly object sync=new();
+    internal Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
     private sealed record Challenge(string Pin,string Scope,DateTime End)
     {
         public int Tries { get; set; }
@@ -133,7 +145,7 @@ public sealed class GuestAccess(IMemoryCache cache, IOtpSender sender, IConfigur
         {
             if(cache.TryGetValue("cool:"+key,out _)) throw new ParkingRule("Vui lòng chờ 30 giây trước khi lấy mã mới.");
             cache.Set("cool:"+key,true,TimeSpan.FromSeconds(30));
-            cache.Set("otp:"+key,new Challenge(pin,scope,DateTime.UtcNow.AddMinutes(3)),TimeSpan.FromMinutes(3));
+            cache.Set("otp:"+key,new Challenge(pin,scope,UtcNow().AddMinutes(3)),TimeSpan.FromMinutes(3));
         }
         return await sender.Send(phone,pin);
     }
@@ -170,7 +182,7 @@ public sealed class GuestAccess(IMemoryCache cache, IOtpSender sender, IConfigur
         lock(sync)
         {
             var proof=cache.Get<Challenge>(name);
-            if(proof==null || proof.End<=DateTime.UtcNow || proof.Tries>=5) return false;
+            if(proof==null || proof.End<=UtcNow() || proof.Tries>=5) return false;
             if(CryptographicOperations.FixedTimeEquals(Convert.FromHexString(proof.Pin),Convert.FromHexString(Key(scope+"/"+pin))))return true;
             proof.Tries++;
             return false;
@@ -184,7 +196,7 @@ public sealed class GuestAccess(IMemoryCache cache, IOtpSender sender, IConfigur
         lock(sync)
         {
             var c=cache.Get<Challenge>("otp:"+key);
-            if(c==null || c.End<=DateTime.UtcNow || ++c.Tries>5 || c.Scope!=scope || c.Pin!=pin)
+            if(c==null || c.End<=UtcNow() || ++c.Tries>5 || c.Scope!=scope || c.Pin!=pin)
                 throw new ParkingRule("OTP sai, quá số lần thử hoặc hết hạn. Vui lòng kiểm tra lại.");
             cache.Remove("otp:"+key);
             return key;

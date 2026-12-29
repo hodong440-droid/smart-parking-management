@@ -1,400 +1,429 @@
 @model IEnumerable<SmartParking.Models.ParkingLot>
 @using SmartParking.Models
 @{
-    ViewData["Title"] = "Gói dịch vụ & Thanh toán";
+    ViewData["Title"] = "Đối soát doanh thu & Gói dịch vụ";
+    var lots = Model.ToList();
     var sessions = ViewBag.Sessions as List<ParkingSession> ?? new List<ParkingSession>();
     var transactions = ViewBag.Transactions as List<PaymentTransaction> ?? new List<PaymentTransaction>();
     var usage = (Dictionary<int, SmartParking.Services.PlanUsage>)ViewBag.PlanUsage;
     var servicePackages = ViewBag.ServicePackages as List<ServicePackage> ?? new List<ServicePackage>();
     var ledger = ViewBag.Ledger as SmartParking.Services.BillingLedger;
     var planNow = SmartParking.Services.PlanExpiry.Now;
-    var onlyLot = Model.Count() == 1 ? Model.First().Id : (int?)null;
+    var onlyLot = lots.Count == 1 ? lots.First().Id : (int?)null;
+    var plateFilter = ViewBag.PlateFilter as string;
+    var hasReportFilter = (ledger?.SelectedLotId).HasValue || !string.IsNullOrWhiteSpace(plateFilter) || (ledger?.FromDate).HasValue || (ledger?.ToDate).HasValue;
+    var filteredLotName = ledger?.SelectedLotId is int flId ? lots.FirstOrDefault(x => x.Id == flId)?.Name : null;
 }
 
-<div class="mb-4">
-    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-3 py-1 mb-1 fw-semibold">Chủ bãi đỗ (Owner)</span>
-    <h3 class="fw-bold mb-0"><i class="bi bi-credit-card-2-front text-primary me-2"></i>Gói dịch vụ, VietQR & Đối soát giao dịch</h3>
-</div>
+<header class="desk-heading d-flex flex-wrap justify-content-between align-items-end gap-3">
+    <h1>Đối soát doanh thu &amp; Gói dịch vụ</h1>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-outline-secondary btn-sm" href="#plans">Gói dịch vụ</a>
+        <a class="btn btn-outline-secondary btn-sm" href="#reports">Sổ đối soát</a>
+    </div>
+</header>
 
-<nav aria-label="Các mục thanh toán" class="d-flex flex-wrap gap-2 mb-4">
-    <a class="btn btn-outline-primary btn-sm" href="#plans">Gói và gia hạn</a>
-    <a class="btn btn-outline-primary btn-sm" href="#reports">Lọc báo cáo</a>
-    <a class="btn btn-outline-primary btn-sm" href="#history">Lịch sử xe</a>
-    <a class="btn btn-outline-primary btn-sm" href="#payments">Phí gửi xe</a>
-    <a class="btn btn-outline-primary btn-sm" href="#renewals">Sổ gia hạn</a>
-</nav>
-<!-- 1. Gói dịch vụ & Cấu hình Ngân hàng VietQR từng bãi -->
-<div id="plans" class="row g-3 mb-4">
-    @foreach (var lot in Model)
+@if (ledger != null)
+{
+    <!-- 4 KPI Đối soát theo Stitch DoiSoatChuBai -->
+    <section class="row g-3 mb-4 metrics" aria-label="Tổng hợp số liệu đối soát">
+        <div class="col-sm-6 col-xl-3">
+            <div class="card p-3 h-100">
+                <div class="metric-title">Tổng phí gửi xe trong kỳ (gồm mô phỏng)</div>
+                <div class="fw-bold text-primary">@ledger.TotalTransactionsAmount.ToString("N0")đ</div>
+                <div class="sp-body-sm">@ledger.TotalTransactionsCount giao dịch hoàn tất</div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="card p-3 h-100">
+                <div class="metric-title">Sổ 2 · Gia hạn gói mô phỏng</div>
+                <div class="fw-bold text-success">@ledger.TotalSimulatedPlanRevenue.ToString("N0")đ</div>
+                <div class="sp-body-sm">Điều chỉnh quản trị (0đ): @ledger.AdminAdjustmentCount</div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="card p-3 h-100">
+                <div class="metric-title">Chênh lệch chứng từ phí xe</div>
+                <div class="fw-bold @(ledger.Discrepancies.Count > 0 ? "text-danger" : "")">@ledger.Discrepancies.Count lượt</div>
+                <div class="sp-body-sm">@(ledger.Discrepancies.Count == 0 ? "Tất cả lượt khớp chứng từ" : "Cần kiểm tra chi tiết bên dưới")</div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="card p-3 h-100">
+                <div class="metric-title">Bãi đang quản lý</div>
+                <div class="fw-bold">@lots.Count bãi</div>
+                <div class="sp-body-sm">Theo dõi hạn gói của từng bãi</div>
+            </div>
+        </div>
+    </section>
+}
+
+<!-- 1. Gói dịch vụ hiện hành & Cấu hình Ngân hàng VietQR từng bãi (Stitch GoiDichVuVaGiaHan) -->
+<section id="plans" class="row g-3 mb-4" aria-label="Gói dịch vụ từng bãi">
+    @foreach (var lot in lots)
     {
         var expiry = SmartParking.Services.PlanExpiry.At(lot.ServicePlanExpiresAt, planNow);
         <div class="col-lg-6">
-            <div class="card border-0 rounded-4 h-100">
-                <div class="card-body p-4">
-                    <div class="d-flex justify-content-between align-items-start mb-2">
+            <article class="sp-card sp-card-lg h-100 d-flex flex-column justify-content-between gap-3">
+                <div class="card-body p-0">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                         <div>
-                            <h5 class="fw-bold mb-0">@lot.Name</h5>
+                            <h2 class="sp-h2 mb-0">@lot.Name</h2>
                             <small class="text-muted">@lot.Address</small>
                         </div>
-                        <span class="badge @(expiry.Expired ? "bg-danger" : expiry.Soon ? "bg-warning text-dark" : "bg-success")">
+                        <span class="badge sp-badge @(expiry.Expired ? "sp-badge-err" : expiry.Soon ? "sp-badge-warn" : "sp-badge-ok")">
                             @expiry.Label
                         </span>
                     </div>
 
-                    <div class="p-3 bg-light rounded-3 border mb-3 small">
+                    <div class="p-3 sp-surface-low rounded-3 border small">
                         <div class="d-flex justify-content-between mb-1">
-                            <span class="text-muted">Gói dịch vụ nền tảng:</span>
+                            <span class="text-muted">Gói dịch vụ đang áp dụng:</span>
                             <strong class="text-primary">@(lot.ServicePackage?.PackageName ?? lot.ServicePlanName)</strong>
                         </div>
                         <div class="d-flex justify-content-between mb-2">
-                            <span class="text-muted">Ngày hết hạn:</span>
-                            <strong>@lot.ServicePlanExpiresAt.ToString("dd/MM/yyyy HH:mm")</strong>
+                            <span class="text-muted">Hiệu lực đến:</span>
+                            <strong class="sp-mono">@lot.ServicePlanExpiresAt.ToString("dd/MM/yyyy HH:mm")</strong>
                         </div>
                         @if (lot.ServicePackage != null)
                         {
                             var sp = lot.ServicePackage;
                             <div class="border-top pt-2 mb-2 text-muted">
-                                <div class="d-flex flex-wrap gap-2 mb-1">
-                                    <span>Ô đỗ (dự kiến): <strong>@(sp.MaxSlotsPerLot?.ToString() ?? "Không giới hạn")</strong></span> &bull;
+                                <div class="d-flex flex-wrap gap-2 mb-2">
                                     <span>Làn camera: <strong>@(sp.MaxLanes?.ToString() ?? "Không giới hạn")</strong></span> &bull;
                                     <span>Nhân viên: <strong>@(sp.MaxStaff?.ToString() ?? "Không giới hạn")</strong></span>
                                 </div>
-                                <div class="d-flex flex-wrap gap-2">
-                                    <span class="badge @(sp.AllowAutoBarrier ? "bg-success-subtle text-success" : "bg-secondary-subtle text-secondary")">
-                                        @(sp.AllowAutoBarrier ? "✓ Barie tự động" : "✕ Barie tự động")
-                                    </span>
-                                    <span class="badge @(sp.AllowSlotSensor ? "bg-success-subtle text-success" : "bg-secondary-subtle text-secondary")">
-                                        @(sp.AllowSlotSensor ? "✓ Cảm biến ô đỗ" : "✕ Cảm biến ô đỗ")
-                                    </span>
-                                    <span class="badge @(sp.AllowExportReport ? "bg-success-subtle text-success" : "bg-secondary-subtle text-secondary")">
-                                        @(sp.AllowExportReport ? "✓ Xuất Excel/PDF (dự kiến)" : "✕ Xuất Excel/PDF (dự kiến)")
-                                    </span>
+                                <div class="d-flex flex-wrap gap-1">
                                 </div>
                             </div>
                         }
                         @if (usage.TryGetValue(lot.Id, out var used) && used.Warning(lot.ServicePackage) is string warning)
                         {
-                            <div class="alert alert-warning small" data-current-warning>@warning</div>
+                            <div class="alert alert-warning py-2 px-3 small mb-2" data-current-warning>@warning</div>
                         }
-                        <button type="button" class="btn btn-sm btn-primary w-100" onclick='openRenewModal(@lot.Id, @Html.Raw(System.Text.Json.JsonSerializer.Serialize(lot.Name)), @(lot.ServicePackageId?.ToString() ?? "0"))'>
-                            <i class="bi bi-arrow-repeat me-1"></i>Đăng ký / Gia hạn gói dịch vụ
+                        <button type="button" class="btn btn-sm btn-primary w-100 mt-1" onclick='openRenewModal(@lot.Id, @Html.Raw(System.Text.Json.JsonSerializer.Serialize(lot.Name)), @(lot.ServicePackageId?.ToString() ?? "0"))'>
+                            <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Đăng ký / Gia hạn gói dịch vụ
                         </button>
                     </div>
-
-                    <form asp-action="UpdateBankConfig" method="post" class="border-top pt-3">
-                        <input type="hidden" name="parkingLotId" value="@lot.Id" />
-                        <div class="fw-bold small mb-2"><i class="bi bi-qr-code-scan text-success me-1"></i>Tài khoản Ngân hàng / VietQR nhận tiền gửi xe</div>
-                        <div class="row g-2">
-                            <div class="col-4">
-                                <input type="text" aria-label="Ngân hàng" name="bankName" value="@lot.BankName" class="form-control form-control-sm" placeholder="Ngân hàng" required />
-                            </div>
-                            <div class="col-4">
-                                <input type="text" aria-label="Số tài khoản" name="bankAccountNumber" value="@lot.BankAccountNumber" class="form-control form-control-sm" placeholder="Số TK" required />
-                            </div>
-                            <div class="col-4">
-                                <input type="text" aria-label="Chủ tài khoản" name="bankAccountName" value="@lot.BankAccountName" class="form-control form-control-sm text-uppercase" placeholder="Chủ TK" required />
-                            </div>
-                            <div class="col-12">
-                                <button type="submit" class="btn btn-sm btn-outline-success w-100">Lưu cấu hình VietQR</button>
-                            </div>
-                        </div>
-                    </form>
                 </div>
-            </div>
+
+            </article>
         </div>
     }
-</div>
+</section>
 
-<!-- 1B. Chi tiết các Gói dịch vụ Nền tảng để Nâng cấp / Gia hạn -->
-<div class="card border-0 rounded-4 mb-4">
-    <div class="card-header bg-white border-0 pt-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div>
-            <h5 class="fw-bold mb-0"><i class="bi bi-gem text-primary me-2"></i>Chi tiết các Gói dịch vụ Nền tảng</h5>
-            <small class="text-muted">So sánh quyền lợi, giới hạn thiết bị và tính năng để gia hạn hoặc nâng cấp cho bãi đỗ của bạn</small>
+<!-- 1B. So sánh & Chọn Gói dịch vụ Nền tảng -->
+<section class="sp-card sp-card-lg mb-4" aria-label="Bảng gói dịch vụ nền tảng">
+    <div class="row g-3 align-items-end mb-3">
+        <div class="col-lg-6">
+            <h2 class="sp-h2 mb-0">Bảng gói dịch vụ nền tảng</h2>
+        </div>
+        <div class="col-lg-6">
+            <label class="sp-field-label" for="renewLot">Chọn bãi để gia hạn hoặc đổi gói</label>
+            <select class="form-select" id="renewLot">
+                <option value="">Chọn bãi để xem giá gia hạn</option>
+                @foreach (var candidate in lots)
+                {
+                    <option value="@candidate.Id" data-current="@candidate.ServicePackageId" selected="@(candidate.Id == onlyLot)">@candidate.Name &bull; @candidate.Address</option>
+                }
+            </select>
         </div>
     </div>
-    <div class="card-body p-4">
-        <div class="row g-3">
-            <div class="col-12">
-                <label class="form-label fw-semibold" for="renewLot">Bãi cần gia hạn hoặc đổi gói</label>
-                <select class="form-select" id="renewLot">
-                    <option value="">Chọn bãi để so sánh và gia hạn</option>
-                    @foreach (var candidate in Model)
-                    {
-                        <option value="@candidate.Id" data-current="@candidate.ServicePackageId" selected="@(candidate.Id == onlyLot)">@candidate.Name · @candidate.Address</option>
-                    }
-                </select>
-            </div>
-            @foreach (var pkg in servicePackages)
-            {
-                var isPro = pkg.PackageName.Contains("Pro");
-                var isEnt = pkg.PackageName.Contains("Enterprise");
-                <div class="col-md-4">
-                    <div class="border rounded-4 p-3 h-100 d-flex flex-column bg-light bg-opacity-50">
-                        <div class="d-flex justify-content-between align-items-start mb-2">
-                            <h6 class="fw-bold mb-0 @(isEnt ? "text-warning-emphasis" : isPro ? "text-primary" : "text-dark")">@pkg.PackageName</h6>
-                            <span class="badge bg-primary" data-active-plan="@pkg.PackageId" hidden>Đang sử dụng</span>
-                        </div>
-                        <div class="fs-4 fw-bold text-success mb-1">
-                            @pkg.Price.ToString("N0")đ <small class="fs-6 fw-normal text-muted">/ @SmartParking.Services.PricingService.PeriodLabel(pkg.DurationDays)</small>
-                        </div>
-                        <p class="small text-muted mb-3">@pkg.Description</p>
 
-                        <ul class="list-unstyled small mb-3 flex-grow-1">
-                            <li class="mb-1"><i class="bi bi-building text-primary me-2"></i>Số bãi tối đa (dự kiến): <strong>@(pkg.MaxParkingLots.HasValue ? $"{pkg.MaxParkingLots} bãi" : "Không giới hạn")</strong></li>
-                            <li class="mb-1"><i class="bi bi-p-square text-primary me-2"></i>Số ô đỗ / bãi (dự kiến): <strong>@(pkg.MaxSlotsPerLot.HasValue ? $"{pkg.MaxSlotsPerLot} ô" : "Không giới hạn")</strong></li>
-                            <li class="mb-1"><i class="bi bi-camera-video text-primary me-2"></i>Số làn Camera: <strong>@(pkg.MaxLanes.HasValue ? $"{pkg.MaxLanes} làn" : "Không giới hạn")</strong></li>
-                            <li class="mb-2"><i class="bi bi-people text-primary me-2"></i>Tài khoản NV: <strong>@(pkg.MaxStaff.HasValue ? $"{pkg.MaxStaff} tài khoản" : "Không giới hạn")</strong></li>
-                            <li class="mb-1">
-                                <i class="bi @(pkg.AllowAutoBarrier ? "bi-check-circle-fill text-success" : "bi-x-circle text-muted") me-2"></i>Tự động mở Barie (QR/ETC)
-                            </li>
-                            <li class="mb-1">
-                                <i class="bi @(pkg.AllowSlotSensor ? "bi-check-circle-fill text-success" : "bi-x-circle text-muted") me-2"></i>API Cảm biến từng ô đỗ (Bản đồ real-time)
-                            </li>
-                            <li>
-                                <i class="bi @(pkg.AllowExportReport ? "bi-check-circle-fill text-success" : "bi-x-circle text-muted") me-2"></i>Xuất báo cáo Excel/PDF (dự kiến)
-                            </li>
-                        </ul>
-
-                        <button type="button" disabled data-renew-plan="@pkg.PackageId"
-                                class="btn btn-sm btn-outline-primary w-100 fw-semibold">Chọn gói này</button>
+    <div class="row g-3">
+        @foreach (var pkg in servicePackages)
+        {
+            var isPro = pkg.PackageName.Contains("Pro");
+            var isEnt = pkg.PackageName.Contains("Enterprise");
+            <div class="col-md-4">
+                <div class="sp-surface-low border rounded-3 p-3 h-100 d-flex flex-column">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                        <h3 class="sp-title mb-0 @(isEnt ? "text-warning-emphasis" : isPro ? "text-primary" : "")">@pkg.PackageName</h3>
+                        <span class="sp-badge sp-badge-info" data-active-plan="@pkg.PackageId" hidden>Đang dùng</span>
                     </div>
-                </div>
-            }
-        </div>
-    </div>
-</div>
+                    <div class="fs-4 fw-bold sp-mono text-primary mb-1">
+                        @pkg.Price.ToString("N0")đ <small class="fs-6 fw-normal text-muted">/ @SmartParking.Services.PricingService.PeriodLabel(pkg.DurationDays)</small>
+                    </div>
+                    <p class="sp-body-sm mb-3">@pkg.Description</p>
 
-<section id="reports" class="card border-0 rounded-4 p-4 mb-4" aria-labelledby="report-title">
-    <h4 id="report-title" class="h5 fw-bold mb-3">Tra cứu và đối soát</h4>
+                    <ul class="list-unstyled small mb-3 flex-grow-1 d-grid gap-1">
+                        <li><i class="bi bi-camera-video text-primary me-2" aria-hidden="true"></i>Số làn Camera: <strong>@(pkg.MaxLanes.HasValue ? $"{pkg.MaxLanes} làn" : "Không giới hạn")</strong></li>
+                        <li><i class="bi bi-people text-primary me-2" aria-hidden="true"></i>Tài khoản NV: <strong>@(pkg.MaxStaff.HasValue ? $"{pkg.MaxStaff} tài khoản" : "Không giới hạn")</strong></li>
+                    </ul>
+
+                    <button type="button" disabled data-renew-plan="@pkg.PackageId" class="btn btn-sm btn-primary w-100">Chọn gói này</button>
+                </div>
+            </div>
+        }
+    </div>
+</section>
+
+<!-- 2. Bộ lọc Tra cứu & Đối soát -->
+<section id="reports" class="sp-card sp-card-lg mb-4" aria-labelledby="report-title">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h2 id="report-title" class="sp-h2 mb-0">Lọc sổ đối soát</h2>
+        @if (hasReportFilter)
+        {
+            <div class="sp-active-filter">
+                <span>
+                    Đang lọc:
+                    @(filteredLotName ?? "Tất cả bãi")
+                    @(!string.IsNullOrWhiteSpace(plateFilter) ? $" · {plateFilter}" : "")
+                    @(ledger?.FromDate != null ? $" · từ {ledger.FromDate:dd/MM/yyyy}" : "")
+                    @(ledger?.ToDate != null ? $" · đến {ledger.ToDate:dd/MM/yyyy}" : "")
+                </span>
+                <a asp-action="Billing" asp-fragment="reports" class="text-decoration-none">Xóa lọc</a>
+            </div>
+        }
+    </div>
     <form asp-action="Billing" asp-fragment="reports" method="get" class="row g-2 align-items-end">
-        <label class="col-12 col-md-6 col-xl-3">Bãi đỗ
-            <select name="lotId" class="form-select">
+        <div class="col-12 col-md-6 col-xl-3">
+            <label class="sp-field-label" for="reportLot">Bãi đỗ</label>
+            <select id="reportLot" name="lotId" class="form-select">
                 <option value="">Tất cả bãi</option>
-                @foreach (var l in Model)
+                @foreach (var l in lots)
                 {
                     <option value="@l.Id" selected="@(ledger?.SelectedLotId == l.Id)">@l.Name</option>
                 }
             </select>
-        </label>
-        <label class="col-12 col-md-6 col-xl-3">Biển số hoặc mã xe
-            <input name="plate" value="@ViewBag.PlateFilter" class="form-control text-uppercase" maxlength="24" />
-        </label>
-        <label class="col-6 col-md-4 col-xl-2">Từ ngày
-            <input type="date" name="from" value="@(ledger?.FromDate?.ToString("yyyy-MM-dd"))" class="form-control" />
-        </label>
-        <label class="col-6 col-md-4 col-xl-2">Đến ngày
-            <input type="date" name="to" value="@(ledger?.ToDate?.ToString("yyyy-MM-dd"))" class="form-control" />
-        </label>
+        </div>
+        <div class="col-12 col-md-6 col-xl-3">
+            <label class="sp-field-label" for="reportPlate">Biển số hoặc mã xe</label>
+            <input id="reportPlate" name="plate" value="@ViewBag.PlateFilter" class="form-control text-uppercase sp-mono" maxlength="24" placeholder="VD: 37A12345" />
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+            <label class="sp-field-label" for="reportFrom">Từ ngày</label>
+            <input id="reportFrom" type="date" name="from" value="@(ledger?.FromDate?.ToString("yyyy-MM-dd"))" class="form-control sp-mono" />
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+            <label class="sp-field-label" for="reportTo">Đến ngày</label>
+            <input id="reportTo" type="date" name="to" value="@(ledger?.ToDate?.ToString("yyyy-MM-dd"))" class="form-control sp-mono" />
+        </div>
         <div class="col-12 col-md-4 col-xl-2 d-flex flex-wrap gap-2">
-            <button type="submit" class="btn btn-primary">Lọc</button>
-            <a asp-action="Billing" asp-fragment="reports" class="btn btn-outline-secondary">Xóa lọc</a>
+            <button type="submit" class="btn btn-primary flex-fill">Lọc</button>
+            <a asp-action="Billing" asp-fragment="reports" class="btn btn-outline-secondary flex-fill">Đặt lại</a>
         </div>
     </form>
-    <p class="small text-muted mt-3 mb-0">Lịch sử theo ngày xe vào, phí xe theo ngày thanh toán, gia hạn theo ngày lập chứng từ. Bộ lọc xe không áp dụng cho gia hạn.</p>
 </section>
-<div class="row g-4">
-    <div id="history" class="col-12">
-        <div class="card border-0 rounded-4 h-100">
-            <div class="card-header bg-white border-0 pt-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <h5 class="fw-bold mb-0"><i class="bi bi-clock-history text-primary me-2"></i>Lịch sử xe theo ngày vào</h5>
 
+<div class="row g-4">
+    <!-- Lịch sử xe theo ngày vào -->
+    <div id="history" class="col-12">
+        <section class="sp-card p-0 overflow-hidden">
+            <div class="p-3 px-4 border-bottom">
+                <h2 class="sp-h2 mb-0">Lịch sử lượt gửi xe theo ngày vào</h2>
             </div>
-            <div class="card-body p-4">
-                <div class="table-responsive">
-                    <table class="table table-sm table-hover align-middle small">
-                        <thead class="table-light">
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th class="ps-4">Biển số &amp; Mã xe</th>
+                            <th>Bãi đỗ</th>
+                            <th>Giờ vào / Ra</th>
+                            <th>Đã thu cả lượt</th>
+                            <th class="pe-4">Trạng thái</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!sessions.Any())
+                        {
+                            <tr><td colspan="5" class="ps-4 py-3 text-muted">Không có lượt xe phù hợp.</td></tr>
+                        }
+                        @foreach (var s in sessions)
+                        {
                             <tr>
-                                <th>Biển số</th>
-                                <th>Bãi đỗ</th>
-                                <th>Vào / Ra</th>
-                                <th>Đã thu cả lượt</th>
-                                <th>Trạng thái</th>
+                                <td class="ps-4"><strong class="sp-mono">@s.LicensePlateNormalized</strong><br /><small class="text-muted sp-mono">@s.VehicleCode</small></td>
+                                <td class="small fw-semibold">@s.ParkingLot?.Name</td>
+                                <td class="small sp-mono">@s.CheckInAt.ToString("dd/MM HH:mm") @(s.CheckOutAt.HasValue ? "→ " + s.CheckOutAt.Value.ToString("dd/MM HH:mm") : "")</td>
+                                <td class="sp-mono text-success">@s.AmountPaid.ToString("N0")đ</td>
+                                <td class="pe-4"><span class="@DisplayText.BadgeClass(s.Status)">@DisplayText.Label(s.Status)</span></td>
                             </tr>
-                        </thead>
-                        <tbody>
-                            @if (!sessions.Any()) { <tr><td colspan="5">Không có lượt xe phù hợp.</td></tr> }
-                            @foreach (var s in sessions)
-                            {
-                                <tr>
-                                    <td class="fw-bold">@s.LicensePlateNormalized<br/><small class="text-muted">@s.VehicleCode</small></td>
-                                    <td>@s.ParkingLot?.Name</td>
-                                    <td>@s.CheckInAt.ToString("dd/MM HH:mm") @(s.CheckOutAt.HasValue ? "→ " + s.CheckOutAt.Value.ToString("dd/MM HH:mm") : "")</td>
-                                    <td class="fw-bold text-success">@s.AmountPaid.ToString("N0")đ</td>
-                                    <td><span class="badge bg-secondary">@DisplayText.Label(s.Status)</span></td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="p-3 px-4 border-top">
                 <partial name="_ReportPager" model="(SmartParking.Services.ReportPage)ViewBag.SessionPage" />
             </div>
-        </div>
+        </section>
     </div>
 
+    <!-- Sổ 1: Đối soát phí gửi xe -->
     <div id="payments" class="col-12">
-        <div class="card border-0 rounded-4 h-100">
-            <div class="card-header bg-white border-0 pt-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <section class="sp-card p-0 overflow-hidden">
+            <div class="p-3 px-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div>
-                    <h5 class="fw-bold mb-0"><i class="bi bi-cash-coin text-success me-2"></i>Sổ 1 · Đối soát phí gửi xe</h5>
+                    <h2 class="sp-h2 mb-0">Sổ 1 &bull; Đối soát phí gửi xe</h2>
                     @if (ledger != null)
                     {
-                        <small class="text-muted">Tổng kỳ: <strong>@ledger.TotalTransactionsCount giao dịch · @ledger.TotalTransactionsAmount.ToString("N0")đ</strong> (Trang @ledger.PaymentPage.Number/@ledger.PaymentPage.Pages)</small>
+                        <small class="text-muted">Tổng kỳ: <strong class="sp-mono">@ledger.TotalTransactionsCount giao dịch · @ledger.TotalTransactionsAmount.ToString("N0")đ</strong> (Trang @ledger.PaymentPage.Number/@ledger.PaymentPage.Pages)</small>
                     }
                 </div>
-
             </div>
-            <div class="card-body p-4">
-                @if (ledger is { MissingPaidAtCount: > 0 })
-                {
-                    <div class="alert alert-warning py-2 px-3 small">
-                        Có <strong>@ledger.MissingPaidAtCount</strong> giao dịch đã hoàn tất thiếu ngày trả (<strong>@ledger.MissingPaidAtAmount.ToString("N0")đ</strong>) được tách riêng để kiểm tra, không gộp vào doanh thu ngày.
-                    </div>
-                }
-                <div class="table-responsive">
-                    <table class="table table-sm align-middle small">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Ngày thu / Bãi</th>
-                                <th>Biển số / Chứng từ</th>
-                                <th class="text-end">Số tiền</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @if (!transactions.Any()) { <tr><td colspan="3">Không có khoản thu phù hợp.</td></tr> }
-                            @foreach (var tx in transactions)
-                            {
-                                <tr>
-                                    <td class="text-muted">@tx.PaidAt?.ToString("dd/MM/yyyy HH:mm")<br />@tx.Session?.ParkingLot?.Name</td>
-                                    <td>
-                                        <strong>@tx.Session?.LicensePlateNormalized</strong> · Lượt #@tx.SessionId<br />
-                                        <code>@tx.PaymentRef</code><br />
-                                        @(tx.Method switch { "CASH"=>"Tiền mặt", "TRANSFER"=>"Chuyển khoản cổng", "ONLINE"=>"Trực tuyến", _=>"Chưa phân loại" })
-                                        @if (tx.IsSimulated) { <span class="badge bg-secondary-subtle text-secondary border ms-1">Mô phỏng</span> }
-                                        @if (tx.CollectedById.HasValue) { <span> · NV #@tx.CollectedById</span> }
-                                    </td>
-                                    <td class="text-end fw-bold text-success">@tx.Amount.ToString("N0")đ</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+            @if (ledger is { MissingPaidAtCount: > 0 })
+            {
+                <div class="alert alert-warning m-3 mb-0 py-2 px-3 small">
+                    Có <strong>@ledger.MissingPaidAtCount</strong> giao dịch đã hoàn tất thiếu ngày trả (<strong class="sp-mono">@ledger.MissingPaidAtAmount.ToString("N0")đ</strong>) được tách riêng để kiểm tra, không gộp vào doanh thu ngày.
                 </div>
-                @if (ledger != null)
-                {
-                    <partial name="_ReportPager" model="ledger.PaymentPage" />
-                }
+            }
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th class="ps-4">Ngày thu / Bãi đỗ</th>
+                            <th>Biển số &amp; Mã chứng từ</th>
+                            <th class="text-end pe-4">Số tiền thực thu</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!transactions.Any())
+                        {
+                            <tr><td colspan="3" class="ps-4 py-3 text-muted">Không có khoản thu phù hợp.</td></tr>
+                        }
+                        @foreach (var tx in transactions)
+                        {
+                            <tr>
+                                <td class="ps-4 small"><span class="sp-mono text-muted">@tx.PaidAt?.ToString("dd/MM/yyyy HH:mm")</span><br /><span class="fw-semibold">@tx.Session?.ParkingLot?.Name</span></td>
+                                <td class="small">
+                                    <strong class="sp-mono">@tx.Session?.LicensePlateNormalized</strong> &bull; Lượt #@tx.SessionId<br />
+                                    <code class="sp-mono">@tx.PaymentRef</code> &bull;
+                                    @(tx.Method switch { "CASH" => "Tiền mặt tại chốt", "TRANSFER" => "Chuyển khoản cổng", "ONLINE" => "Trực tuyến mô phỏng", "DEPOSIT" => "Cọc đối trừ", _ => "Chưa phân loại" })
+                                    @if (tx.IsSimulated)
+                                    {
+                                        <span class="sp-badge sp-badge-neutral sp-badge-nodot ms-1">Mô phỏng</span>
+                                    }
+                                    @if (tx.CollectedById.HasValue)
+                                    {
+                                        <span class="text-muted"> &bull; NV #@tx.CollectedById</span>
+                                    }
+                                </td>
+                                <td class="text-end pe-4 sp-mono text-success">@tx.Amount.ToString("N0")đ</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
             </div>
-        </div>
+            @if (ledger != null)
+            {
+                <div class="p-3 px-4 border-top">
+                    <partial name="_ReportPager" model="ledger.PaymentPage" />
+                </div>
+            }
+        </section>
     </div>
 </div>
 
 @if (ledger != null)
 {
     <div class="row g-4 mt-1">
+        <!-- Chênh lệch chứng từ phí xe -->
         <div class="col-12">
-            <div class="card border-0 rounded-4 h-100">
-                <div class="card-header bg-white border-0 pt-3 px-4">
-                    <h5 class="fw-bold mb-0"><i class="bi bi-exclamation-octagon text-danger me-2"></i>Chênh lệch chứng từ phí xe (@ledger.Discrepancies.Count)</h5>
-                    <small class="text-muted">Đối chiếu toàn bộ lịch sử tại bãi đã chọn, không giới hạn ngày hoặc biển số.</small>
-                </div>
-                <div class="card-body p-4">
-                    @if (!ledger.Discrepancies.Any())
-                    {
-                        <p class="text-success small mb-0">Không phát hiện chênh lệch trong phạm vi đối chiếu.</p>
-                    }
-                    else
-                    {
-                        <div class="table-responsive">
-                            <table class="table table-sm align-middle small mb-0">
-                                <thead class="table-light">
-                                    <tr>
-                                        <th>Lượt / Biển</th>
-                                        <th class="text-end">Ghi trên lượt</th>
-                                        <th class="text-end">Chứng từ</th>
-                                        <th class="text-end">Chênh lệch</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach (var d in ledger.Discrepancies)
-                                    {
-                                        <tr>
-                                            <td>
-                                                <strong>#@d.SessionId · @d.Plate</strong> (@d.LotName)<br />
-                                                <small class="text-muted">@d.Explanation</small>
-                                            </td>
-                                            <td class="text-end">@d.SessionAmountPaid.ToString("N0")đ</td>
-                                            <td class="text-end">@d.VerifiedTransactionSum.ToString("N0")đ</td>
-                                            <td class="text-end fw-bold text-danger">@(d.Difference > 0 ? "+" : "")@d.Difference.ToString("N0")đ</td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
-                        </div>
-                    }
-                </div>
-            </div>
-        </div>
-        <div id="renewals" class="col-12">
-            <div class="card border-0 rounded-4 h-100">
-                <div class="card-header bg-white border-0 pt-3 px-4">
-                    <h5 class="fw-bold mb-0"><i class="bi bi-receipt text-primary me-2"></i>Sổ 2 · Đối soát gia hạn gói dịch vụ (Tách riêng phí xe)</h5>
-                    <small class="text-muted">Tổng gia hạn mô phỏng: <strong>@ledger.TotalSimulatedPlanRevenue.ToString("N0")đ</strong> · Điều chỉnh quản trị (0đ): <strong>@ledger.AdminAdjustmentCount</strong></small>
-                </div>
-                <div class="card-body p-4">
-                    <div class="mb-3">
-                        <p class="small text-muted">Hạn hiện tại so với chứng từ mới nhất của từng bãi, ngoài bộ lọc ngày.</p>
-                        @foreach (var ps in ledger.PlanStatuses)
-                        {
-                            <partial name="_PlanStatus" model="ps" />
-                        }
+            <section class="sp-card p-0 overflow-hidden">
+                <div class="p-3 px-4 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div>
+                        <h2 class="sp-h2 mb-0">Đối chiếu chênh lệch chứng từ phí xe (@ledger.Discrepancies.Count)</h2>
+                        <small class="text-muted">Kiểm tra chéo giữa tổng tiền ghi trên lượt gửi và tổng chứng từ thanh toán đã xác thực.</small>
                     </div>
-                    @if (!ledger.Renewals.Any())
-                    {
-                        <p class="text-muted small mb-0">Không có chứng từ gia hạn hoặc điều chỉnh trong kỳ.</p>
-                    }
-                    else
-                    {
-                        <div class="table-responsive">
-                            <table class="table table-sm align-middle small mb-0">
-                                <thead class="table-light">
+                    <span class="sp-badge @(ledger.Discrepancies.Count == 0 ? "sp-badge-ok" : "sp-badge-err")">@(ledger.Discrepancies.Count == 0 ? "Đã khớp 100%" : "Có chênh lệch")</span>
+                </div>
+                @if (!ledger.Discrepancies.Any())
+                {
+                    <p class="p-4 text-success small fw-semibold mb-0">Không phát hiện chênh lệch chứng từ nào trong lịch sử các bãi của bạn.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th class="ps-4">Lượt / Biển số</th>
+                                    <th class="text-end">Ghi trên lượt</th>
+                                    <th class="text-end">Tổng chứng từ</th>
+                                    <th class="text-end pe-4">Chênh lệch</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var d in ledger.Discrepancies)
+                                {
                                     <tr>
-                                        <th>Chứng từ / Nguồn</th>
-                                        <th>Bãi / Gói / Hạn</th>
-                                        <th class="text-end">Số tiền</th>
+                                        <td class="ps-4">
+                                            <strong class="sp-mono">#@d.SessionId · @d.Plate</strong> (@d.LotName)<br />
+                                            <small class="text-muted">@d.Explanation</small>
+                                        </td>
+                                        <td class="text-end sp-mono">@d.SessionAmountPaid.ToString("N0")đ</td>
+                                        <td class="text-end sp-mono">@d.VerifiedTransactionSum.ToString("N0")đ</td>
+                                        <td class="text-end pe-4 sp-mono text-danger">@(d.Difference > 0 ? "+" : "")@d.Difference.ToString("N0")đ</td>
                                     </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach (var r in ledger.Renewals)
-                                    {
-                                        <tr>
-                                            <td>
-                                                <code>#@r.Id</code> · @r.CreatedAt.ToString("dd/MM/yyyy HH:mm")<br />
-                                                <span class="badge @(r.Source == RenewalSources.DemoRenewal ? "bg-primary-subtle text-primary" : "bg-warning-subtle text-dark") border">
-                                                    @(r.Source == RenewalSources.DemoRenewal ? "Gia hạn mô phỏng" : "Điều chỉnh QT (0đ)")
-                                                </span>
-                                            </td>
-                                            <td>
-                                                <strong>@r.ParkingLot?.Name</strong> · @r.PackageName<br />
-                                                <small class="text-muted">@r.PreviousExpiresAt.ToString("dd/MM/yyyy HH:mm") → @r.NewExpiresAt.ToString("dd/MM/yyyy HH:mm") (@r.Reason)</small>
-                                            </td>
-                                            <td class="text-end fw-bold">@r.Amount.ToString("N0")đ</td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
-                        </div>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+        </div>
+
+        <!-- Sổ 2: Đối soát gia hạn gói dịch vụ -->
+        <div id="renewals" class="col-12">
+            <section class="sp-card p-0 overflow-hidden">
+                <div class="p-3 px-4 border-bottom">
+                    <h2 class="sp-h2 mb-0">Sổ 2 &bull; Đối soát gia hạn gói dịch vụ (Tách riêng phí xe)</h2>
+                    <small class="text-muted">Tổng gia hạn mô phỏng: <strong class="sp-mono">@ledger.TotalSimulatedPlanRevenue.ToString("N0")đ</strong> &bull; Điều chỉnh quản trị (0đ): <strong class="sp-mono">@ledger.AdminAdjustmentCount</strong></small>
+                </div>
+                <div class="p-3 px-4 border-bottom sp-surface-low">
+                    <p class="sp-body-sm mb-2">Trạng thái hạn hiện tại đối chiếu với chứng từ mới nhất của từng bãi (ngoài bộ lọc ngày):</p>
+                    @foreach (var ps in ledger.PlanStatuses)
+                    {
+                        <partial name="_PlanStatus" model="ps" />
                     }
+                </div>
+                @if (!ledger.Renewals.Any())
+                {
+                    <p class="p-4 text-muted small mb-0">Không có chứng từ gia hạn hoặc điều chỉnh trong kỳ.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th class="ps-4">Chứng từ / Nguồn</th>
+                                    <th>Bãi / Gói / Hạn áp dụng</th>
+                                    <th class="text-end pe-4">Số tiền</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var r in ledger.Renewals)
+                                {
+                                    <tr>
+                                        <td class="ps-4 small">
+                                            <code class="sp-mono">#@r.Id</code> &bull; <span class="sp-mono">@r.CreatedAt.ToString("dd/MM/yyyy HH:mm")</span><br />
+                                            <span class="sp-badge @(r.Source == RenewalSources.DemoRenewal ? "sp-badge-info" : "sp-badge-warn") sp-badge-nodot mt-1">
+                                                @(r.Source == RenewalSources.DemoRenewal ? "Gia hạn mô phỏng" : "Điều chỉnh QT (0đ)")
+                                            </span>
+                                        </td>
+                                        <td class="small">
+                                            <strong>@r.ParkingLot?.Name</strong> &bull; @r.PackageName<br />
+                                            <span class="text-muted sp-mono">@r.PreviousExpiresAt.ToString("dd/MM/yyyy HH:mm") &rarr; @r.NewExpiresAt.ToString("dd/MM/yyyy HH:mm")</span> <span class="text-muted">(@r.Reason)</span>
+                                        </td>
+                                        <td class="text-end pe-4 sp-mono">@r.Amount.ToString("N0")đ</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                <div class="p-3 px-4 border-top">
                     <partial name="_ReportPager" model="ledger.RenewalPage" />
                 </div>
-            </div>
+            </section>
         </div>
     </div>
 }
 
-<!-- Modal Gia hạn gói dịch vụ (kèm QR giả lập) -->
+<!-- Modal Gia hạn gói dịch vụ -->
 <div class="modal fade" id="renewPlanModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content rounded-4 border-0 shadow">
+        <div class="modal-content">
             <form asp-action="RenewPlan" method="post">
                 <div class="modal-header">
                     <h5 class="modal-title fw-bold">Gia hạn gói dịch vụ: <span id="rpLotName" class="text-primary"></span></h5>
@@ -406,7 +435,7 @@
                     <input type="hidden" name="quoteToken" id="rpQuoteToken" />
                     <input type="hidden" name="expectedUnitPrice" id="rpExpectedPrice" />
                     <div id="rpWarning" class="alert alert-warning small" role="status" hidden></div>
-                    <p id="rpPreview" role="status" class="mb-1"></p>
+                    <p id="rpPreview" role="status" class="small mb-1"></p>
                     <button type="button" onclick="updateModalPkgDetails()" class="btn btn-link btn-sm px-0 mb-2">Cập nhật báo giá</button>
                     <div class="mb-3">
                         <label for="rpPackageId" class="form-label fw-semibold">Chọn gói dịch vụ nền tảng</label>
@@ -415,23 +444,20 @@
                             {
                                 <option value="@pkg.PackageId"
                                         data-duration="@pkg.DurationDays" data-price="@pkg.Price.ToString(System.Globalization.CultureInfo.InvariantCulture)"
-                                        data-slots="@(pkg.MaxSlotsPerLot?.ToString() ?? "Không giới hạn")"
                                         data-lanes="@(pkg.MaxLanes?.ToString() ?? "Không giới hạn")"
                                         data-staff="@(pkg.MaxStaff?.ToString() ?? "Không giới hạn")"
-                                        data-barrier="@(pkg.AllowAutoBarrier ? "Có" : "Không")"
-                                        data-sensor="@(pkg.AllowSlotSensor ? "Có" : "Không")"
-                                        data-export="@(pkg.AllowExportReport ? "Có" : "Không")">
+                                        >
                                     @pkg.PackageName &mdash; @pkg.Price.ToString("N0")đ / @SmartParking.Services.PricingService.PeriodLabel(pkg.DurationDays)
                                 </option>
                             }
                         </select>
                     </div>
-                    <div class="p-2 bg-primary-subtle bg-opacity-25 rounded-3 border border-primary-subtle small mb-3" id="rpPkgSummary">
+                    <div class="p-3 sp-surface-low rounded border small mb-3" id="rpPkgSummary">
                         <div class="fw-semibold text-primary mb-1">Chi tiết quyền lợi gói đã chọn:</div>
-                        <div id="rpPkgSpecs" class="text-dark"></div>
+                        <div id="rpPkgSpecs"></div>
                     </div>
                     <div class="mb-3">
-                        <label for="rpMonths" class="form-label fw-semibold">Số kỳ gia hạn</label>
+                        <label for="rpMonths" class="form-label fw-semibold">Chu kỳ gia hạn</label>
                         <select name="months" id="rpMonths" class="form-select" onchange="updateModalPkgDetails()">
                             <option value="1">1 tháng</option>
                             <option value="2">2 tháng</option>
@@ -440,17 +466,17 @@
                             <option value="12" selected>12 tháng</option>
                         </select>
                     </div>
-                    <div class="d-flex justify-content-between align-items-center p-2 bg-light rounded border mb-3">
+                    <div class="d-flex justify-content-between align-items-center p-3 sp-surface-low rounded border mb-3">
                         <span class="small fw-semibold">Tổng thanh toán dự kiến:</span>
-                        <strong class="fs-5 text-success" id="rpTotalAmount">0đ</strong>
+                        <strong class="fs-5 sp-mono text-primary" id="rpTotalAmount">0đ</strong>
                     </div>
-                    <div class="p-3 bg-light rounded border text-center">
-                        <i class="bi bi-qr-code" style="font-size: 4.5rem;"></i>
-                        <div class="small text-muted">Quét mã QR thanh toán phí nền tảng (Giả lập)</div>
+                    <div class="p-3 sp-surface-low rounded border text-center">
+                        <i class="bi bi-qr-code" style="font-size: 4rem;" aria-hidden="true"></i>
+                        <div class="sp-body-sm mt-1">Quét mã QR thanh toán phí nền tảng (Mô phỏng)</div>
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="submit" id="rpConfirm" disabled class="btn btn-success fw-semibold">Xác nhận gia hạn mô phỏng</button>
+                    <button type="submit" id="rpConfirm" disabled class="btn btn-primary w-100">Xác nhận &amp; Thanh toán mô phỏng</button>
                 </div>
             </form>
         </div>
@@ -492,15 +518,13 @@
             if (!opt) return;
             for (const item of periods.options)
                 item.textContent = item.value + (opt.dataset.duration === '30' ? ' tháng lịch' : ' kỳ × ' + opt.dataset.duration + ' ngày');
-            document.getElementById('rpPkgSpecs').innerHTML =
-                `Ô đỗ/bãi (dự kiến): <b>${opt.dataset.slots}</b> &bull; Làn camera: <b>${opt.dataset.lanes}</b> &bull; Nhân viên: <b>${opt.dataset.staff}</b><br/>` +
-                `Barie tự động: <b>${opt.dataset.barrier}</b> &bull; Cảm biến ô: <b>${opt.dataset.sensor}</b> &bull; Xuất Excel/PDF (dự kiến): <b>${opt.dataset.export}</b>`;
+            document.getElementById('rpPkgSpecs').textContent = "Làn camera: "+opt.dataset.lanes+" · Nhân viên: "+opt.dataset.staff;
             const query = new URLSearchParams({
                 lotId: document.getElementById('rpLotId').value, packageId: opt.value, periods: periods.value
             });
             try {
                 const response = await fetch('@Url.Action("RenewalPreview", "Owner")?' + query, {
-                    cache:'no-store', headers:{Accept:'application/json'}
+                    cache: 'no-store', headers: { Accept: 'application/json' }
                 });
                 if (!response.ok) throw new Error();
                 const quote = await response.json();

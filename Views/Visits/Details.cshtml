@@ -3,27 +3,42 @@
     var visit = Model.Visit;
     ViewData["Title"] = $"Lượt gửi #{visit.Id}";
 }
-<a asp-action="Index"><i class="bi bi-arrow-left"></i> Lịch sử gửi xe</a>
-<h1 class="h3 mt-3">@visit.Plate · Lượt #@visit.Id</h1>
-<p>@visit.Lot</p>
-<div class="card border-0 shadow-sm p-3 p-md-4">
-    <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap border-bottom pb-3">
-        <div><strong>@visit.Label</strong> · Đã thu @visit.Paid.ToString("N0") đ</div>
-        <a asp-action="Index" asp-route-q="@visit.Code">Các lượt của @visit.Code <i class="bi bi-arrow-right"></i></a>
+
+<header class="desk-heading">
+    <div>
+        <a asp-action="Index" class="text-primary text-decoration-none small fw-semibold"><i class="bi bi-arrow-left"></i> Lịch sử lượt gửi</a>
+        <h1 class="mt-1 sp-mono">@visit.Plate &bull; Lượt #@visit.Id</h1>
+        <p>@visit.Lot &bull; Mã xe <span class="sp-mono">@visit.Code</span></p>
     </div>
-    <h2 class="h5 mt-4">Diễn biến lượt gửi</h2>
-    <ol class="list-unstyled border-start ms-2 mt-2 mb-0" id="visit-steps">
+    <a asp-action="Index" asp-route-q="@visit.Code" class="btn btn-outline-secondary btn-sm">
+        Các lượt của <span class="sp-mono ms-1">@visit.Code</span>
+    </a>
+</header>
+
+<section class="sp-card sp-card-lg">
+    <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap border-bottom pb-3 mb-3">
+        <span class="sp-badge sp-badge-info">@visit.Label</span>
+        <div>
+            <span class="small text-muted me-1">Đã thu:</span>
+            <strong class="sp-mono text-primary fs-5">@visit.Paid.ToString("N0") đ</strong>
+        </div>
+    </div>
+
+    <ol class="list-unstyled border-start border-2 ms-2 mt-2 mb-0" id="visit-steps">
         @foreach (var step in Model.Steps)
         {
             <li class="position-relative ps-4 pb-3">
                 <i class="bi bi-circle-fill position-absolute start-0 translate-middle-x text-primary small" aria-hidden="true"></i>
                 <div class="d-flex flex-wrap justify-content-between gap-1">
                     <strong>@step.Title</strong>
-                    <time class="text-secondary small">@step.At.ToString("dd/MM/yyyy HH:mm:ss")</time>
+                    <time class="sp-mono text-muted small">@step.At.ToString("dd/MM/yyyy HH:mm:ss")</time>
                 </div>
-                <div class="text-break">@step.Detail</div>
+                <div class="text-break sp-body-sm mt-1">@step.Detail</div>
             </li>
         }
     </ol>
-    @foreach (var note in Model.Notices) { <p class="alert alert-warning mb-2">@note</p> }
-</div>
+    @foreach (var note in Model.Notices)
+    {
+        <p class="alert alert-warning py-2 px-3 small mb-2 mt-2">@note</p>
+    }
+</section>

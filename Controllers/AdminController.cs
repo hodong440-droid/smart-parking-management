@@ -28,14 +28,57 @@ public class AdminController : Controller
     [HttpGet]
     public async Task<IActionResult> Index()
     {
-        var allLotIds = await _context.ParkingLots.AsNoTracking().Select(l => l.Id).ToListAsync();
+        var allLots = await _context.ParkingLots.AsNoTracking()
+            .Include(l => l.Owner)
+            .OrderByDescending(l => l.CreatedAt)
+            .ToListAsync();
+        var allLotIds = allLots.Select(l => l.Id).ToList();
         var rev = await _reports.GetParkingRevenueAsync(allLotIds, DateTime.Now);
 
         ViewBag.TotalLots = allLotIds.Count;
-        ViewBag.PendingLotsCount = await _context.ParkingLots.CountAsync(l => l.Status == ParkingLotStatuses.Pending);
-        ViewBag.TotalUsers = await _context.Users.CountAsync();
-        ViewBag.TotalSessions = await _context.ParkingSessions.CountAsync();
-        ViewBag.ActiveParkingCount = await _context.ParkingSessions
+        ViewBag.PendingLotsCount = allLots.Count(l => l.Status == ParkingLotStatuses.Pending);
+        ViewBag.PendingLots = allLots.Where(l => l.Status == ParkingLotStatuses.Pending).Take(5).ToList();
+        ViewBag.TotalUsers = await _context.Users.AsNoTracking().CountAsync();
+        ViewBag.ActiveUsersCount = await _context.Users.AsNoTracking().CountAsync(u => u.IsActive);
+        ViewBag.RecentUsers = await _context.Users.AsNoTracking()
+            .Include(u => u.AssignedParkingLot)
+            .Include(u => u.OwnedParkingLots)
+            .OrderBy(u => u.Role)
+            .ThenBy(u => u.Id)
+            .Take(6)
+            .ToListAsync();
+        ViewBag.PackagesSummary = await _context.ServicePackages.AsNoTracking()
+            .Where(p => p.IsActive)
+            .OrderBy(p => p.Price)
+            .ToListAsync();
+        ViewBag.LotCountsByPackage = allLots
+            .Where(l => l.ServicePackageId.HasValue)
+            .GroupBy(l => l.ServicePackageId!.Value)
+            .ToDictionary(g => g.Key, g => g.Count());
+        var todayUtcStart = AuditPage.StartUtc(DateOnly.FromDateTime(AuditPage.LocalTime(DateTime.UtcNow)));
+        ViewBag.TodayAuditCount = await _context.AuditEvents.AsNoTracking()
+            .CountAsync(a => a.OccurredUtc >= todayUtcStart);
+        ViewBag.RecentAudit = await _context.AuditEvents.AsNoTracking()
+            .OrderByDescending(a => a.Id)
+            .Take(5)
+            .ToListAsync();
+        ViewBag.LotNames = allLots.ToDictionary(l => l.Id, l => l.Name);
+
+        var approvedCapLots = await _context.ParkingLots.AsNoTracking()
+            .Where(l => l.Status == ParkingLotStatuses.Approved || l.Status == ParkingLotStatuses.Suspended)
+            .WithCapacity()
+            .ToListAsync();
+        var capStates = approvedCapLots.Select(l => Availability.For(l, DateTime.UtcNow)).ToList();
+        ViewBag.TotalCap = capStates.Sum(s => s.Total);
+        ViewBag.TotalFree = capStates.Sum(s => s.Free);
+        ViewBag.TotalUsed = capStates.Sum(s => s.Total - s.Free);
+        ViewBag.TotalBlocked = capStates.Sum(s => s.Blocked);
+        ViewBag.TotalHeld = capStates.Sum(s => s.Held);
+        ViewBag.TotalInside = capStates.Sum(s => s.Inside);
+        ViewBag.TotalBookable = approvedCapLots.Where(l => l.Status == ParkingLotStatuses.Approved && Availability.Open(l.OpenHours, DateTime.Now)).Sum(l => { var st=Availability.For(l,DateTime.UtcNow); return st.Verified ? st.Free : 0; });
+
+        ViewBag.TotalSessions = await _context.ParkingSessions.AsNoTracking().CountAsync();
+        ViewBag.ActiveParkingCount = await _context.ParkingSessions.AsNoTracking()
             .CountAsync(s => s.Status == SessionStatuses.Parking || s.Status == SessionStatuses.Paid);
         ViewBag.TodayRevenue = rev.TodayRevenue;
         ViewBag.TotalRevenue = rev.TotalVerifiedRevenue;
@@ -122,20 +165,20 @@ public class AdminController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ApproveLot(int id)
+    public async Task<IActionResult> ApproveLot(int id, string? returnTo = null)
     {
         var lot = await _ops.ChangeLotStatus(id, "APPROVE");
         TempData["Success"] = $"Đã duyệt bãi đỗ '{lot.Name}'.";
-        return RedirectToAction(nameof(Lots));
+        return returnTo == "Index" ? RedirectToAction(nameof(Index)) : RedirectToAction(nameof(Lots));
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> RejectLot(int id, string? reason = null)
+    public async Task<IActionResult> RejectLot(int id, string? reason = null, string? returnTo = null)
     {
         var lot = await _ops.ChangeLotStatus(id, "REJECT", string.IsNullOrWhiteSpace(reason) ? "Hồ sơ bãi chưa đạt yêu cầu xét duyệt" : reason);
         TempData["Success"] = $"Đã từ chối bãi đỗ '{lot.Name}'.";
-        return RedirectToAction(nameof(Lots));
+        return returnTo == "Index" ? RedirectToAction(nameof(Index)) : RedirectToAction(nameof(Lots));
     }
 
     [HttpGet]
@@ -157,7 +200,14 @@ public class AdminController : Controller
             .ToListAsync();
 
         var state=Availability.For(lot,DateTime.UtcNow);
+        if(lot.AiSlotMonitoringEnabled){
+            ViewBag.RoiCount=await _context.SlotCameraRois.CountAsync(r=>r.ParkingLotId==id && r.IsActive);
+            ViewBag.ObservationCount=await _context.SlotObservations.CountAsync(r=>r.ParkingLotId==id);
+            ViewBag.AssignedStaffCount=await _context.Users.CountAsync(u=>u.ParkingLotId==id && u.Role==UserRoles.Staff && u.IsActive);
+        }
         ViewBag.TotalSlots = state.Total;
+        ViewBag.HeldSlots=state.Held;
+        ViewBag.BlockedSlots=state.Blocked;
         ViewBag.OccupiedSlots = state.Inside;
         ViewBag.AvailableSlots = state.Free;
         ViewBag.StateLabel=state.Label;
@@ -255,12 +305,12 @@ public class AdminController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ToggleUserActive(int id)
+    public async Task<IActionResult> ToggleUserActive(int id, string? returnTo = null)
     {
         if (id == CurrentUserId)
         {
             TempData["Error"] = "Không thể tự khóa tài khoản Quản trị viên đang đăng nhập.";
-            return RedirectToAction(nameof(Users));
+            return returnTo == "Index" ? RedirectToAction(nameof(Index)) : RedirectToAction(nameof(Users));
         }
 
         var user = await _context.Users.SingleOrDefaultAsync(u => u.Id == id &&
@@ -270,7 +320,7 @@ public class AdminController : Controller
         user.IsActive = !user.IsActive;
         await _context.SaveChangesAsync();
         TempData["Success"] = $"Đã {(user.IsActive ? "mở khóa" : "khóa")} tài khoản {user.Email}.";
-        return RedirectToAction(nameof(Users));
+        return returnTo == "Index" ? RedirectToAction(nameof(Index)) : RedirectToAction(nameof(Users));
     }
 
     [HttpGet]
@@ -378,13 +428,13 @@ public class AdminController : Controller
         pkg.Description = description?.Trim() ?? string.Empty;
         pkg.Price = Math.Max(0, price);
         pkg.DurationDays = durationDays;
-        pkg.MaxParkingLots = maxParkingLots > 0 ? maxParkingLots : null;
-        pkg.MaxSlotsPerLot = maxSlotsPerLot > 0 ? maxSlotsPerLot : null;
+        if (packageId <= 0 || Request.Form.ContainsKey("maxParkingLots")) pkg.MaxParkingLots = maxParkingLots > 0 ? maxParkingLots : null;
+        if (packageId <= 0 || Request.Form.ContainsKey("maxSlotsPerLot")) pkg.MaxSlotsPerLot = maxSlotsPerLot > 0 ? maxSlotsPerLot : null;
         pkg.MaxLanes = maxLanes > 0 ? maxLanes : null;
         pkg.MaxStaff = maxStaff > 0 ? maxStaff : null;
-        pkg.AllowAutoBarrier = allowAutoBarrier;
-        pkg.AllowSlotSensor = allowSlotSensor;
-        pkg.AllowExportReport = allowExportReport;
+        if (packageId <= 0 || Request.Form.ContainsKey("allowAutoBarrier")) pkg.AllowAutoBarrier = allowAutoBarrier;
+        if (packageId <= 0 || Request.Form.ContainsKey("allowSlotSensor")) pkg.AllowSlotSensor = allowSlotSensor;
+        if (packageId <= 0 || Request.Form.ContainsKey("allowExportReport")) pkg.AllowExportReport = allowExportReport;
         pkg.IsActive = isActive;
 
         await _context.SaveChangesAsync();

@@ -1,44 +1,79 @@
 @model SmartParking.Models.ViewModels.LoginViewModel
-@{ ViewData["Title"] = "Đăng nhập nội bộ"; }
-<div class="login-grid">
-    <section class="login-art">
-        <partial name="_Brand" />
-        <div>
-            <p>SMARTPARKING</p>
-            <h2>Quản lý bãi đỗ.<br/>Điều hành từng cổng.</h2>
-        </div>
-        <img src="/parking-city.svg" alt="" />
-    </section>
-    <section class="login-body">
-        <a href="/" class="back-home"><i class="bi bi-arrow-left"></i> Về trang tìm bãi</a>
-        <form asp-action="Login" method="post">
-            <div class="login-icon"><i class="bi bi-shield-lock"></i></div>
-            <h1>Đăng nhập nội bộ</h1>
-            <p>Dành cho chủ bãi, nhân viên cổng và quản trị viên.</p>
-            <input type="hidden" asp-for="ReturnUrl" />
-            <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
-            <label for="loginEmail">Email</label>
-            <input asp-for="Email" id="loginEmail" autocomplete="username" class="form-control" placeholder="ten@smartparking.vn" required />
-            <span asp-validation-for="Email" class="text-danger small"></span>
-            <label for="loginPassword">Mật khẩu</label>
-            <div class="position-relative">
-                <input asp-for="Password" type="password" id="loginPassword" autocomplete="current-password" class="form-control pe-5" placeholder="Nhập mật khẩu" required />
-                <button type="button" class="btn" id="reveal" aria-label="Hiện mật khẩu"><i class="bi bi-eye"></i></button>
+@{
+    ViewData["Title"] = "Đăng nhập nội bộ";
+}
+<div class="sp-auth-shell">
+    <header class="sp-auth-topbar">
+        <a href="/" class="sp-auth-back">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i>
+            <span>Về trang tìm bãi</span>
+        </a>
+    </header>
+
+    <div class="sp-auth-center">
+        <section class="sp-auth-card" aria-label="Đăng nhập nội bộ">
+            <div>
+                <partial name="_Brand" />
+                <h1 class="sp-h1 mt-3 mb-1">Đăng nhập nội bộ</h1>
+                <p id="role-scope-hint" class="sp-body-sm mb-0">Trực cổng vào/ra, nhận diện biển số và thu phí.</p>
             </div>
-            <span asp-validation-for="Password" class="text-danger small"></span>
-            <button type="submit" class="btn btn-primary w-100 mt-4">Đăng nhập <i class="bi bi-arrow-right ms-2"></i></button>
-            <div class="guest-note">Bạn cần chỗ đỗ xe? <a href="/">Tìm bãi không cần tài khoản</a></div>
-        </form>
-    </section>
+
+            <div class="sp-role-tabs" role="tablist" aria-label="Vai trò">
+                <button type="button" role="tab" aria-selected="true" class="sp-role-tab active" data-hint="Trực cổng vào/ra, nhận diện biển số và thu phí.">Nhân viên cổng</button>
+                <button type="button" role="tab" aria-selected="false" class="sp-role-tab" data-hint="Quản lý bãi đỗ, nhân sự, công suất và đối soát doanh thu.">Chủ bãi</button>
+                <button type="button" role="tab" aria-selected="false" class="sp-role-tab" data-hint="Duyệt hồ sơ bãi, phân quyền tài khoản và gói dịch vụ.">Quản trị</button>
+            </div>
+
+            <form asp-action="Login" method="post" class="d-flex flex-column gap-3">
+                <input type="hidden" asp-for="ReturnUrl" />
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 px-3 small mb-0" role="alert"></div>
+
+                <div>
+                    <label for="loginEmail" class="sp-label form-label mb-1">Email</label>
+                    <input asp-for="Email" id="loginEmail" autocomplete="username" class="form-control" placeholder="ten@smartparking.vn" required />
+                    <span asp-validation-for="Email" class="text-danger small"></span>
+                </div>
+
+                <div>
+                    <label for="loginPassword" class="sp-label form-label mb-1">Mật khẩu</label>
+                    <div class="position-relative">
+                        <input asp-for="Password" type="password" id="loginPassword" autocomplete="current-password" class="form-control pe-5" placeholder="Nhập mật khẩu" required />
+                        <button type="button" class="btn sp-pass-toggle" id="reveal" aria-label="Hiện mật khẩu">
+                            <i class="bi bi-eye" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    <span asp-validation-for="Password" class="text-danger small"></span>
+                </div>
+
+                <button type="submit" class="btn btn-primary w-100 mt-1">Đăng nhập</button>
+            </form>
+
+            <div class="pt-2 border-top d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+                <span class="text-muted">Quên mật khẩu? Báo chủ bãi hoặc quản trị.</span>
+                <a href="/" class="fw-semibold text-primary text-decoration-none">Khách tìm bãi</a>
+            </div>
+        </section>
+    </div>
+
+    <div></div>
 </div>
+
 @section Scripts {
-<script>
-document.querySelector('#reveal').onclick = function(){
-    const field = document.querySelector('#loginPassword');
-    const show = field.type === 'password';
-    field.type = show ? 'text' : 'password';
-    this.setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
-    this.firstElementChild.className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
-};
-</script>
+    <script>
+        document.querySelector('#reveal').onclick = function () {
+            const field = document.querySelector('#loginPassword');
+            const show = field.type === 'password';
+            field.type = show ? 'text' : 'password';
+            this.setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+            this.firstElementChild.className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
+        };
+        const roleTabs = document.querySelectorAll('.sp-role-tab');
+        const hintEl = document.getElementById('role-scope-hint');
+        roleTabs.forEach(tab => tab.addEventListener('click', () => {
+            roleTabs.forEach(t => { t.classList.remove('active'); t.setAttribute('aria-selected', 'false'); });
+            tab.classList.add('active');
+            tab.setAttribute('aria-selected', 'true');
+            hintEl.textContent = tab.dataset.hint;
+        }));
+    </script>
 }

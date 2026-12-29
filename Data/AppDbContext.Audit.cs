@@ -161,6 +161,7 @@ public partial class AppDbContext
                 case ParkingDevice device:
                     ev.ParkingLotId = device.ParkingLotId;
                     ev.Action = "Device.Edit";
+                    Diff(nameof(ParkingDevice.Status), "Trạng thái");
                     ev.Reason = added ? "Thêm thiết bị" : entry.State == EntityState.Deleted ? "Xóa thiết bị" : "Cập nhật thiết bị";
                     break;
                 case ServicePackage:

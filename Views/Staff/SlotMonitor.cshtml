@@ -1,0 +1,292 @@
+@using System.Globalization
+@using SmartParking.Helpers
+@using SmartParking.Models
+@using SmartParking.Services
+@{
+    ViewData["Title"] = "Giám sát ô đỗ AI";
+    var lot = (ParkingLot)ViewBag.Lot;
+    var cap = (Availability)ViewBag.Capacity;
+    var sessions = (List<ParkingSession>)ViewBag.ActiveSessions;
+    var cameras = (List<ParkingDevice>)ViewBag.Cameras;
+    var rois = (List<SlotCameraRoi>)ViewBag.Rois;
+    var observations = (List<SlotObservation>)ViewBag.Observations;
+    var assignableSlots = (List<ParkingMapCell>)ViewBag.AssignableSlots;
+    var anprEnabled = (bool)ViewBag.AnprEnabled;
+    var searchingCount = sessions.Count(s => !s.SlotId.HasValue);
+    var assignedCount = sessions.Count(s => s.SlotId.HasValue);
+    var pendingCount = observations.Count(o => o.Status is SlotObservationStatuses.PendingReview or SlotObservationStatuses.IgnoredConflict);
+    var usedCount = cap.Total - cap.Free;
+}
+
+<header class="d-flex flex-wrap justify-content-between align-items-end pb-3 mb-3 border-bottom gap-3">
+    <div>
+        <h1 class="sp-h1 mb-1">Giám sát ô đỗ AI &middot; @lot.Name</h1>
+        <p class="sp-body-sm mb-0">
+            @(lot.AiSlotMonitoringEnabled
+                ? "Chế độ bãi ngoài trời: xe qua cổng ở trạng thái Đang tìm ô; camera AI xác nhận ổn định nhiều khung hình mới tự gán mã ô."
+                : "Bãi đỗ hiện chưa bật chế độ tự gán ô bằng camera AI.")
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a asp-action="Index" class="btn btn-outline-secondary">Về trực cổng</a>
+        @if (lot.UsesMap)
+        {
+            <a asp-controller="Home" asp-action="IndoorMap" asp-route-id="@lot.Id" class="btn btn-outline-primary">Mở sơ đồ 2D/3D</a>
+        }
+    </div>
+</header>
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success" role="status">@TempData["Success"]</div>
+}
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger" role="alert">@TempData["Error"]</div>
+}
+
+<section class="row g-3 mb-4" aria-label="Tổng quan sức chứa và gán ô">
+    <div class="col-6 col-md-4 col-lg">
+        <div class="sp-card p-3 h-100">
+            <div class="small text-muted">Đã dùng / Tổng</div>
+            <div class="fs-4 fw-bold sp-mono">@usedCount/@cap.Total</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-lg">
+        <div class="sp-card p-3 h-100">
+            <div class="small text-muted">Còn trống</div>
+            <div class="fs-4 fw-bold sp-mono text-success">@cap.Free/@cap.Total</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-lg">
+        <div class="sp-card p-3 h-100">
+            <div class="small text-muted">Đang tìm ô</div>
+            <div class="fs-4 fw-bold sp-mono text-warning-emphasis">@searchingCount</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-lg">
+        <div class="sp-card p-3 h-100">
+            <div class="small text-muted">Đã gán ô</div>
+            <div class="fs-4 fw-bold sp-mono text-primary">@assignedCount</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-lg">
+        <div class="sp-card p-3 h-100">
+            <div class="small text-muted">Chờ đối chiếu</div>
+            <div class="fs-4 fw-bold sp-mono text-danger">@pendingCount</div>
+        </div>
+    </div>
+</section>
+
+<div class="row g-4">
+    <div class="col-lg-5">
+        <section class="sp-card p-3 p-md-4 mb-4">
+            <h2 class="sp-h2 mb-2">Đối chiếu camera · ảnh hoặc video</h2>
+            <p class="small text-muted mb-3">
+                <strong>Chế độ mô phỏng, không phải camera live:</strong> chọn video MP4/WebM để tách ảnh tại trình duyệt hoặc chọn 3–10 ảnh liên tiếp (tổng tối đa 10 MB).
+                Máy chủ yêu cầu tối thiểu <strong>3 khung cuối liên tiếp</strong>, biển số và vị trí ổn định, không trùng ảnh. Chỉ gửi các ảnh đã tách; video gốc không tải lên máy chủ.
+                Không tự bật webcam. Dịch vụ AI Python:
+                <strong>@(anprEnabled ? "Đang bật" : "Đang tắt")</strong>.
+            </p>
+            <form asp-action="ProcessSlotFrames" method="post" enctype="multipart/form-data" class="d-flex flex-column gap-3">
+                <div>
+                    <label for="slotCameraSelect" class="form-label fw-semibold">Camera giám sát</label>
+                    <select id="slotCameraSelect" name="deviceId" class="form-select" required>
+                        @{
+                            var roiCamIds = rois.Select(r => r.DeviceId).ToHashSet();
+                            var roiCameras = cameras.Where(c => roiCamIds.Contains(c.Id)).ToList();
+                        }
+                        @if (roiCameras.Count == 0)
+                        {
+                            <option value="">Chưa có camera nào được cấu hình ROI</option>
+                        }
+                        @foreach (var cam in roiCameras)
+                        {
+                            var streamTag = string.IsNullOrWhiteSpace(cam.StreamUrl) ? "Cấu hình mô phỏng" : cam.Status;
+                            <option value="@cam.Id">@cam.Name (@streamTag)</option>
+                        }
+                    </select>
+                </div>
+                <fieldset class="border rounded-3 p-3 d-grid gap-2" id="slotVideoPanel">
+                    <legend class="float-none w-auto px-1 fs-6 fw-semibold mb-0">Video diễn tập (tùy chọn)</legend>
+                    <label for="slotVideoInput" class="form-label small mb-0">Video MP4 / WebM (tối đa 200 MB, 120 giây)</label>
+                    <input id="slotVideoInput" type="file" class="form-control" accept="video/mp4,video/webm,.mp4,.webm" />
+                    <div id="slotVideoPreview" class="slot-video-preview" hidden>
+                        <video id="slotVideoPlayer" controls playsinline muted preload="metadata" aria-label="Xem trước video camera"></video>
+                        <svg id="slotVideoRois" class="slot-video-rois" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"></svg>
+                    </div>
+                    <p class="small text-muted mb-0">Khung màu là vùng nhận diện đang lưu của camera đã chọn. Video phải có góc quay khớp các ô; hình 3D không tự biến đổi theo video. Chọn thời điểm xe đã dừng trong ô.</p>
+                    <div class="row g-2 align-items-end">
+                        <div class="col-7">
+                            <label for="slotVideoEnd" class="form-label small mb-1">Kết thúc lấy mẫu (giây)</label>
+                            <input type="number" id="slotVideoEnd" class="form-control" step="0.1" min="0" disabled />
+                        </div>
+                        <div class="col-5">
+                            <label for="slotVideoCount" class="form-label small mb-1">Số khung</label>
+                            <select id="slotVideoCount" class="form-select" disabled><option value="3">3</option><option value="5">5</option></select>
+                        </div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" id="slotVideoUseTime" class="btn btn-sm btn-outline-secondary" disabled>Dùng mốc đang xem</button>
+                        <button type="button" id="slotVideoExtract" class="btn btn-sm btn-outline-primary" disabled>Tách khung hình</button>
+                        <button type="button" id="slotVideoClear" class="btn btn-sm btn-outline-secondary" hidden>Bỏ video</button>
+                    </div>
+                    <p id="slotVideoStatus" class="small mb-0" role="status" aria-live="polite">Chưa chọn video. Có thể chọn ảnh riêng bên dưới.</p>
+                    <div id="slotVideoThumbs" class="slot-video-thumbs" aria-label="Xem trước khung hình sẽ gửi"></div>
+                </fieldset>
+                <div>
+                    <label for="slotFramesInput" class="form-label fw-semibold">Các khung hình liên tiếp (3–10 ảnh)</label>
+                    <input id="slotFramesInput" name="frames" type="file" class="form-control" accept="image/png,image/jpeg,image/webp" multiple required />
+                </div>
+                <button type="submit" class="btn btn-primary" @((lot.AiSlotMonitoringEnabled && anprEnabled && roiCameras.Count > 0) ? null : "disabled")>
+                    Phân tích khung hình &amp; gán ô
+                </button>
+            </form>
+        </section>
+
+        <section class="sp-card p-3 p-md-4">
+            <h2 class="sp-h2 mb-3">Vùng ROI đã cấu hình (@rois.Count)</h2>
+            @if (rois.Count == 0)
+            {
+                <p class="small text-muted mb-0">Chưa có vùng ROI nào cho bãi này.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Ô</th>
+                                <th>Camera</th>
+                                <th>Tọa độ chuẩn hóa (x, y, w, h)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var r in rois)
+                            {
+                                <tr data-roi-camera="@r.DeviceId" data-roi-slot="@r.Slot?.SlotCode" data-roi-x="@r.X.ToString(CultureInfo.InvariantCulture)" data-roi-y="@r.Y.ToString(CultureInfo.InvariantCulture)" data-roi-w="@r.Width.ToString(CultureInfo.InvariantCulture)" data-roi-h="@r.Height.ToString(CultureInfo.InvariantCulture)">
+                                    <td><strong class="sp-mono">@r.Slot?.SlotCode</strong></td>
+                                    <td>@r.Device?.Name</td>
+                                    <td class="sp-mono small">@r.X.ToString("0.00"), @r.Y.ToString("0.00"), @r.Width.ToString("0.00"), @r.Height.ToString("0.00")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    </div>
+
+    <div class="col-lg-7">
+        <section class="sp-card p-3 p-md-4 mb-4">
+            <h2 class="sp-h2 mb-3">Xe đang trong bãi (@sessions.Count)</h2>
+            @if (sessions.Count == 0)
+            {
+                <p class="small text-muted mb-0">Hiện không có xe nào trong bãi.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Biển số</th>
+                                <th>Trạng thái</th>
+                                <th>Ô đỗ</th>
+                                <th>Nguồn</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var s in sessions)
+                            {
+                                <tr>
+                                    <td><strong class="sp-mono">@s.LicensePlateNormalized</strong></td>
+                                    <td>@DisplayText.Label(s.Status)</td>
+                                    <td>
+                                        @if (s.Slot != null)
+                                        {
+                                            <span class="sp-badge sp-badge-ok sp-mono">@s.Slot.SlotCode</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="sp-badge sp-badge-warn">Đang tìm ô</span>
+                                        }
+                                    </td>
+                                    <td class="small text-muted">
+                                        @(s.SlotSource ?? "—")
+                                        @if (s.NeedsReview)
+                                        {
+                                            <span class="badge bg-danger ms-1">Cần đối chiếu</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
+        <section class="sp-card p-3 p-md-4">
+            <h2 class="sp-h2 mb-3">Sự kiện nhận diện ô gần đây</h2>
+            @if (observations.Count == 0)
+            {
+                <p class="small text-muted mb-0">Chưa có sự kiện nào từ camera trong bãi.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Ô</th>
+                                <th>Biển</th>
+                                <th>Trạng thái</th>
+                                <th>Ghi chú / Xử lý</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var o in observations)
+                            {
+                                var canResolve = o.Status is SlotObservationStatuses.PendingReview or SlotObservationStatuses.IgnoredConflict;
+                                <tr>
+                                    <td class="sp-mono fw-semibold">@(o.Slot?.SlotCode ?? "-")</td>
+                                    <td class="sp-mono">@(o.PlateNormalized ?? "—")</td>
+                                    <td>
+                                        <span class="small fw-semibold">@o.Status</span>
+                                        <div class="small text-muted">@o.StableFrames khung &middot; @o.Confidence.ToString("P0")</div>
+                                    </td>
+                                    <td>
+                                        <div class="small">@o.Note</div>
+                                        @if (canResolve)
+                                        {
+                                            <form asp-action="ResolveSlotObservation" method="post" class="d-flex flex-wrap gap-1 mt-2">
+                                                <input type="hidden" name="observationId" value="@o.Id" />
+                                                <select name="targetSlotId" class="form-select form-select-sm" style="max-width:96px">
+                                                    @foreach (var sl in assignableSlots)
+                                                    {
+                                                        <option value="@sl.Id" selected="@(sl.Id == o.SlotId)">@sl.SlotCode</option>
+                                                    }
+                                                </select>
+                                                <input name="reason" type="text" class="form-control form-control-sm" style="max-width:160px" placeholder="Lý do xác minh" required />
+                                                <button name="actionType" value="ASSIGN" type="submit" class="btn btn-sm btn-success">Gán</button>
+                                                <button name="actionType" value="REJECT" type="submit" class="btn btn-sm btn-outline-secondary">Bỏ qua</button>
+                                            </form>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    </div>
+</div>
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/slot-video.css" asp-append-version="true" />
+}
+@section Scripts {
+    <script src="~/js/slot-video.js" asp-append-version="true"></script>
+}

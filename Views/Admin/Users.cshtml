@@ -1,99 +1,131 @@
 @model IEnumerable<SmartParking.Models.User>
 @using SmartParking.Models
 @{
-    ViewData["Title"] = "Quản lý tài khoản nội bộ";
+    ViewData["Title"] = "Tài khoản & Phân quyền";
+    var users = Model.ToList();
 }
 
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
-    <div>
-        <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-3 py-1 mb-1 fw-semibold">Quản trị viên (Admin)</span>
-        <h3 class="fw-bold mb-0"><i class="bi bi-people-fill text-dark me-2"></i>Tài khoản nội bộ (Admin / Owner / Staff)</h3>
-    </div>
-    <button class="btn btn-primary rounded-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#createOwnerModal">
-        <i class="bi bi-person-plus-fill me-1"></i>Cấp tài khoản Chủ bãi (Owner)
+<header class="desk-heading d-flex flex-wrap justify-content-between align-items-end gap-3">
+    <h1>Tài khoản nội bộ</h1>
+    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createOwnerModal">
+        <i class="bi bi-person-plus-fill" aria-hidden="true"></i> Cấp tài khoản chủ bãi
     </button>
-</div>
+</header>
 
-<div class="card border-0 rounded-4">
-    <div class="card-header bg-white border-0 pt-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <span class="text-muted small">Tổng số: <strong>@Model.Count()</strong> tài khoản</span>
-        <input type="text" id="userSearchInput" class="form-control form-control-sm" style="max-width: 280px;"
-               placeholder="Tìm theo tên, email, vai trò..." oninput="filterUsers()" />
-    </div>
-    <div class="card-body p-4">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle" id="usersTable">
-                <thead class="table-light">
-                    <tr>
-                        <th>ID</th>
-                        <th>Họ tên</th>
-                        <th>Email / SĐT</th>
-                        <th>Vai trò & Bãi phân công</th>
-                        <th>Trạng thái</th>
-                        <th class="text-end">Thao tác</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var u in Model)
-                    {
-                        var roleBadge = u.Role switch
-                        {
-                            UserRoles.Admin => "bg-danger",
-                            UserRoles.Owner => "bg-warning text-dark",
-                            _ => "bg-success"
-                        };
-                        <tr>
-                            <td>#@u.Id</td>
-                            <td class="fw-semibold">@u.FullName</td>
-                            <td class="small">@u.Email<br /><span class="text-muted">@u.Phone</span></td>
-                            <td class="small">
-                                <span class="badge @roleBadge">@DisplayText.Label(u.Role)</span>
-                                @if (u.AssignedParkingLot != null)
-                                {
-                                    <div class="text-muted mt-1">@u.AssignedParkingLot.Name</div>
-                                }
-                            </td>
-                            <td>
-                                <span class="badge @(u.IsActive ? "bg-success" : "bg-secondary")">
-                                    @(u.IsActive ? "Hoạt động" : "Đã khóa")
-                                </span>
-                            </td>
-                            <td class="text-end">
-                                @if (u.Role != UserRoles.Admin)
-                                {
-                                    <form asp-action="ToggleUserActive" method="post" class="d-inline">
-                                        <input type="hidden" name="id" value="@u.Id" />
-                                        <button type="submit" class="btn btn-sm @(u.IsActive ? "btn-outline-danger" : "btn-outline-success")">
-                                            @(u.IsActive ? "Khóa tài khoản" : "Mở khóa")
-                                        </button>
-                                    </form>
-                                }
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+<section class="sp-card p-0 overflow-hidden" aria-label="Danh sách tài khoản nội bộ">
+    <div class="p-3 px-4 border-bottom sp-surface-low d-flex flex-wrap justify-content-between align-items-end gap-3">
+        <div>
+            <label for="userSearchInput" class="sp-field-label">Tìm tài khoản (@users.Count)</label>
+            <div class="d-flex align-items-center gap-2">
+                <input type="search" id="userSearchInput" aria-label="Tìm theo tên, email, vai trò" class="form-control form-control-sm bg-white" style="min-width: 260px;"
+                       placeholder="Tên, email, vai trò hoặc bãi..." oninput="filterUsers()" />
+                <button type="button" id="userSearchClear" class="btn btn-sm btn-outline-secondary bg-white text-nowrap" hidden onclick="clearUserFilter()">Xóa lọc</button>
+            </div>
         </div>
+        <span id="userFilterInfo" class="sp-body-sm text-muted">Hiển thị @users.Count tài khoản</span>
     </div>
-</div>
 
-<!-- Modal Cấp tài khoản Chủ bãi (Owner) -->
+    <div class="table-responsive">
+        <table class="table align-middle mb-0 compact-list" id="usersTable">
+            <thead>
+                <tr>
+                    <th class="ps-4">ID</th>
+                    <th>Tài khoản</th>
+                    <th>Liên hệ</th>
+                    <th>Vai trò &amp; Phạm vi bãi</th>
+                    <th>Trạng thái</th>
+                    <th class="text-end pe-4">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var u in users)
+                {
+                    var roleCls = u.Role switch
+                    {
+                        UserRoles.Admin => "sp-badge sp-badge-err sp-badge-nodot",
+                        UserRoles.Owner => "sp-badge sp-badge-warn sp-badge-nodot",
+                        _ => "sp-badge sp-badge-info sp-badge-nodot"
+                    };
+                    var unassignedStaff = u.Role == UserRoles.Staff && u.AssignedParkingLot == null;
+                    <tr>
+                        <td class="ps-4 sp-mono text-muted" data-label="ID">#@u.Id</td>
+                        <td data-label="Tài khoản">
+                            <div class="fw-semibold">@u.FullName</div>
+                            <div class="sp-mono small text-muted">@u.Email</div>
+                        </td>
+                        <td class="sp-mono small" data-label="Điện thoại">@(string.IsNullOrWhiteSpace(u.Phone) ? "—" : u.Phone)</td>
+                        <td data-label="Vai trò & Phạm vi">
+                            <span class="@roleCls">@DisplayText.Label(u.Role)</span>
+                            @if (u.AssignedParkingLot != null)
+                            {
+                                <div class="sp-body-sm mt-1">@u.AssignedParkingLot.Name</div>
+                            }
+                            else if (unassignedStaff)
+                            {
+                                <div class="small text-warning fw-semibold mt-1">Chưa phân bãi</div>
+                            }
+                            else if (u.Role == UserRoles.Admin)
+                            {
+                                <div class="sp-body-sm mt-1">Toàn hệ thống TP. Vinh</div>
+                            }
+                        </td>
+                        <td data-label="Trạng thái">
+                            <span class="sp-badge @(u.IsActive ? (unassignedStaff ? "sp-badge-warn" : "sp-badge-ok") : "sp-badge-err")">
+                                @(!u.IsActive ? "Đã khóa" : unassignedStaff ? "Chờ phân bãi" : "Đang hoạt động")
+                            </span>
+                        </td>
+                        <td class="text-end pe-4" data-label="Thao tác">
+                            @if (u.Role != UserRoles.Admin)
+                            {
+                                <form asp-action="ToggleUserActive" method="post" class="d-inline">
+                                    <input type="hidden" name="id" value="@u.Id" />
+                                    <button type="submit" class="btn btn-sm @(u.IsActive ? "btn-outline-danger" : "btn-primary")">
+                                        @(u.IsActive ? "Khóa tài khoản" : "Mở khóa")
+                                    </button>
+                                </form>
+                            }
+                            else
+                            {
+                                <span class="sp-body-sm">Mặc định</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- Modal Cấp tài khoản chủ bãi -->
 <div class="modal fade" id="createOwnerModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content rounded-4 border-0 shadow">
+        <div class="modal-content">
             <form asp-action="CreateOwner" method="post">
                 <div class="modal-header">
-                    <h5 class="modal-title fw-bold">Cấp tài khoản Chủ bãi (Owner)</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    <h5 class="modal-title fw-bold">Cấp tài khoản Chủ bãi mới</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                 </div>
                 <div class="modal-body">
-                    <div class="mb-3"><label class="form-label fw-semibold">Họ và tên</label><input type="text" name="fullName" class="form-control" required /></div>
-                    <div class="mb-3"><label class="form-label fw-semibold">Email đăng nhập</label><input type="email" name="email" class="form-control" required /></div>
-                    <div class="mb-3"><label class="form-label fw-semibold">Số điện thoại (Hotline bãi)</label><input type="text" name="phone" class="form-control" placeholder="090..." required /></div>
-                    <div class="mb-3"><label class="form-label fw-semibold">Mật khẩu mới (8–128 ký tự)</label><input type="password" name="password" minlength="8" maxlength="128" autocomplete="new-password" class="form-control" placeholder="8–128 ký tự" required /></div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold" for="ownerFullName">Họ và tên</label>
+                        <input type="text" id="ownerFullName" name="fullName" class="form-control" required />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold" for="ownerEmail">Email đăng nhập</label>
+                        <input type="email" id="ownerEmail" name="email" class="form-control sp-mono" required />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold" for="ownerPhone">Số điện thoại liên hệ nội bộ</label>
+                        <input type="text" id="ownerPhone" name="phone" class="form-control sp-mono" placeholder="090..." required />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label fw-semibold" for="ownerPassword">Mật khẩu khởi tạo (8–128 ký tự)</label>
+                        <input type="password" id="ownerPassword" name="password" minlength="8" maxlength="128" autocomplete="new-password" class="form-control" placeholder="8–128 ký tự" required />
+                    </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="submit" class="btn btn-primary">Tạo tài khoản Owner</button>
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" class="btn btn-primary">Tạo tài khoản Chủ bãi</button>
                 </div>
             </form>
         </div>
@@ -103,11 +135,23 @@
 @section Scripts {
     <script>
         function filterUsers() {
-            const term = document.getElementById('userSearchInput').value.toLowerCase();
+            const input = document.getElementById('userSearchInput');
+            const term = input.value.trim().toLowerCase();
+            let shown = 0;
             const rows = document.querySelectorAll('#usersTable tbody tr');
             rows.forEach(r => {
-                r.style.display = r.textContent.toLowerCase().includes(term) ? '' : 'none';
+                const ok = !term || r.textContent.toLowerCase().includes(term);
+                r.style.display = ok ? '' : 'none';
+                if (ok) shown++;
             });
+            document.getElementById('userSearchClear').hidden = !term;
+            document.getElementById('userFilterInfo').textContent = term
+                ? `Đang lọc "${input.value.trim()}": ${shown}/${rows.length} tài khoản`
+                : `Hiển thị ${rows.length} tài khoản`;
+        }
+        function clearUserFilter() {
+            document.getElementById('userSearchInput').value = '';
+            filterUsers();
         }
     </script>
 }

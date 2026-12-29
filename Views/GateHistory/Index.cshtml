@@ -1,42 +1,142 @@
 @model IReadOnlyList<SmartParking.Controllers.GateHistoryController.Row>
 @{
-    ViewData["Title"] = "Lịch sử nhận diện";
+    ViewData["Title"] = "Lịch sử nhận diện OCR";
     int number = ViewBag.Number;
+    var plateFilter = ViewBag.Filter as string;
 }
-<h1 class="h3">Lịch sử nhận diện</h1>
-<p class="text-secondary">Lượt đang gửi và lượt đã ra trong @GateReading.RetentionDays ngày gần đây. Điểm OCR do bộ đọc cung cấp.</p>
-<form method="get" class="d-flex flex-wrap gap-2 mb-3">
-    <input class="form-control w-auto" name="plate" maxlength="12" value="@ViewBag.Filter" placeholder="Ví dụ 37A12345" aria-label="Biển OCR hoặc biển đã xác nhận" />
-    <button class="btn btn-primary">Tìm biển số</button>
-    <a class="btn btn-outline-secondary" asp-action="Index">Xem tất cả</a>
-</form>
-@if (Model.Count == 0)
-{
-    <p role="status">Không có lượt phù hợp trong phạm vi bãi của bạn.</p>
-}
-else
-{
-    <div class="table-responsive">
-        <table class="table align-middle">
-            <thead><tr><th>Thời gian</th><th>Bãi và lượt</th><th>Chiều</th><th>Biển OCR</th><th>Xác nhận</th><th>Người ghi</th><th>Lý do sửa</th></tr></thead>
-            <tbody>
-            @foreach (var row in Model)
-            {
-                <tr>
-                    <td>@DateTime.SpecifyKind(row.Time, DateTimeKind.Utc).ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")</td>
-                    <td>@row.Lot · #@row.SessionId</td>
-                    <td>@(row.IsExit ? "Ra" : "Vào")</td>
-                    <td>@(row.Read ?? "Nhập tay") @if (row.Score != null) { <small>(@row.Score/100)</small> }</td>
-                    <td><strong>@row.Plate</strong></td>
-                    <td>@(row.StaffId == null ? "API cổng" : $"NV #{row.StaffId}")</td>
-                    <td class="text-break">@(row.Reason ?? "—")</td>
-                </tr>
-            }
-            </tbody>
-        </table>
+
+<header class="desk-heading">
+    <div>
+        <h1>Lịch sử nhận diện OCR</h1>
+        <p>Lưu tối đa @GateReading.RetentionDays ngày sau khi xe ra tại bãi được phân quyền.</p>
     </div>
+    @if (User.IsInRole(UserRoles.Staff))
+    {
+        <a asp-controller="Staff" asp-action="Index" asp-fragment="gate" class="btn btn-outline-secondary">Về màn trực cổng</a>
+    }
+</header>
+
+<section class="sp-card p-0 overflow-hidden">
+    <div class="p-3 px-4 border-bottom d-flex flex-wrap justify-content-between align-items-end gap-3">
+        <form method="get" class="d-flex flex-wrap align-items-end gap-2">
+            <div>
+                <label for="ocr-plate-filter" class="sp-field-label">Biển số cần tra</label>
+                <input id="ocr-plate-filter" class="form-control form-control-sm w-auto sp-mono text-uppercase" name="plate" maxlength="12" value="@plateFilter" placeholder="37A12345" />
+            </div>
+            <button class="btn btn-sm btn-primary">Tìm</button>
+            @if (!string.IsNullOrWhiteSpace(plateFilter))
+            {
+                <span class="sp-active-filter">
+                    Biển: <strong class="sp-mono">@plateFilter</strong>
+                    <a asp-action="Index">Xóa lọc</a>
+                </span>
+            }
+        </form>
+
+        <div>
+            <label for="ocr-mode-filter" class="sp-field-label">Chế độ khớp</label>
+            <select id="ocr-mode-filter" class="form-select form-select-sm w-auto">
+                <option value="all">Tất cả trên trang</option>
+                <option value="edited">Đã sửa tay</option>
+                <option value="auto">Khớp tự động</option>
+            </select>
+        </div>
+    </div>
+
+    @if (Model.Count == 0)
+    {
+        <p role="status" class="p-4 mb-0 text-muted">Không có lượt nhận diện phù hợp.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th class="ps-4">Biển xác nhận</th>
+                        <th>OCR gốc</th>
+                        <th>Làn &amp; Thời gian</th>
+                        <th>Trạng thái</th>
+                        <th class="pe-4">Chi tiết</th>
+                    </tr>
+                </thead>
+                <tbody id="ocr-history-rows">
+                    @foreach (var row in Model)
+                    {
+                        var automatic = row.Reason == GateReading.AutomaticReason;
+                        var edited = (!automatic && !string.IsNullOrWhiteSpace(row.Reason)) || (row.Read != null && row.Read != row.Plate);
+                        var manual = row.Read == null;
+                        var mode = edited ? "edited" : manual ? "manual" : "auto";
+                        <tr data-ocr-mode="@mode">
+                            <td class="ps-4">
+                                <strong class="sp-mono fs-6">@row.Plate</strong>
+                                <div class="small">
+                                    <a asp-controller="Visits" asp-action="Details" asp-route-id="@row.SessionId" class="sp-mono text-primary text-decoration-none">Lượt #@row.SessionId</a>
+                                </div>
+                            </td>
+                            <td class="sp-mono @(edited ? "text-warning" : "")">
+                                @(row.Read ?? "Nhập tay")
+                                @if (row.Score != null)
+                                {
+                                    <small class="text-muted">(@row.Score%)</small>
+                                }
+                            </td>
+                            <td class="small">
+                                <span class="sp-badge @(row.IsExit ? "sp-badge-info" : "sp-badge-ok") sp-badge-nodot">@(row.IsExit ? "Làn Ra" : "Làn Vào")</span>
+                                <div class="sp-mono text-muted mt-1">@DateTime.SpecifyKind(row.Time, DateTimeKind.Utc).ToLocalTime().ToString("dd/MM HH:mm:ss")</div>
+                            </td>
+                            <td>
+                                @if (edited)
+                                {
+                                    <span class="sp-badge sp-badge-warn">Đã sửa tay</span>
+                                }
+                                else if (manual)
+                                {
+                                    <span class="sp-badge sp-badge-neutral">Nhập tay</span>
+                                }
+                                else
+                                {
+                                    <span class="sp-badge sp-badge-ok">Khớp tự động</span>
+                                }
+                            </td>
+                            <td class="pe-4 small">
+                                <details>
+                                    <summary class="text-muted">Xem thêm</summary>
+                                    <div class="mt-1">
+                                        <div>@row.Lot &bull; @(row.StaffId == null ? "API cổng" : $"NV #{row.StaffId}")</div>
+                                        @if (!string.IsNullOrWhiteSpace(row.Reason))
+                                        {
+                                            <div class="text-break">@(automatic ? "Chế độ: " : "Lý do: ")@row.Reason</div>
+                                        }
+                                    </div>
+                                </details>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <nav class="p-3 px-4 border-top d-flex gap-2" aria-label="Phân trang lịch sử">
+        @if (number > 1)
+        {
+            <a class="btn btn-sm btn-outline-secondary" asp-route-plate="@plateFilter" asp-route-page="@(number - 1)">Trang trước</a>
+        }
+        @if (ViewBag.More)
+        {
+            <a class="btn btn-sm btn-outline-primary" asp-route-plate="@plateFilter" asp-route-page="@(number + 1)">Trang sau</a>
+        }
+    </nav>
+</section>
+
+@section Scripts {
+    <script>
+        document.getElementById('ocr-mode-filter')?.addEventListener('change', function () {
+            const val = this.value;
+            document.querySelectorAll('#ocr-history-rows tr').forEach(tr => {
+                tr.hidden = val !== 'all' && tr.dataset.ocrMode !== val;
+            });
+        });
+    </script>
 }
-<nav class="d-flex gap-2" aria-label="Phân trang lịch sử">
-    @if (number > 1) { <a class="btn btn-outline-secondary" asp-route-plate="@ViewBag.Filter" asp-route-page="@(number-1)">Trang trước</a> }
-    @if (ViewBag.More) { <a class="btn btn-outline-primary" asp-route-plate="@ViewBag.Filter" asp-route-page="@(number+1)">Trang sau</a> }
-</nav>

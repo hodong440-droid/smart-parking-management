@@ -5,9 +5,9 @@
     const scenario=el('scenario');
     const hints={
         basic:'Ba xe vào rồi lần lượt rời bãi. Cần ít nhất ba chỗ trống.',
-        peak:'Tối đa 10 xe lần lượt vào rồi ra. Có thể thử ngắt mạng ở tab nhân viên và kết nối lại để đối chiếu.',
-        last:'Nhận xe đến khi còn một chỗ. Hai khách đặt cùng lúc, khách giữ được suất sẽ vào bãi. Cần bãi mở thêm ít nhất 10 phút.',
-        ocr:'Một xe vào bãi. Khi ra, kết quả OCR giả lập khác biển lúc vào. Kịch bản chờ bạn xác nhận.',
+        peak:'Tối đa 10 xe lần lượt vào và ra.',
+        last:'Hai khách tranh suất cuối. Bãi cần mở thêm ít nhất 10 phút.',
+        ocr:'Biển OCR lúc ra khác lúc vào. Cần xác nhận thủ công.',
         lock:'Một xe vào, bãi tạm khóa, xe ra rồi bãi mở lại. Chỉ chạy khi không có suất đang giữ.'
     };
     const help=()=>{el('scenario-help').textContent=hints[scenario.value]};

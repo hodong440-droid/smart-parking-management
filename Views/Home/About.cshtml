@@ -1,15 +1,98 @@
-@{ViewData["Title"]="Giới thiệu";}
-<article class="about-sp">
-    <div>
-        <span class="kicker">Về SmartParking</span>
-        <h1>Một nơi để tìm và giữ chỗ đỗ ô tô</h1>
-        <p>SmartParking kết nối nhiều bãi đỗ trên cùng một bản đồ. Bạn có thể so sánh giá, xem số suất còn nhận và chọn đường đến cổng mà không cần tạo tài khoản.</p>
-        <h2>Hai cách vận hành bãi</h2>
-        <p>Bãi thường tính số chỗ theo lượt xe vào và ra. Bãi có sơ đồ còn theo dõi từng ô. Bạn giữ một suất chung, nhân viên gợi ý ô phù hợp khi xe đến.</p>
-        <h2>Quyền riêng tư và hỗ trợ</h2>
-        <p>Tra phí trực tuyến cần biển số và OTP của số điện thoại gắn với lượt gửi. Khách vãng lai không có điện thoại có thể làm thủ tục và thanh toán tại cổng.</p>
-        <p>Đây là đồ án thử nghiệm. Ảnh chỉ dùng minh họa. Các vị trí mẫu, OTP và thanh toán mô phỏng phục vụ trình diễn.</p>
-        <a class="btn btn-primary" href="/#tim-bai">Tìm bãi đỗ</a> <a class="btn btn-link" href="/#lien-he">Liên hệ tại bãi</a>
+@model List<SmartParking.Models.ParkingLot>
+@{
+    ViewData["Title"] = "Giới thiệu SmartParking TP. Vinh";
+    var lots = Model?.OrderBy(l => l.Id).ToList() ?? new List<SmartParking.Models.ParkingLot>();
+    var availability = ViewBag.PublicLots as Dictionary<int, SmartParking.Controllers.HomeController.PublicLot>;
+    var states = ViewBag.Availability as Dictionary<int, SmartParking.Services.Availability>;
+    var totalCapacity = states?.Values.Sum(s => s.Total) ?? 0;
+    var openCount = availability?.Values.Count(x => x.Open) ?? 0;
+}
+
+<div class="d-flex flex-column gap-4">
+    <header class="d-flex flex-wrap align-items-end justify-content-between gap-3 pb-3 border-bottom">
+        <div>
+            <h1 class="sp-h1 mb-1">Giới thiệu SmartParking TP. Vinh</h1>
+            <p class="text-muted mb-0">Nền tảng tìm bãi, giữ suất OTP và quản lý bãi đỗ ô tô không vé giấy tại trung tâm TP. Vinh, Nghệ An.</p>
+        </div>
+        <a href="/" class="btn btn-primary">Tìm bãi đỗ ngay</a>
+    </header>
+
+    <div class="row g-4 align-items-center">
+        <div class="col-12">
+            <div class="sp-card sp-card-lg d-flex flex-column gap-3">
+                <h2 class="sp-h2 mb-0">Đồng bộ chỗ trống thực tế từ cổng bãi tới tài xế</h2>
+                <p class="text-muted mb-0">Quản lý các bãi ô tô theo sức chứa tại TP. Vinh, nhận diện biển số qua hai camera cổng IN/OUT. Tài xế xác thực OTP và cọc mô phỏng để giữ một suất chung, không cần tài khoản; nhân viên giám sát và xử lý ngoại lệ.</p>
+                <div class="row g-3 pt-3 border-top">
+                    <div class="col-4">
+                        <div class="sp-h1 sp-mono text-primary"><span data-live-open-count>@openCount</span>/@lots.Count bãi</div>
+                        <div class="sp-body-sm">Đang hoạt động</div>
+                    </div>
+                    <div class="col-4">
+                        <div class="sp-h1 sp-mono text-success">@totalCapacity suất</div>
+                        <div class="sp-body-sm">Tổng sức chứa</div>
+                    </div>
+                    <div class="col-4">
+                        <div class="sp-h1 sp-mono">@SmartParking.Models.Reservation.DepositHoldMinutes phút</div>
+                        <div class="sp-body-sm">Giữ chỗ sau cọc</div>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
-    <figure><img src="/images/garage-entry.jpg" alt="Lối đi trong bãi đỗ ngầm"><figcaption>Ảnh minh họa bãi đỗ ngầm · Unsplash</figcaption></figure>
-</article>
+
+    <!-- Mạng lưới bãi đỗ thực tế từ SmartParking_Local -->
+    <section aria-labelledby="lots-network-heading" class="d-flex flex-column gap-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h2 id="lots-network-heading" class="sp-h2 mb-0">Các bãi đỗ trong hệ thống (@lots.Count)</h2>
+            <a asp-action="Pricing" class="btn btn-outline-secondary btn-sm">Xem bảng giá chi tiết</a>
+        </div>
+
+        <div class="sp-directory">
+            @foreach (var lot in lots)
+            {
+                var st = availability![lot.Id];
+                var badgeCls = !st.Accepting ? "sp-badge sp-badge-err" : st.Free <= 3 ? "sp-badge sp-badge-warn" : "sp-badge sp-badge-ok";
+                <div>
+                    <article class="sp-card p-0 overflow-hidden h-100 d-flex flex-column">
+                        <div class="p-3 d-flex flex-column gap-2 flex-grow-1">
+                            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                                <h3 class="sp-title mb-0">@lot.Name</h3>
+                                <div class="d-flex flex-column align-items-end gap-1">
+                                    <span data-live-lot="@lot.Id" class="@badgeCls">@st.Label</span>
+                                    <span data-live-used="@lot.Id" class="sp-body-sm sp-mono">@(st.Verified ? (st.Suspended || !st.Open ? $"Vật lý: {st.Free} trống / {st.Used} đã dùng / {st.Total} · Nhận mới: 0" : $"Đã dùng {st.Used}/{st.Total}") + (st.Blocked > 0 ? $" · khóa/bận chưa gắn lượt {st.Blocked}" : "") : "Đang xác minh")</span>
+                                </div>
+                            </div>
+                            <p class="sp-body-sm mb-0">@lot.Address &bull; @lot.OpenHours</p>
+                            <div class="sp-mono small text-primary">@lot.PricePerUnit.ToString("N0")đ / @lot.UnitMinutes phút</div>
+                            <div class="d-flex flex-wrap gap-2 mt-auto pt-2">
+                                <a asp-action="Map" asp-route-lotId="@lot.Id" data-live-lot-route="@lot.Id" hidden="@(!st.Accepting)" class="btn btn-outline-secondary btn-sm">Chỉ đường</a>
+                                @if (lot.UsesMap && lot.MapRows > 0)
+                                {
+                                    <a asp-action="IndoorMap" asp-route-id="@lot.Id" data-live-lot-map="@lot.Id" hidden="@(!st.Open)" class="btn btn-outline-secondary btn-sm">Sơ đồ 2D/3D</a>
+                                }
+                                <a href="/?lotId=@lot.Id" data-live-lot-cta="@lot.Id" class="btn btn-primary btn-sm">@(st.Accepting ? "Xem & giữ chỗ" : "Xem bãi")</a>
+                            </div>
+                        </div>
+                    </article>
+                </div>
+            }
+        </div>
+    </section>
+
+    <!-- Khối liên hệ & cổng nội bộ gọn gàng -->
+    <section class="sp-card sp-card-lg d-flex flex-wrap align-items-center justify-content-between gap-3" aria-label="Liên hệ và đăng nhập nội bộ">
+        <div>
+            <h2 class="sp-h2 mb-1">Cần hỗ trợ hoặc đăng ký hợp tác bãi đỗ?</h2>
+            <p class="sp-body-sm mb-0">Tổng đài &amp; Zalo điều phối: <strong class="sp-mono text-primary">0823 757 789</strong> &bull; Hỗ trợ trực tiếp tại chốt cổng các bãi.</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="/Account/Login" class="btn btn-outline-secondary">Đăng nhập nội bộ</a>
+            <a asp-action="Contact" class="btn btn-primary">Trang liên hệ</a>
+        </div>
+    </section>
+</div>
+
+@if (availability != null)
+{
+    <partial name="_LiveCatalog" />
+}

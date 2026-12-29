@@ -1,0 +1,64 @@
+@using SmartParking.Models
+@using SmartParking.Services
+@{
+    var lot=(ParkingLot)ViewBag.Lot;
+    var state=(Availability)ViewBag.Capacity;
+    var cameras=(List<ParkingDevice>)ViewBag.Cameras;
+    var enabled=(bool)ViewBag.AnprEnabled;
+    ViewData["Title"]="Điều hành cổng tự động";
+}
+<header class="desk-heading">
+    <div><h1>Cổng tự động – @lot.Name</h1><p>Nhận diện IN/OUT · tính phí theo thời gian trong bãi · barie mô phỏng</p></div>
+    <a asp-action="Index" asp-fragment="gate" class="btn btn-outline-primary">Đối chiếu thủ công</a>
+</header>
+<div class="alert alert-info"><strong>Diễn tập:</strong> video mô phỏng camera, không điều khiển barie thật. Hai khung hình cùng biển số đủ tin cậy mới ghi nhận xe qua cổng. Nhân viên xử lý ngoại lệ khi camera lỗi.</div>
+<section class="row g-3 mb-4" aria-label="Sức chứa bãi">
+    <div class="col-6 col-lg-3"><div class="sp-card p-3"><span>Tổng sức chứa</span><h3 id="auto-total">@state.Total</h3></div></div>
+    <div class="col-6 col-lg-3"><div class="sp-card p-3"><span>Xe đang gửi</span><h3 id="auto-inside">@state.Inside</h3></div></div>
+    <div class="col-6 col-lg-3"><div class="sp-card p-3"><span>Suất giữ trước</span><h3 id="auto-held">@state.Held</h3></div></div>
+    <div class="col-6 col-lg-3"><div class="sp-card p-3"><span>Suất còn nhận</span><h3 id="auto-free">@(lot.Status==ParkingLotStatuses.Approved && Availability.Open(lot.OpenHours,DateTime.Now)?state.Free:0)</h3></div></div>
+</section>
+<form id="auto-gate-token" hidden>@Html.AntiForgeryToken()<input name="expectedLotId" value="@lot.Id" /></form>
+<div id="auto-gate" class="row g-3" data-lot="@lot.Id">
+@foreach(var dir in new[]{"IN","OUT"})
+{
+    var choices=cameras.Where(c=>c.Gate?.Direction==dir).ToList();
+    <div class="col-lg-6">
+        <section class="sp-card p-3 h-100 auto-gate-panel" data-direction="@dir">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h2 class="sp-h2 mb-0">Camera @(dir=="IN"?"cổng vào":"cổng ra")</h2>
+                <span class="badge bg-danger auto-barrier" aria-live="polite">Barie đóng</span>
+            </div>
+            <label class="form-label">Thiết bị cổng</label>
+            <select class="form-select auto-camera mb-2" disabled="@(!enabled || choices.Count==0)">
+                @foreach(var camera in choices)
+                {
+                    <option value="@camera.Id" disabled="@(camera.Status!=DeviceStatuses.Online)">@camera.Name · @camera.Gate!.GateCode · @DisplayText.Label(camera.Status)</option>
+                }
+            </select>
+            <video class="w-100 bg-dark rounded auto-video" style="max-height:320px;aspect-ratio:16/9" controls muted playsinline></video>
+            <label class="form-label mt-2">Video mô phỏng MP4 / WebM</label>
+            <input type="file" class="form-control auto-file" accept="video/mp4,video/webm" disabled="@(!enabled || choices.All(c=>c.Status!=DeviceStatuses.Online))"/>
+            @if(dir=="IN") {
+                <label class="form-label mt-2">SĐT khách vãng lai (tùy chọn để tra phí web)</label>
+                <input type="tel" class="form-control auto-phone" autocomplete="off" placeholder="Để trống nếu trả tại cổng" />
+                <div class="form-text">Xe đặt trước tự lấy SĐT đã xác minh từ phiếu đặt.</div>
+            }
+            <label class="form-label mt-2">Mốc đọc sau khi xe tới cổng (giây)</label>
+            <input type="number" class="form-control auto-time" step="0.1" min="0.6" disabled/>
+            <button type="button" class="btn btn-primary mt-3 auto-scan" disabled>Chạy nhận diện cổng</button>
+            <div class="alert alert-light border mt-2 mb-0 auto-result" role="status">Chưa chọn video</div>
+            <div class="auto-payment mt-3" hidden>
+                <p class="fw-bold auto-due mb-2"></p>
+                <p class="small">Khách đã đặt có thể tra phí, thanh toán trên web bằng OTP. Hoặc thu mô phỏng tại cổng.</p>
+                <select class="form-select auto-method mb-2"><option value="CASH">Tiền mặt</option><option value="TRANSFER">Chuyển khoản mô phỏng</option></select>
+                <button type="button" class="btn btn-success auto-collect">Xác nhận đã thu (mô phỏng)</button>
+                <button type="button" class="btn btn-outline-primary auto-recheck">Kiểm tra lại sau thanh toán web</button>
+            </div>
+        </section>
+    </div>
+}
+</div>
+@section Scripts {
+    <script src="~/js/auto-gate.js" asp-append-version="true"></script>
+}

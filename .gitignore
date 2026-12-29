@@ -33,3 +33,20 @@ appsettings.*.json
 **/App_Data/
 *.db-journal
 *.ndf
+
+# Python ANPR service venv, caches, and model weights
+.venv*/
+**/venv/
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+**/.paddlex/
+**/.paddleocr/
+anpr_service/models/
+*.pt
+*.pth
+*.onnx
+*.pdmodel
+*.pdiparams
+*.pdiparams.info
+.run/

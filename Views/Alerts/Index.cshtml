@@ -1,36 +1,54 @@
 @{
-    ViewData["Title"] = "Thông báo";
+    ViewData["Title"] = "Cảnh báo vận hành";
     var target = User.IsInRole(UserRoles.Owner) ? "/Owner?lotId=" :
         User.IsInRole(UserRoles.Admin) ? "/Admin/LotDetails/" : "/Staff";
 }
-<section class="mx-auto py-3" style="max-width:900px">
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-        <h1 class="h3 fw-bold mb-0">Thông báo</h1>
-        <span id="sync-status" data-alerts role="status" class="small text-secondary"></span>
+
+<header class="desk-heading">
+    <div>
+        <h1>Cảnh báo vận hành</h1>
     </div>
-    <p class="text-secondary">Cảnh báo tự ẩn khi bãi trở lại bình thường. Đánh dấu đã đọc chỉ thay đổi danh sách của bạn.</p>
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-        <strong id="alert-summary" aria-live="polite">Đang kiểm tra các bãi…</strong>
-        <label class="form-check form-switch mb-0"><input type="checkbox" class="form-check-input" id="only-unread" /> Chỉ hiện chưa đọc</label>
+    <span id="sync-status" data-alerts role="status" class="sp-badge sp-badge-neutral sp-badge-nodot"></span>
+</header>
+
+<div class="sp-card sp-card-lg mb-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <strong id="alert-summary" aria-live="polite" class="sp-title">Đang kiểm tra các bãi…</strong>
+        <label class="form-check form-switch mb-0 fw-semibold small">
+            <input type="checkbox" class="form-check-input" id="only-unread" /> Chỉ hiện chưa đọc
+        </label>
     </div>
-    <p role="alert" id="alert-error" class="text-danger"></p>
-    <form id="alert-list" method="post" asp-controller="Alerts" asp-action="Read" data-target="@target">
-        <div class="d-grid gap-3" id="alert-rows"></div>
-    </form>
-    <template id="alert-row">
-        <article class="bg-white border rounded-4 shadow-sm p-3 p-md-4">
-            <div class="d-flex gap-2 align-items-center flex-wrap">
-                <strong class="badge"></strong><span class="small text-secondary"></span>
-            </div>
-            <h2 class="h5 fw-bold mt-3"></h2>
-            <p class="text-secondary"></p>
-            <div class="d-flex align-items-center gap-3 flex-wrap">
-                <button class="btn btn-outline-primary btn-sm" type="button">Đánh dấu đã đọc</button>
-                <a class="small">Xem bãi <i class="bi bi-arrow-right"></i></a>
-            </div>
-        </article>
-    </template>
-</section>
+    <p role="alert" id="alert-error" class="text-danger small mb-0 mt-2"></p>
+</div>
+
+<form id="alert-list" method="post" asp-controller="Alerts" asp-action="Read" data-target="@target">
+    <div class="d-grid gap-3" id="alert-rows"></div>
+</form>
+
+<template id="alert-row">
+    <article class="sp-card sp-card-lg">
+        <div class="d-flex gap-2 align-items-center justify-content-between flex-wrap">
+            <strong class="badge"></strong>
+            <span class="sp-label-sm text-muted"></span>
+        </div>
+        <h2 class="sp-h2 mt-2 mb-1"></h2>
+        <p class="text-muted mb-3"></p>
+        <div class="d-flex align-items-center gap-2 flex-wrap pt-2 border-top">
+            <button class="btn btn-primary btn-sm" type="button">Đánh dấu đã đọc</button>
+            <a class="btn btn-outline-secondary btn-sm">Mở bãi đỗ</a>
+        </div>
+    </article>
+</template>
+
+<details class="sp-card mt-4">
+    <summary class="sp-title">Xem hướng dẫn xử lý cảnh báo</summary>
+    <div class="d-grid gap-2 sp-body-sm mt-2">
+        <div><strong>Sắp đầy / Hết chỗ:</strong> Kiểm tra xe đã thanh toán đang chờ ra cổng hoặc các ô bảo trì.</div>
+        <div><strong>Suất đến quá hạn:</strong> Đối chiếu xe thực tế tại cổng trước khi xác nhận nhận xe hoặc trả lại suất.</div>
+        <div><strong>Đánh dấu đã đọc:</strong> Lưu riêng cho tài khoản của bạn và tự bật lại khi bãi phát sinh biến động mới.</div>
+    </div>
+</details>
+
 @section Scripts {
     <script src="/js/alerts.js" asp-append-version="true"></script>
 }

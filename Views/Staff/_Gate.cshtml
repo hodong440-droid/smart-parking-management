@@ -5,141 +5,204 @@
     var holds = (List<Reservation>)ViewBag.Holds;
     var lot = ViewBag.Lot as ParkingLot ?? new ParkingLot();
     var suspended = lot.Status == ParkingLotStatuses.Suspended;
+    var used = state.Total - state.Free;
+    var parkingCount = (int)(ViewBag.ParkingCount ?? 0);
+    var paidCount = (int)(ViewBag.PaidCount ?? 0);
+    var anprEnabled = (bool)(ViewBag.AnprEnabled ?? false);
+    var capBadge = !state.Verified || state.Free < 1 ? "sp-badge sp-badge-err" : state.Free <= 3 ? "sp-badge sp-badge-warn" : "sp-badge sp-badge-ok";
 }
-<section class="card border-0 shadow-sm rounded-4 p-3 mb-4" id="gate">
-        <div id="gate-suspended" hidden="@(!suspended)" class="alert alert-warning py-2 px-3 mb-3">
-            <strong>Bãi đang tạm khóa tiếp nhận mới:</strong> @(suspended ? lot.StatusReason : "Theo quyết định quản trị.")
-            · Dừng nhận xe vào, xe đang gửi vẫn kiểm tra phí và ra cổng bình thường. Nhân viên giải quyết từng suất giữ bên dưới.
-        </div>
-    <div class="d-flex flex-wrap gap-3 align-items-center mb-3">
-        <h4 class="fw-bold m-0">Tiếp nhận ô tô</h4>
-        <span class="badge text-bg-primary" data-stat="label">@state.Label</span>
-        <span data-stat="occupancy">@state.Inside xe trong bãi · @state.Held suất giữ</span>
-        <a asp-action="Index">Làm mới</a>
+<section class="sp-card sp-card-lg mb-4" id="gate" data-anpr-enabled="@(anprEnabled ? "true" : "false")">
+    <div id="gate-suspended" hidden="@(!suspended)" class="alert alert-warning py-2 px-3 mb-3">
+        <strong>Bãi đang tạm khóa nhận xe mới:</strong> <span id="gate-suspended-reason">@(suspended ? lot.StatusReason : "Theo quyết định quản trị.")</span>
+        &bull; Xe đang gửi vẫn thu phí và ra cổng bình thường.
     </div>
-    <div class="row g-3">
-        <div class="col-md-6">
-            <div class="bg-dark rounded-3 overflow-hidden position-relative">
-                <video id="gate-video" class="align-top" hidden muted autoplay playsinline style="width:100%"></video>
-                <canvas id="gate-image" width="720" height="210" class="w-100 align-top" hidden></canvas>
-                <div id="plate-region" class="position-absolute border border-3 border-success rounded pe-none" aria-hidden="true" hidden></div>
-                <div id="gate-help" class="p-4 text-white">Chụp hoặc chọn ảnh có một biển ô tô rõ nét. Khung xanh đánh dấu vùng đọc trên thiết bị.</div>
-            </div>
-            <div class="d-flex gap-2 my-2 flex-wrap">
-                <button class="btn btn-outline-primary" type="button" id="camera-start">Bật webcam</button>
-                <button class="btn btn-outline-primary" type="button" id="camera-live" aria-pressed="false">Đọc liên tục</button>
-                <button class="btn btn-primary" type="button" id="capture" disabled>Chụp và đọc</button>
-                <button class="btn btn-outline-secondary" type="button" id="camera-stop" disabled>Tắt</button>
-            </div>
-            <input class="form-control" id="plate-photo" aria-label="Chọn ảnh biển số" type="file" accept="image/png,image/jpeg,image/webp"/>
-            <div class="small mt-2" id="ocr-message" role="status">Đối chiếu kết quả OCR với ảnh trước khi xác nhận.</div>
-            <button type="button" class="btn btn-success mt-2" id="accept-reading" hidden></button>
+
+    <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between pb-3 mb-3 border-bottom">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <h2 class="sp-h2 m-0">Trực cổng vào / ra</h2>
+            <span class="@(suspended ? "sp-badge sp-badge-err" : capBadge)" data-stat="label">@(suspended ? "Tạm đóng – không nhận xe mới" : !SmartParking.Services.Availability.Open(lot.OpenHours, DateTime.Now) ? "Đã đóng cửa" : state.Label)</span>
+            <span class="sp-badge sp-badge-neutral sp-badge-nodot sp-mono" data-stat="occupancy">Đã dùng @used/@state.Total · @parkingCount đang đỗ · @paidCount chờ ra · giữ @state.Held@(state.Blocked > 0 ? $" · khóa/bận chưa gắn lượt {state.Blocked}" : "")</span>
         </div>
-        <div class="col-md-6">
-            <form asp-action="GateCheckIn" method="post">
-                <input type="hidden" name="expectedLotId" value="@lot.Id" />
-                <label for="plate-confirm" class="form-label">Biển số đã kiểm tra · 2 số, 1 chữ, 5 số</label>
-                <input id="plate-confirm" class="form-control form-control-lg mb-3 text-uppercase" name="licensePlate" required placeholder="37A12345" autocomplete="off" />
-                <input type="hidden" name="ocrPlate" id="ocr-plate" />
-                <input type="hidden" name="requestId" value="@Guid.NewGuid()" />
-                <input type="hidden" name="confidence" id="ocr-score" />
-                <label class="form-label w-100" id="correction" hidden>Lý do sửa kết quả OCR
-                    <input class="form-control" aria-label="Lý do" name="reason" maxlength="140" placeholder="Ví dụ ảnh bị chói, đã đối chiếu với xe" />
-                </label>
-                <label for="walk-phone" class="form-label">SĐT khách vãng lai khi vào · không bắt buộc</label>
-                <input id="walk-phone" type="tel" class="form-control" name="phone" autocomplete="off" placeholder="Để trống nếu chỉ thanh toán tại cổng"/>
-                <div class="form-text">Khách đặt trước dùng số đã xác minh. Hệ thống tự tìm suất theo biển số.</div>
-                <input type="hidden" name="snapshot" id="snapshot"/>
-                <label class="small my-2"><input id="keep-image" type="checkbox"/> Lưu ảnh đối chiếu đến khi xe ra nếu khách đồng ý</label>
-                <div class="d-flex gap-2 flex-wrap">
-                    <button type="submit" id="allow-entry" class="btn btn-success" disabled="@suspended">Xác nhận xe vào</button>
-                    <button type="button" id="inspect" class="btn btn-dark">Kiểm tra xe ra</button>
+        <div class="d-flex flex-wrap gap-2">
+            @if (!lot.UsesMap) { <a class="btn btn-sm btn-success" asp-action="AutoGate">Cổng tự động (mô phỏng)</a> }
+            <a class="btn btn-sm btn-outline-secondary" asp-controller="GateHistory" asp-action="Index">Lịch sử OCR</a>
+            <a class="btn btn-sm btn-outline-secondary" asp-action="Index">Làm mới</a>
+        </div>
+    </div>
+
+    <div class="row g-4 align-items-start">
+        <!-- Cột trái: Camera / Ảnh / Video nhận diện biển số -->
+        <div class="col-lg-7 d-flex flex-column gap-3">
+            <div class="rounded-3 overflow-hidden border" style="background: #0f2342;">
+                <div class="position-relative">
+                    <video id="gate-video" class="align-top" hidden muted autoplay playsinline style="width:100%"></video>
+                    <canvas id="gate-image" width="720" height="210" class="w-100 align-top" hidden></canvas>
+                    <div id="plate-region" class="position-absolute border border-3 border-success rounded pe-none" aria-hidden="true" hidden></div>
+                    <div id="gate-help" class="p-4 text-white text-center">
+                        <span class="small"><i class="bi bi-camera-video me-2" aria-hidden="true"></i>Bật webcam hoặc chọn ảnh / video biển số bên dưới</span>
+                    </div>
                 </div>
-                <input type="hidden" name="inspectedId" id="inspected-id"/>
-                <div id="exit-review" class="mt-3 p-3 border rounded" hidden>
-                    <div id="exit-info" role="status"></div>
-                    <div id="exit-comparison" hidden>
-                        <div class="row g-2 my-2">
-                            <figure class="col-6 mb-0">
-                                <figcaption class="small fw-bold mb-1" id="entry-label"></figcaption>
-                                <img hidden id="entry-picture" alt="Ảnh lúc xe vào" class="w-100 rounded"/>
-                                <span class="small" id="no-entry-photo">Không có ảnh vào. Đối chiếu trực tiếp tại cổng.</span>
-                            </figure>
-                            <figure class="col-6 mb-0">
-                                <figcaption class="small fw-bold mb-1" id="current-label"></figcaption>
-                                <canvas hidden id="exit-current" class="w-100 rounded">Ảnh xe hiện tại</canvas>
-                                <span class="small" id="no-current-photo">Chưa có ảnh ra. Kiểm tra xe trực tiếp hoặc chụp lại.</span>
-                            </figure>
+            </div>
+
+            <div class="d-flex gap-2 flex-wrap">
+                <button class="btn btn-outline-secondary" type="button" id="camera-start"><i class="bi bi-webcam" aria-hidden="true"></i> Bật webcam</button>
+                <button class="btn btn-outline-secondary" type="button" id="camera-live" aria-pressed="false"><i class="bi bi-eye" aria-hidden="true"></i> Đọc liên tục</button>
+                <button class="btn btn-primary" type="button" id="capture" disabled><i class="bi bi-camera" aria-hidden="true"></i> Chụp và đọc</button>
+                <button class="btn btn-outline-secondary" type="button" id="camera-stop" disabled>Tắt camera</button>
+            </div>
+
+            <partial name="_PlateDemo" />
+
+            <div class="small fw-semibold text-primary" id="ocr-message" role="status"></div>
+            <button type="button" class="btn btn-success" id="accept-reading" hidden></button>
+        </div>
+
+        <!-- Cột phải: Phiếu xác nhận xe vào / ra -->
+        <div class="col-lg-5">
+            <div class="border rounded-3 p-3 p-md-4 bg-white">
+                <form asp-action="GateCheckIn" method="post" class="d-flex flex-column gap-3">
+                    <input type="hidden" name="expectedLotId" value="@lot.Id" />
+                    <div>
+                        <label for="plate-confirm" class="sp-label form-label mb-1">Biển số ô tô</label>
+                        <input id="plate-confirm" class="form-control form-control-lg text-uppercase sp-mono" name="licensePlate" required placeholder="37A12345" autocomplete="off" />
+                    </div>
+                    <input type="hidden" name="ocrPlate" id="ocr-plate" />
+                    <input type="hidden" name="requestId" value="@Guid.NewGuid()" />
+                    <input type="hidden" name="confidence" id="ocr-score" />
+
+                    <label class="sp-label form-label w-100 mb-0" id="correction" hidden>
+                        Lý do sửa biển OCR (bắt buộc)
+                        <input class="form-control mt-1" aria-label="Lý do" name="reason" maxlength="140" placeholder="Ví dụ: ảnh chói, đã đối chiếu xe thực tế" />
+                    </label>
+
+                    <div>
+                        <label for="walk-phone" class="sp-label form-label mb-1">Số điện thoại khách (tùy chọn)</label>
+                        <input id="walk-phone" type="tel" class="form-control sp-mono" name="phone" autocomplete="off" placeholder="Để trống nếu khách trả tại cổng" />
+                    </div>
+
+                    <input type="hidden" name="snapshot" id="snapshot" />
+                    <label class="small d-flex align-items-center gap-2">
+                        <input id="keep-image" type="checkbox" class="form-check-input mt-0" />
+                        <span>Lưu tạm ảnh lúc vào (xóa khi xe ra, cần khách đồng ý)</span>
+                    </label>
+
+                    <div class="d-flex gap-2 flex-wrap pt-1">
+                        <button type="submit" id="allow-entry" class="btn btn-success flex-fill" disabled="@suspended">
+                            <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i> Xác nhận xe vào
+                        </button>
+                        <button type="button" id="inspect" class="btn btn-outline-secondary flex-fill">
+                            Kiểm tra xe ra
+                        </button>
+                    </div>
+
+                    <input type="hidden" name="inspectedId" id="inspected-id" />
+                    <div id="exit-review" class="p-3 sp-surface-low border rounded-3" hidden>
+                        <div id="exit-info" class="fw-semibold text-primary mb-2" role="status"></div>
+                        <div id="exit-comparison" hidden>
+                            <div class="row g-2 my-2">
+                                <figure class="col-6 mb-0">
+                                    <figcaption class="sp-label-sm mb-1" id="entry-label"></figcaption>
+                                    <img hidden id="entry-picture" alt="Ảnh lúc xe vào" class="w-100 rounded border" />
+                                    <span class="sp-body-sm d-block p-2 bg-white rounded border" id="no-entry-photo">Không lưu ảnh vào. Đối chiếu xe trực tiếp.</span>
+                                </figure>
+                                <figure class="col-6 mb-0">
+                                    <figcaption class="sp-label-sm mb-1" id="current-label"></figcaption>
+                                    <canvas hidden id="exit-current" class="w-100 rounded border">Ảnh xe hiện tại</canvas>
+                                    <span class="sp-body-sm d-block p-2 bg-white rounded border" id="no-current-photo">Chưa chụp ảnh ra. Kiểm tra xe trực tiếp.</span>
+                                </figure>
+                            </div>
+                            <div class="alert alert-warning py-2 px-3 small mb-2" id="plate-mismatch" hidden>
+                                <p class="mb-1" role="alert">Biển OCR khác lúc vào. Hãy đối chiếu xe thực tế và ghi lý do sửa ở trên.</p>
+                                <label class="fw-semibold d-flex align-items-center gap-2"><input type="checkbox" name="verified" value="true" id="exit-verified" class="form-check-input mt-0" /> Tôi đã kiểm tra đúng xe tại cổng</label>
+                            </div>
                         </div>
-                        <div class="alert alert-warning mb-2" id="plate-mismatch" hidden>
-                            <p class="mb-1" role="alert">Biển OCR khác biển lúc vào. Kiểm tra xe và ghi lý do sửa ở trên. Nếu chọn nhầm xe, hãy kiểm tra lại biển số.</p>
-                            <label><input type="checkbox" name="verified" value="true" id="exit-verified"/> Tôi đã kiểm tra đúng xe tại cổng</label>
+                        <div class="d-flex flex-wrap gap-2 mt-2">
+                            <button type="button" id="cancel-review" class="btn btn-outline-secondary btn-sm">Đóng</button>
+                            <button type="submit" id="allow-exit" formaction="/Staff/GateCheckOut" class="btn btn-primary btn-sm" hidden>Xác nhận xe ra</button>
                         </div>
                     </div>
-                    <button type="button" id="cancel-review" class="btn btn-outline-secondary mt-2">Hủy kiểm tra</button>
-                    <button type="submit" id="allow-exit" formaction="/Staff/GateCheckOut" class="btn btn-dark mt-2" hidden>Đã đối chiếu, xác nhận xe ra</button>
-                </div>
-            </form>
-            <form asp-action="Collect" method="post" id="gate-payment" hidden class="mt-3">
-                <input type="hidden" name="ocrPlate"/>
-                <input type="hidden" name="reason"/>
-                <input type="hidden" name="verified"/>
-                <input type="hidden" name="expectedLotId" value="@lot.Id" />
-                <input type="hidden" name="sessionId"/>
-                <input type="hidden" name="expected"/>
-                <p class="small text-secondary">Thu tại cổng · Mô phỏng, không chuyển tiền thật</p>
-                <select name="method" class="form-select mb-2" aria-label="Phương thức thu">
-                    <option value="CASH">Tiền mặt</option>
-                    <option value="TRANSFER">Chuyển khoản đã đối soát</option>
-                </select>
-                <button class="btn btn-success" id="collect-amount">Xác nhận đã thu</button>
-            </form>
+                </form>
+
+                <form asp-action="Collect" method="post" id="gate-payment" hidden class="mt-3 pt-3 border-top">
+                    <input type="hidden" name="ocrPlate" />
+                    <input type="hidden" name="reason" />
+                    <input type="hidden" name="verified" />
+                    <input type="hidden" name="expectedLotId" value="@lot.Id" />
+                    <input type="hidden" name="sessionId" />
+                    <input type="hidden" name="expected" />
+                    <label for="collect-method" class="sp-label form-label mb-1">Hình thức thu phí tại cổng (Mô phỏng)</label>
+                    <select id="collect-method" name="method" class="form-select mb-2">
+                        <option value="CASH">Tiền mặt tại cổng</option>
+                        <option value="TRANSFER">Chuyển khoản (mô phỏng)</option>
+                    </select>
+                    <button class="btn btn-primary w-100" id="collect-amount">
+                        Xác nhận đã thu phí
+                    </button>
+                </form>
+            </div>
         </div>
     </div>
-    <h5 class="mt-4">Suất giữ tại bãi</h5>
-    <div id="arrival-status" role="status"></div>
-    @if(holds.Count==0){<p class="mb-0 text-secondary">Chưa có khách đang giữ suất.</p>}
-    @foreach(var h in holds)
-    {
-        var arrived = h.Status==Reservation.Arrived;
-        var escalated = ((List<Incident>)ViewBag.OpenIncidents).Any(i => i.TargetType == "Reservation" &&
-            i.TargetId == h.Id && i.Resolution == IncidentResolutions.EscalateOwner);
-        var overdue=arrived && h.ExpiresUtc<=DateTime.UtcNow;
-        <div class="border-top py-2 d-flex flex-wrap gap-2 align-items-center">
-            <b>@h.Plate</b>
-            <span class="hold-status">@(overdue?"Cần đối chiếu":arrived?"Đã đến":"Đang giữ") · @DateTime.SpecifyKind(h.ExpiresUtc,DateTimeKind.Utc).ToLocalTime().ToString("HH:mm:ss")</span>
-            @if (escalated)
+
+    <!-- Suất đặt trước chờ vào cổng -->
+    <div class="mt-4 pt-3 border-top">
+        <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+            <h3 class="sp-title m-0">Suất đặt trước chờ vào (@holds.Count)</h3>
+            <div id="arrival-status" class="small text-muted" role="status"></div>
+        </div>
+        @if (holds.Count == 0)
+        {
+            <p class="mb-0 sp-body-sm">Không có suất giữ trước nào đang chờ.</p>
+        }
+        <div class="d-flex flex-column gap-2">
+            @foreach (var h in holds)
             {
-                <span class="badge bg-warning text-dark">Chờ chủ bãi đối chiếu</span>
-            }
-            else if (!overdue)
-            {
-            <button type="button" class="btn btn-sm btn-outline-primary use-hold" data-plate="@h.Plate">Chọn biển số</button>
-            }
-            @if(!arrived && !suspended){
-                <form method="post" asp-action="Arrival" class="hold-arrival d-inline">
-                    <input type="hidden" name="expectedLotId" value="@lot.Id"/>
-                    <input type="hidden" name="code" value="@h.Code"/>
-                    <button class="btn btn-sm btn-primary">Đã đến cổng</button>
-                </form>
-            }
-            @if(!escalated && (arrived || suspended || !state.Verified)){
-                <form method="post" asp-action="ResolveHold" class="d-inline-flex flex-wrap gap-1 align-items-center">
-                    <input type="hidden" name="expectedLotId" value="@lot.Id"/>
-                    <input type="hidden" name="code" value="@h.Code"/>
-                    <input type="text" aria-label="Lý do xử lý suất giữ" name="reason" class="form-control form-control-sm" style="width: 190px;" minlength="3" maxlength="160" placeholder="Lý do xử lý suất giữ" required />
-                    @if(arrived){
-                        <button class="btn btn-outline-danger btn-sm" name="decision" value="RELEASE" onclick="return confirm('Đã kiểm tra xe thực sự chưa vào và muốn trả suất?')">Xe chưa vào · trả suất</button>
-                        <button class="btn btn-outline-warning text-dark btn-sm" name="decision" value="ESCALATE">Giữ suất · báo đối chiếu</button>
-                    }else{
-                        <button class="btn btn-outline-danger btn-sm" name="decision" value="CANCEL" onclick="return confirm('Xác nhận không tiếp nhận và hủy suất giữ này?')">Hủy suất có lý do</button>
+                var arrived = h.Status == Reservation.Arrived;
+                var escalated = ((List<Incident>)ViewBag.OpenIncidents).Any(i => i.TargetType == "Reservation" &&
+                    i.TargetId == h.Id && i.Resolution == IncidentResolutions.EscalateOwner);
+                var overdue = arrived && h.ExpiresUtc <= DateTime.UtcNow;
+                var pillCls = overdue ? "sp-badge sp-badge-err" : arrived ? "sp-badge sp-badge-warn" : "sp-badge sp-badge-ok";
+                <div class="p-2 px-3 rounded border sp-surface-low d-flex flex-wrap gap-2 align-items-center">
+                    <b class="sp-mono fs-6">@h.Plate</b>
+                    @if(h.DepositAmount>0){<span class="sp-badge sp-badge-info">Cọc @h.DepositAmount.ToString("N0")đ · @(h.DepositStatus==Reservation.DepositHeld?"đang giữ":h.DepositStatus==Reservation.DepositRefunded?"đã hoàn":"đã xử lý")</span>}
+                    <span class="hold-status @pillCls me-auto">@(overdue ? "Quá hạn đối chiếu" : arrived ? "Đã đến cổng" : "Đang giữ") &bull; Hạn @DateTime.SpecifyKind(h.ExpiresUtc, DateTimeKind.Utc).ToLocalTime().ToString("HH:mm:ss")</span>
+                    @if (escalated)
+                    {
+                        <span class="sp-badge sp-badge-warn">Chờ chủ bãi đối chiếu</span>
                     }
-                </form>
+                    else if (!overdue)
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-secondary bg-white use-hold" data-plate="@h.Plate">Điền biển số</button>
+                    }
+                    @if (!arrived && !suspended)
+                    {
+                        <form method="post" asp-action="Arrival" class="hold-arrival d-inline">
+                            <input type="hidden" name="expectedLotId" value="@lot.Id" />
+                            <input type="hidden" name="code" value="@h.Code" />
+                            <button class="btn btn-sm btn-primary">Đã đến cổng</button>
+                        </form>
+                    }
+                    @if (!escalated && (arrived || suspended || !state.Verified))
+                    {
+                        <form method="post" asp-action="ResolveHold" class="d-inline-flex flex-wrap gap-1 align-items-center">
+                            <input type="hidden" name="expectedLotId" value="@lot.Id" />
+                            <input type="hidden" name="code" value="@h.Code" />
+                            <input type="text" aria-label="Lý do xử lý suất giữ" name="reason" class="form-control form-control-sm bg-white" style="width: 175px;" minlength="3" maxlength="160" placeholder="Lý do xử lý..." required />
+                            @if (arrived)
+                            {
+                                <button class="btn btn-outline-danger btn-sm bg-white" name="decision" value="RELEASE" onclick="return confirm('Đã kiểm tra xe thực sự chưa vào và muốn trả suất?')">Xe chưa vào · trả suất</button>
+                                <button class="btn btn-outline-secondary btn-sm bg-white" name="decision" value="ESCALATE">Báo chủ bãi</button>
+                            }
+                            else
+                            {
+                                <button class="btn btn-outline-danger btn-sm bg-white" name="decision" value="CANCEL" onclick="return confirm('Xác nhận không tiếp nhận và hủy suất giữ này?')">Hủy suất</button>
+                            }
+                        </form>
+                    }
+                </div>
             }
         </div>
-    }
+    </div>
 </section>
-<script src="/lib/plate-ocr/tesseract.min.js"></script>
-<script src="/js/input-rules.js" asp-append-version="true"></script>
-<script src="/js/plate-region.js" asp-append-version="true"></script>
+<partial name="_PlateScripts" />
+<script src="/js/plate-demo.js" asp-append-version="true"></script>
 <script defer src="/js/plate.js" asp-append-version="true"></script>

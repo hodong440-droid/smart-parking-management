@@ -103,7 +103,8 @@ public class ApiController : ControllerBase
         var fee=_pricing.Describe(s,lot,now);
         var due=s.Status is SessionStatuses.Parking or SessionStatuses.Paid && !_pricing.IsWithinExitWindow(s,lot,now)
             ? fee.RemainingDue : 0m;
-        return Ok(new {lotName=lot.Name,lot.Address,lotStatus=lot.Status,lotSuspended=lot.Status==ParkingLotStatuses.Suspended,minutes=(int)Math.Max(0,Math.Ceiling((now-s.CheckInAt).TotalMinutes)),s.ParkingLotId,s.SlotId,slot=s.Slot?.SlotCode,floor=s.Slot?.Floor,plate=s.LicensePlateNormalized,s.Status,s.CheckInAt,s.AmountPaid,amountDue=due,totalFee=fee.TotalFee,pricingVersion=fee.PricingVersion,pricePerUnit=fee.PricePerUnit,unitMinutes=fee.UnitMinutes,graceMinutes=fee.GraceMinutes,maxDailyPrice=fee.MaxDailyPrice,exitWindowMinutes=fee.ExitWindowMinutes});
+        var depositCredit=await _context.Reservations.Where(r=>r.SessionId==s.Id).Select(r=>(decimal?)r.DepositCredit).SingleOrDefaultAsync() ?? 0m;
+        return Ok(new {depositCredit,lot.OutdoorSingleLevel,lotName=lot.Name,lot.Address,lotStatus=lot.Status,lotSuspended=lot.Status==ParkingLotStatuses.Suspended,minutes=(int)Math.Max(0,Math.Ceiling((now-s.CheckInAt).TotalMinutes)),s.ParkingLotId,slotId=lot.UsesMap?s.SlotId:null,slot=lot.UsesMap?s.Slot?.SlotCode:null,floor=lot.UsesMap?s.Slot?.Floor:null,plate=s.LicensePlateNormalized,s.Status,s.CheckInAt,s.AmountPaid,amountDue=due,totalFee=fee.TotalFee,pricingVersion=fee.PricingVersion,pricePerUnit=fee.PricePerUnit,unitMinutes=fee.UnitMinutes,graceMinutes=fee.GraceMinutes,maxDailyPrice=fee.MaxDailyPrice,exitWindowMinutes=fee.ExitWindowMinutes});
     }
 
     [HttpPost("payments/quote"), ValidateAntiForgeryToken, EnableRateLimiting("PublicLookup")]

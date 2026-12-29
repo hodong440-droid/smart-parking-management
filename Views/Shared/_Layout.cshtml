@@ -3,9 +3,9 @@
     var controller = ViewContext.RouteData.Values["controller"]?.ToString();
     var action = ViewContext.RouteData.Values["action"]?.ToString();
     var login = controller == "Account" && action == "Login";
-    var sync = controller == "Home" && action is "Index" or "Map" or "Pricing" or "IndoorMap"
+    var sync = controller == "Home" && action is "Index" or "Map" or "Pricing" or "IndoorMap" or "About" or "Contact"
         || action == "Index" && controller is "Owner" or "Staff" or "Admin" or "Alerts";
-    var dashboard = controller is "Admin" or "Owner" or "Staff" or "Audit" or "GateHistory" or "Visits" or "Alerts" or "Simulation"
+    var dashboard = controller is "Admin" or "Owner" or "Staff" or "Audit" or "GateHistory" or "Visits" or "Reservations" or "Alerts" or "Simulation"
         || (controller == "Account" && action == "Profile");
     var role = User.IsInRole(UserRoles.Admin) ? "Admin" : User.IsInRole(UserRoles.Owner) ? "Owner" : "Staff";
     var shell = login ? "signin" : dashboard ? "workspace " + role : "public-site";
@@ -16,6 +16,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@ViewData["Title"] · SmartParking</title>
+    <link rel="icon" type="image/svg+xml" href="/images/logo-smartparking.svg" asp-append-version="true" />
     <link href="/lib/bootstrap/dist/css/bootstrap.min.css" rel="stylesheet" />
     <link href="/lib/bootstrap-icons/font/bootstrap-icons.min.css" rel="stylesheet" />
     @await RenderSectionAsync("Styles", required: false)
@@ -29,6 +30,7 @@
     @if (dashboard)
     {
         <partial name="_DashboardNav" />
+        <script src="/js/compact-tables.js" asp-append-version="true" defer></script>
     }
     else if (!login)
     {

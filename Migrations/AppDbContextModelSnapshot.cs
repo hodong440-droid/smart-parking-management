@@ -137,6 +137,32 @@ namespace SmartParking.Migrations
                     b.ToTable("CapacityPoints");
                 });
 
+            modelBuilder.Entity("SmartParking.Models.GateCamera", b =>
+                {
+                    b.Property<int>("DeviceId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("nvarchar(8)");
+
+                    b.Property<string>("GateCode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.HasKey("DeviceId");
+
+                    b.HasIndex("GateCode")
+                        .IsUnique();
+
+                    b.ToTable("GateCameras", t =>
+                        {
+                            t.HasCheckConstraint("CK_GateCameras_Direction", "[Direction] IN ('IN','OUT')");
+                        });
+                });
+
             modelBuilder.Entity("SmartParking.Models.GatePhoto", b =>
                 {
                     b.Property<long>("SessionId")
@@ -265,7 +291,10 @@ namespace SmartParking.Migrations
                         .IsUnique()
                         .HasFilter("[Status] IN ('OPEN','IN_PROGRESS')");
 
-                    b.ToTable("Incidents");
+                    b.ToTable("Incidents", t =>
+                        {
+                            t.HasCheckConstraint("CK_Incidents_Status", "[Status] COLLATE Latin1_General_100_BIN2 IN ('OPEN','IN_PROGRESS','RESOLVED')");
+                        });
                 });
 
             modelBuilder.Entity("SmartParking.Models.ParkingDevice", b =>
@@ -310,7 +339,10 @@ namespace SmartParking.Migrations
 
                     b.HasIndex("ParkingLotId");
 
-                    b.ToTable("ParkingDevices");
+                    b.ToTable("ParkingDevices", t =>
+                        {
+                            t.HasCheckConstraint("CK_ParkingDevices_Status", "[Status] COLLATE Latin1_General_100_BIN2 IN ('ONLINE','OFFLINE','MAINTENANCE')");
+                        });
                 });
 
             modelBuilder.Entity("SmartParking.Models.ParkingLot", b =>
@@ -325,6 +357,9 @@ namespace SmartParking.Migrations
                         .IsRequired()
                         .HasMaxLength(250)
                         .HasColumnType("nvarchar(250)");
+
+                    b.Property<bool>("AiSlotMonitoringEnabled")
+                        .HasColumnType("bit");
 
                     b.Property<string>("BankAccountName")
                         .HasMaxLength(120)
@@ -356,6 +391,9 @@ namespace SmartParking.Migrations
                     b.Property<double?>("GateLongitude")
                         .HasColumnType("float");
 
+                    b.Property<DateTime?>("GateVerifiedUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<int>("GraceMinutes")
                         .HasColumnType("int");
 
@@ -378,6 +416,9 @@ namespace SmartParking.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool>("OutdoorSingleLevel")
+                        .HasColumnType("bit");
 
                     b.Property<int>("OwnerId")
                         .HasColumnType("int");
@@ -416,7 +457,7 @@ namespace SmartParking.Migrations
                     b.Property<bool>("UsesMap")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
-                        .HasDefaultValue(true);
+                        .HasDefaultValue(false);
 
                     b.HasKey("Id");
 
@@ -424,7 +465,10 @@ namespace SmartParking.Migrations
 
                     b.HasIndex("ServicePackageId");
 
-                    b.ToTable("ParkingLots");
+                    b.ToTable("ParkingLots", t =>
+                        {
+                            t.HasCheckConstraint("CK_ParkingLots_Status", "[Status] COLLATE Latin1_General_100_BIN2 IN ('PENDING','APPROVED','REJECTED','SUSPENDED')");
+                        });
                 });
 
             modelBuilder.Entity("SmartParking.Models.ParkingMapCell", b =>
@@ -555,8 +599,21 @@ namespace SmartParking.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<int?>("SlotCameraId")
+                        .HasColumnType("int");
+
+                    b.Property<double?>("SlotConfidence")
+                        .HasColumnType("float");
+
                     b.Property<long?>("SlotId")
                         .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("SlotObservedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SlotSource")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -593,7 +650,10 @@ namespace SmartParking.Migrations
 
                     b.HasIndex("VehicleId", "LicensePlateNormalized");
 
-                    b.ToTable("ParkingSessions");
+                    b.ToTable("ParkingSessions", t =>
+                        {
+                            t.HasCheckConstraint("CK_ParkingSessions_Status", "[Status] COLLATE Latin1_General_100_BIN2 IN ('PARKING','PAID','COMPLETED','EXPIRED','CANCELLED')");
+                        });
                 });
 
             modelBuilder.Entity("SmartParking.Models.PaymentTransaction", b =>
@@ -644,7 +704,10 @@ namespace SmartParking.Migrations
 
                     b.HasIndex("SessionId");
 
-                    b.ToTable("PaymentTransactions");
+                    b.ToTable("PaymentTransactions", t =>
+                        {
+                            t.HasCheckConstraint("CK_PaymentTransactions_Status", "[Status] COLLATE Latin1_General_100_BIN2 IN ('PENDING','COMPLETED','FAILED')");
+                        });
                 });
 
             modelBuilder.Entity("SmartParking.Models.Reservation", b =>
@@ -663,6 +726,28 @@ namespace SmartParking.Migrations
 
                     b.Property<DateTime>("CreatedUtc")
                         .HasColumnType("datetime2");
+
+                    b.Property<decimal>("DepositAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("DepositCredit")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime?>("DepositPaidUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("DepositRefund")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime?>("DepositResolvedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DepositStatus")
+                        .HasMaxLength(12)
+                        .HasColumnType("nvarchar(12)");
 
                     b.Property<int>("DistanceMeters")
                         .HasColumnType("int");
@@ -734,7 +819,11 @@ namespace SmartParking.Migrations
 
                     b.ToTable("Reservations", t =>
                         {
+                            t.HasCheckConstraint("CK_Reservations_DepositStatus", "[DepositStatus] IS NULL OR [DepositStatus] COLLATE Latin1_General_100_BIN2 IN ('HELD','APPLIED','REFUNDED','FORFEITED')");
+
                             t.HasCheckConstraint("CK_Reservations_Plate", "DATALENGTH([Plate]) = 16 AND [Plate] COLLATE Latin1_General_100_BIN2 LIKE '[0-9][0-9][A-Z][0-9][0-9][0-9][0-9][0-9]'");
+
+                            t.HasCheckConstraint("CK_Reservations_Status", "[Status] COLLATE Latin1_General_100_BIN2 IN ('HELD','ARRIVED','USED','EXPIRED','CANCELLED')");
                         });
                 });
 
@@ -866,6 +955,114 @@ namespace SmartParking.Migrations
                     b.ToTable("ServiceRenewals");
                 });
 
+            modelBuilder.Entity("SmartParking.Models.SlotCameraRoi", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("DeviceId")
+                        .HasColumnType("int");
+
+                    b.Property<double>("Height")
+                        .HasColumnType("float");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("ParkingLotId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("SlotId")
+                        .HasColumnType("bigint");
+
+                    b.Property<double>("Width")
+                        .HasColumnType("float");
+
+                    b.Property<double>("X")
+                        .HasColumnType("float");
+
+                    b.Property<double>("Y")
+                        .HasColumnType("float");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ParkingLotId");
+
+                    b.HasIndex("SlotId");
+
+                    b.HasIndex("DeviceId", "SlotId")
+                        .IsUnique();
+
+                    b.ToTable("SlotCameraRois");
+                });
+
+            modelBuilder.Entity("SmartParking.Models.SlotObservation", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<double>("Confidence")
+                        .HasColumnType("float");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("DeviceId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<DateTime>("ObservedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("ParkingLotId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PlateNormalized")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<long?>("SessionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("SlotId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("StableFrames")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeviceId");
+
+                    b.HasIndex("EventId")
+                        .IsUnique();
+
+                    b.HasIndex("SessionId");
+
+                    b.HasIndex("SlotId");
+
+                    b.HasIndex("ParkingLotId", "Status", "ObservedUtc");
+
+                    b.ToTable("SlotObservations");
+                });
+
             modelBuilder.Entity("SmartParking.Models.User", b =>
                 {
                     b.Property<int>("Id")
@@ -973,6 +1170,17 @@ namespace SmartParking.Migrations
                         .HasForeignKey("ParkingLotId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("SmartParking.Models.GateCamera", b =>
+                {
+                    b.HasOne("SmartParking.Models.ParkingDevice", "Device")
+                        .WithOne("Gate")
+                        .HasForeignKey("SmartParking.Models.GateCamera", "DeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Device");
                 });
 
             modelBuilder.Entity("SmartParking.Models.GatePhoto", b =>
@@ -1122,6 +1330,67 @@ namespace SmartParking.Migrations
                     b.Navigation("ParkingLot");
                 });
 
+            modelBuilder.Entity("SmartParking.Models.SlotCameraRoi", b =>
+                {
+                    b.HasOne("SmartParking.Models.ParkingDevice", "Device")
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SmartParking.Models.ParkingLot", "ParkingLot")
+                        .WithMany()
+                        .HasForeignKey("ParkingLotId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SmartParking.Models.ParkingMapCell", "Slot")
+                        .WithMany()
+                        .HasForeignKey("SlotId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Device");
+
+                    b.Navigation("ParkingLot");
+
+                    b.Navigation("Slot");
+                });
+
+            modelBuilder.Entity("SmartParking.Models.SlotObservation", b =>
+                {
+                    b.HasOne("SmartParking.Models.ParkingDevice", "Device")
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SmartParking.Models.ParkingLot", "ParkingLot")
+                        .WithMany()
+                        .HasForeignKey("ParkingLotId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SmartParking.Models.ParkingSession", "Session")
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SmartParking.Models.ParkingMapCell", "Slot")
+                        .WithMany()
+                        .HasForeignKey("SlotId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Device");
+
+                    b.Navigation("ParkingLot");
+
+                    b.Navigation("Session");
+
+                    b.Navigation("Slot");
+                });
+
             modelBuilder.Entity("SmartParking.Models.User", b =>
                 {
                     b.HasOne("SmartParking.Models.ParkingLot", "AssignedParkingLot")
@@ -1130,6 +1399,11 @@ namespace SmartParking.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("AssignedParkingLot");
+                });
+
+            modelBuilder.Entity("SmartParking.Models.ParkingDevice", b =>
+                {
+                    b.Navigation("Gate");
                 });
 
             modelBuilder.Entity("SmartParking.Models.ParkingLot", b =>

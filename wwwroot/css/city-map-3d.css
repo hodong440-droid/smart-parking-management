@@ -1,0 +1,27 @@
+
+/* City 2.5D view: actual map tiles on a tilted surface; raised labels use SQL positions. */
+.city-map-stage{position:relative;flex:1;min-width:0;min-height:0;overflow:hidden;background:#e8f0ef}
+.city-map-stage #ngheAnMap{position:absolute;inset:0;width:100%;height:100%}
+.city-map-modes{position:absolute;top:12px;left:12px;z-index:700;border:1px solid #c5d6dc;border-radius:8px;background:#fff;padding:3px;display:flex;gap:3px;box-shadow:0 3px 12px #102e4424}
+.city-map-modes button{border:0;background:transparent;color:#335366;padding:7px 11px;font-weight:650;border-radius:5px;min-height:36px}
+.city-map-modes button.active{background:#176b64;color:#fff}
+#city3d{position:absolute;inset:0;z-index:600;background:linear-gradient(165deg,#d9ece9,#f1f6f7 65%,#d4e4e7);overflow:hidden}
+.city3d-space{position:absolute;inset:0;perspective:1200px;display:grid;place-items:center;overflow:hidden}
+.city3d-floor{position:absolute;transform-style:preserve-3d;transform:rotateX(38deg) rotateZ(var(--city-bearing,0deg)) scale(.94);transform-origin:50% 50%;background:#c0d4d6;border:2px solid #8fabb0;border-radius:8px;box-shadow:0 18px 0 #7c9ea1,0 38px 40px #294a4c50}
+.city3d-surface{position:absolute;inset:0;overflow:hidden;border-radius:5px;background:repeating-linear-gradient(0deg,#e5eeee 0px,#e5eeee 31px,#d1dfe0 32px),repeating-linear-gradient(90deg,transparent 0px,transparent 31px,#d1dfe0 32px)}
+.city3d-surface img{position:absolute;display:block;pointer-events:none;user-select:none}
+.city3d-pins{position:absolute;inset:0;transform-style:preserve-3d;pointer-events:none}
+.city3d-pin{position:absolute;transform:translate(-50%,-100%) translateZ(22px) rotateX(-25deg);transform-origin:center bottom;pointer-events:auto;border:2px solid white;border-radius:7px;padding:6px 9px;color:white;font-size:12px;font-weight:700;box-shadow:0 5px 9px #102e4450;max-width:175px;overflow-wrap:anywhere;line-height:1.2;text-align:center;min-width:65px}
+.city3d-pin[aria-pressed="true"]{outline:3px solid #f4c868;z-index:4}
+.city3d-stem{position:absolute;left:calc(50% - 2px);top:100%;height:16px;width:4px;background:#193748;border-radius:2px}
+.city3d-controls{position:absolute;top:12px;right:12px;display:grid;gap:4px;z-index:5;background:#fff;padding:6px;border:1px solid #bed0d3;border-radius:8px;box-shadow:0 4px 14px #102e4428}
+.city3d-controls button{min-width:38px;min-height:36px;padding:3px 6px;line-height:1.2}
+.city3d-controls .city3d-control-row{display:flex;gap:4px;justify-content:center}
+.city3d-caption{position:absolute;left:12px;top:64px;max-width:min(65%,290px);background:#ffffffed;border:1px solid #c9dbda;border-radius:7px;padding:7px 10px;font-size:12px;color:#28535d;z-index:3}
+.city3d-info{position:absolute;bottom:32px;left:12px;width:min(300px,calc(100% - 24px));max-height:56%;overflow:auto;z-index:5;background:white;border:1px solid #bed0d3;padding:12px;border-radius:9px;box-shadow:0 8px 26px #102e4433}
+.city3d-info .sp-lot-popup{max-width:none}
+.city3d-info .city3d-info-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;color:#176b64;font-weight:650;font-size:12px}
+.city3d-credit{position:absolute;bottom:0;right:0;z-index:6;background:#fffD;color:#314b59;padding:2px 6px;font-size:10px;max-width:95%;text-align:right}
+.city3d-tile-note{color:#875019;font-size:12px;display:block}
+@media(prefers-reduced-motion:no-preference){.city3d-floor{transition:transform .22s ease}.city3d-info{animation:sp-panel-enter .18s ease-out both}}
+@media(max-width:850px){.city-map-modes{top:7px;left:7px}.city-map-modes button{font-size:12px;padding:6px 8px}.city3d-controls{top:7px;right:7px;padding:3px;gap:2px}.city3d-controls button{min-width:31px;min-height:28px;font-size:11px}.city3d-caption{top:50px;left:7px;font-size:10px;max-width:46%;padding:4px 6px}.city3d-floor{transform:rotateX(31deg) rotateZ(var(--city-bearing,0deg)) scale(.94)}.city3d-pin{font-size:10px;max-width:105px;min-width:45px;padding:4px 6px}.city3d-info{left:7px;bottom:24px;max-width:calc(100% - 14px);max-height:50%;padding:8px}}

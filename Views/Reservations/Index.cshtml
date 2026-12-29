@@ -1,0 +1,68 @@
+@model SmartParking.Controllers.ReservationsController.Page
+@{
+    ViewData["Title"] = "Lịch sử đặt chỗ & Cọc";
+    string Local(DateTime utc) => DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime().ToString("dd/MM/yyyy HH:mm");
+}
+<header class="desk-heading"><div><h1>Lịch sử đặt chỗ &amp; Cọc</h1><p>Các phiếu giữ suất từ SQL trong phạm vi được phân quyền. Cọc và hoàn cọc đều mô phỏng.</p></div></header>
+<section class="sp-card sp-card-lg mb-3" aria-label="Tổng hợp đặt chỗ">
+    <div class="d-flex flex-wrap gap-3">
+        <span>Tổng phiếu <strong data-res-total>@Model.Count</strong></span>
+        <span>Còn hiệu lực <strong data-res-active>@Model.Active</strong></span>
+        <span>Hết hạn <strong data-res-expired>@Model.Expired</strong></span>
+    </div>
+    <div class="d-flex flex-wrap gap-3 border-top pt-2 mt-2">
+        <span>Cọc đang giữ <strong data-res-held>@Model.HeldDeposit.ToString("N0") đ</strong></span>
+        <span>Đã đối trừ phí <strong>@Model.CreditedDeposit.ToString("N0") đ</strong></span>
+        <span>Đã hoàn <strong>@Model.RefundedDeposit.ToString("N0") đ</strong></span>
+        <span>Mất cọc do quá hạn <strong>@Model.ForfeitedDeposit.ToString("N0") đ</strong></span>
+    </div>
+    <p class="small text-muted mb-0 mt-2">Tiền cọc còn giữ hoặc mất cọc không được tính vào doanh thu phí gửi xe. Tiền đã đối trừ nằm trong sổ thu phí.</p>
+</section>
+<section class="sp-card sp-card-lg mb-3">
+    <form method="get" class="d-flex flex-wrap gap-2 align-items-end">
+        <div><label for="lot-filter" class="sp-field-label">Bãi đỗ</label>
+            <select id="lot-filter" name="lotId" class="form-select">
+                <option value="">Tất cả bãi được phân quyền</option>
+                @foreach(var lot in Model.Lots){<option value="@lot.Id" selected="@(Model.LotId==lot.Id)">@lot.Name</option>}
+            </select>
+        </div>
+        <div><label for="booking-status" class="sp-field-label">Trạng thái phiếu</label>
+            <select name="status" id="booking-status" class="form-select">
+                <option value="">Tất cả</option>
+                @foreach(var state in new[]{Reservation.Held,Reservation.Arrived,Reservation.Used,Reservation.Expired,Reservation.Cancelled}){
+                    <option value="@state" selected="@(Model.Status==state)">@DisplayText.Label(state)</option>
+                }
+            </select>
+        </div>
+        <button class="btn btn-primary">Lọc</button><a asp-action="Index" class="btn btn-outline-secondary">Xóa lọc</a>
+    </form>
+</section>
+<section class="sp-card p-0 overflow-hidden">
+    <div class="table-responsive">
+        <table class="table align-middle mb-0 compact-list">
+            <thead><tr><th>Phiếu / Bãi</th>@if(!Model.Admin){<th>Biển số</th>}<th>Thời gian giữ</th><th>Trạng thái</th><th>Cọc mô phỏng</th>@if(!Model.Admin){<th>Lượt gửi</th>}</tr></thead>
+            <tbody>
+                @if(Model.Rows.Count==0){<tr><td colspan="@(Model.Admin?4:6)" class="p-3 text-muted">Không có phiếu phù hợp.</td></tr>}
+                @foreach(var row in Model.Rows){
+                    <tr data-res-id="@row.Id">
+                        <td data-label="Phiếu"><strong>#@row.Id</strong><div class="small">@row.Lot</div></td>
+                        @if(!Model.Admin){<td data-label="Biển số">@row.Plate</td>}
+                        <td data-label="Thời gian giữ"><div>@Local(row.CreatedUtc)</div><small>Hạn @Local(row.ExpiresUtc)</small></td>
+                        <td data-label="Trạng thái"><span class="@DisplayText.BadgeClass(row.Status)">@DisplayText.Label(row.Status)</span></td>
+                        <td data-label="Cọc">@if(row.DepositAmount<=0){<span class="text-muted">Phiếu cũ · không cọc</span>}else{
+                            <strong>@row.DepositAmount.ToString("N0") đ</strong>
+                            <div class="small">@(row.DepositStatus switch { Reservation.DepositHeld => "Đang giữ", Reservation.DepositApplied => "Đã trừ vào phí", Reservation.DepositRefunded => "Đã hoàn", Reservation.DepositForfeited => "Mất cọc (quá hạn)", _ => "Cần đối chiếu" })</div>
+                            @if(row.DepositCredit>0){<div class="small">Đối trừ @row.DepositCredit.ToString("N0") đ</div>}
+                            @if(row.DepositRefund>0){<div class="small">Hoàn @row.DepositRefund.ToString("N0") đ</div>}
+                        }</td>
+                        @if(!Model.Admin){<td data-label="Lượt gửi">@if(row.SessionId.HasValue){<a asp-controller="Visits" asp-action="Details" asp-route-id="@row.SessionId">Lượt #@row.SessionId</a>}else{<span class="text-muted">Chưa tạo lượt</span>}</td>}
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+<nav aria-label="Phân trang phiếu" class="d-flex gap-2 mt-3">
+    @if(Model.Number>1){<a asp-route-lotId="@Model.LotId" asp-route-status="@Model.Status" asp-route-number="@(Model.Number-1)" class="btn btn-outline-secondary btn-sm">Trang trước</a>}
+    @if(Model.More){<a asp-route-lotId="@Model.LotId" asp-route-status="@Model.Status" asp-route-number="@(Model.Number+1)" class="btn btn-outline-primary btn-sm">Trang sau</a>}
+</nav>

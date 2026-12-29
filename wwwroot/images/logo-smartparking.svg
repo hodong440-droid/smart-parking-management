@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-labelledby="sp-title">
+  <title id="sp-title">SmartParking Vinh — chữ P và vạch dẫn vào ô đỗ</title>
+  <!-- Original geometric mark: P, parking-space line and directional route. -->
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#102e44"/>
+  <path d="M19 14h14.5c10 0 16.5 6 16.5 14.5S43.5 43 33.5 43H28v9h-9V14zm9 8v13h5.5c4.6 0 7.5-2.8 7.5-6.5S38.1 22 33.5 22H28z"
+        fill="#fff" fill-rule="evenodd"/>
+  <path d="M10 32v16a6 6 0 0 0 6 6h12M36 54h12a6 6 0 0 0 6-6v-9"
+        fill="none" stroke="#43dec4" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="m44 47 4 4 8-8" fill="none" stroke="#43dec4" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

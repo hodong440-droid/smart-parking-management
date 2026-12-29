@@ -1,0 +1,31 @@
+<div id="thu-nhan-dien" class="pt-2 border-top">
+    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-1">
+        <label class="sp-label form-label mb-0" for="plate-photo">Chọn tệp ảnh hoặc video biển số</label>
+        <span id="demo-help" class="sp-body-sm">Ảnh &le; 15 MB &bull; Video &le; 200 MB</span>
+    </div>
+    <input class="form-control" type="file" id="plate-photo" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm" aria-describedby="demo-help" />
+    <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="demo-sample">Thử ảnh mẫu</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="demo-clear">Xóa kết quả</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="demo-save" disabled>Tải CSV</button>
+    </div>
+    <div id="demo-controls" class="mt-2" hidden>
+        <video id="demo-video" class="w-100 rounded-3 bg-dark" style="max-height:260px" controls muted playsinline></video>
+        <div class="d-flex flex-wrap gap-2 mt-2">
+            <button type="button" class="btn btn-sm btn-primary" id="demo-scan">Quét video</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="demo-frame">Đọc khung này</button>
+            <button type="button" class="btn btn-sm btn-outline-danger" id="demo-stop" hidden>Dừng</button>
+        </div>
+        <p id="demo-step" class="sp-body-sm mt-1 mb-0"></p>
+    </div>
+    <div id="demo-status" class="small fw-semibold mt-2" role="status"></div>
+    <div id="demo-table" class="mt-2" hidden>
+        <div id="demo-count" class="sp-body-sm mb-1"></div>
+        <div class="table-responsive bg-white rounded border" style="max-height:210px">
+            <table class="table table-sm small text-nowrap align-middle mb-0">
+                <thead class="sticky-top"><tr><th>Mốc</th><th>Biển số</th><th>Chọn</th><th>Điểm OCR</th><th>Xử lý</th></tr></thead>
+                <tbody id="demo-rows"></tbody>
+            </table>
+        </div>
+    </div>
+</div>

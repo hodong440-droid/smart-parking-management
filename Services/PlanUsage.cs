@@ -15,7 +15,7 @@ public record PlanUsage(int Lots, int Slots, int Lanes, int Staff)
                 l.Id,
                 Lots = db.ParkingLots.Count(p => p.OwnerId == l.OwnerId),
                 Slots = l.UsesMap ? l.MapCells.Count(c => c.CellType == MapCellTypes.Slot) : (l.Capacity ?? 0),
-                Lanes = l.Devices.Count(d => d.DeviceType == DeviceTypes.CameraAnpr),
+                Lanes = l.Devices.Count(d => d.DeviceType == DeviceTypes.CameraAnpr && (l.UsesMap || d.Gate != null)),
                 Staff = l.StaffMembers.Count()
             })
             .ToDictionaryAsync(x => x.Id, x => new PlanUsage(x.Lots, x.Slots, x.Lanes, x.Staff));

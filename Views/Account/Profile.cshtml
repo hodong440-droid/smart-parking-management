@@ -1,57 +1,86 @@
 @model SmartParking.Models.ViewModels.ProfileViewModel
 @{
-    ViewData["Title"] = "Hồ sơ cá nhân";
+    ViewData["Title"] = "Hồ sơ & Mật khẩu";
 }
 
-<div class="row justify-content-center py-3">
-    <div class="col-md-6">
-        <div class="card shadow-sm border-0 rounded-4">
-            <div class="card-header bg-white border-0 pt-4 px-4">
-                <h4 class="fw-bold mb-0"><i class="bi bi-person-circle text-primary me-2"></i>Thông tin cá nhân</h4>
-            </div>
-            <div class="card-body p-4">
-                <form asp-action="Profile" method="post">
-                    <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small"></div>
+<header class="desk-heading">
+    <div>
+        <h1>Hồ sơ &amp; Mật khẩu</h1>
+    </div>
+    <span class="sp-badge sp-badge-info">@DisplayText.Label(Model.Role)</span>
+</header>
 
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">Email</label>
-                        <input value="@Model.Email" class="form-control bg-light" disabled />
+<div class="row g-4 align-items-start">
+    <section class="col-lg-7" aria-label="Thông tin tài khoản">
+        <div class="sp-card sp-card-lg">
+            <form asp-action="Profile" method="post" class="d-flex flex-column gap-3">
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 px-3 small mb-0"></div>
+
+                <div class="row g-3">
+                    <div class="col-sm-8">
+                        <label class="sp-label form-label mb-1">Email đăng nhập</label>
+                        <input value="@Model.Email" class="form-control sp-surface-low" disabled />
                     </div>
-
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">Vai trò</label>
-                        <div><span class="badge bg-primary">@Model.Role</span></div>
+                    <div class="col-sm-4">
+                        <label class="sp-label form-label mb-1">Vai trò</label>
+                        <input value="@DisplayText.Label(Model.Role)" class="form-control sp-surface-low" disabled />
                     </div>
+                </div>
 
-                    <div class="mb-3">
-                        <label asp-for="FullName" class="form-label fw-semibold">Họ và tên</label>
+                <div class="row g-3">
+                    <div class="col-sm-7">
+                        <label asp-for="FullName" class="sp-label form-label mb-1">Họ và tên</label>
                         <input asp-for="FullName" class="form-control" />
                         <span asp-validation-for="FullName" class="text-danger small"></span>
                     </div>
-
-                    <div class="mb-3">
-                        <label asp-for="Phone" class="form-label fw-semibold">Số điện thoại</label>
-                        <input asp-for="Phone" class="form-control" />
+                    <div class="col-sm-5">
+                        <label asp-for="Phone" class="sp-label form-label mb-1">Số điện thoại</label>
+                        <input asp-for="Phone" class="form-control sp-mono" />
                         <span asp-validation-for="Phone" class="text-danger small"></span>
                     </div>
+                </div>
 
-                    <div class="mb-3">
-                        <label asp-for="CurrentPassword" class="form-label fw-semibold">Mật khẩu hiện tại khi đổi mật khẩu</label>
-                        <input asp-for="CurrentPassword" autocomplete="current-password" class="form-control" />
-                        <span asp-validation-for="CurrentPassword" class="text-danger small"></span>
+                <div class="pt-3 border-top d-flex flex-column gap-2">
+                    <div>
+                        <div class="sp-title">Đổi mật khẩu (tùy chọn)</div>
+                        <div class="sp-body-sm">Để trống nếu chỉ sửa họ tên hoặc số điện thoại. Đổi mật khẩu sẽ đăng xuất các thiết bị khác.</div>
                     </div>
-                    <div class="mb-4">
-                        <label asp-for="NewPassword" class="form-label fw-semibold">Mật khẩu mới (bỏ trống nếu không đổi)</label>
-                        <input asp-for="NewPassword" class="form-control" placeholder="8–128 ký tự" minlength="8" maxlength="128" autocomplete="new-password" />
-                        <span asp-validation-for="NewPassword" class="text-danger small"></span>
+                    <div class="row g-3">
+                        <div class="col-sm-6">
+                            <label asp-for="CurrentPassword" class="sp-label form-label mb-1">Mật khẩu hiện tại</label>
+                            <input asp-for="CurrentPassword" autocomplete="current-password" class="form-control" placeholder="Nhập mật khẩu cũ" />
+                            <span asp-validation-for="CurrentPassword" class="text-danger small"></span>
+                        </div>
+                        <div class="col-sm-6">
+                            <label asp-for="NewPassword" class="sp-label form-label mb-1">Mật khẩu mới (8–128 ký tự)</label>
+                            <input asp-for="NewPassword" class="form-control" placeholder="Tối thiểu 8 ký tự" minlength="8" maxlength="128" autocomplete="new-password" />
+                            <span asp-validation-for="NewPassword" class="text-danger small"></span>
+                        </div>
                     </div>
+                </div>
 
-                    <button type="submit" class="btn btn-primary px-4">
-                        <i class="bi bi-save me-1"></i> Lưu thay đổi
-                    </button>
-                </form>
-            </div>
+                <div class="d-flex justify-content-end pt-1">
+                    <button type="submit" class="btn btn-primary">Lưu thay đổi</button>
+                </div>
+            </form>
         </div>
-    </div>
-</div>
+    </section>
 
+    <aside class="col-lg-5" aria-label="Quy định bảo mật">
+        <div class="sp-card sp-card-lg">
+            <h2 class="sp-title mb-2">Quy định dữ liệu &amp; Quyền riêng tư</h2>
+            <details open>
+                <summary>Ảnh cổng và lịch sử OCR</summary>
+                <p class="sp-body-sm mt-2 mb-0">Ảnh xe vào (khi khách đồng ý) tự xóa ngay khi xe ra; lịch sử nhận diện OCR tự dọn sau 30 ngày.</p>
+            </details>
+            <details>
+                <summary>Số điện thoại &amp; vị trí của tài xế</summary>
+                <p class="sp-body-sm mt-2 mb-0">Số điện thoại chỉ gắn với từng lượt gửi có OTP; tọa độ GPS không ghi vào nhật ký hệ thống.</p>
+            </details>
+            <details>
+                <summary>Nhật ký kiểm toán</summary>
+                <p class="sp-body-sm mt-2 mb-0">Tự động ẩn mật khẩu, số điện thoại và thông tin cá nhân trong mọi bản ghi kiểm toán.</p>
+            </details>
+        </div>
+    </aside>
+</div>

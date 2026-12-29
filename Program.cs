@@ -48,7 +48,9 @@ builder.Services.AddScoped<PricingService>();
 builder.Services.AddScoped<ReportingService>();
 builder.Services.AddScoped<OccupancyReport>();
 builder.Services.AddHostedService<CapacityHistory>();
+builder.Services.AddHostedService<ReservationExpiryService>();
 builder.Services.AddScoped<ParkingOperations>();
+builder.Services.AddScoped<SlotMonitoringService>();
 builder.Services.AddSingleton<SimulationGate>();
 builder.Services.AddScoped<SimulationRestore>();
 builder.Services.AddSingleton<GateSimulation>();
@@ -61,6 +63,20 @@ builder.Services.AddHttpClient("driving", c =>
     c.Timeout = TimeSpan.FromSeconds(7);
     c.DefaultRequestHeaders.UserAgent.ParseAdd("SmartParkingStudent/1.0");
 }).RemoveAllLoggers();
+builder.Services.AddHttpClient(AnprClient.HttpClientName, c =>
+{
+    // Each ANPR call has its own linked deadline; allow the longer slot batch ceiling.
+    c.Timeout = AnprClient.SlotBatchTimeout + TimeSpan.FromSeconds(5);
+    c.DefaultRequestHeaders.UserAgent.ParseAdd("SmartParkingAnprProxy/1.0");
+})
+.ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+{
+    AllowAutoRedirect = false,
+    UseProxy = false,
+    UseCookies = false
+})
+.RemoveAllLoggers();
+builder.Services.AddSingleton<AnprClient>();
 builder.Services.AddScoped<RouteService>();
 builder.Services.AddScoped<RenewalQuotes>();
 builder.Services.AddSingleton<StaleSessionCleanupService>();
@@ -85,9 +101,48 @@ builder.Services.AddRateLimiter(options =>
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
+    options.AddPolicy("AnprRead", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: "anpr/" + (httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 120,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
 });
 
 var app = builder.Build();
+
+if (args.Contains("--gate-only-preview") || args.Contains("--gate-only-apply"))
+{
+    var apply = args.Contains("--gate-only-apply");
+    if (apply && args.Contains("--gate-only-preview")) throw new InvalidOperationException("Chỉ chọn một chế độ D17.");
+    var expected = args.FirstOrDefault(a=>a.StartsWith("--expected-db=",StringComparison.OrdinalIgnoreCase))?.Split('=',2)[1].Trim();
+    using var scope=app.Services.CreateScope();
+    await GateOnlyUpgrade.RunAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(),app.Environment.IsDevelopment(),expected,apply,args.Contains("--confirm-local-gate-only"));
+    return;
+}
+
+if (args.Contains("--seed-portfolio-preview") || args.Contains("--seed-portfolio-apply"))
+{
+    var hasPreview = args.Contains("--seed-portfolio-preview");
+    var hasApply = args.Contains("--seed-portfolio-apply");
+    if (hasPreview && hasApply)
+        throw new InvalidOperationException("Không được truyền đồng thời --seed-portfolio-preview và --seed-portfolio-apply.");
+
+    var expectedDbArg = args.FirstOrDefault(a => a.StartsWith("--expected-db=", StringComparison.OrdinalIgnoreCase));
+    var expectedDb = expectedDbArg?.Split('=', 2)[1].Trim();
+
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    var guestAccess = scope.ServiceProvider.GetRequiredService<GuestAccess>();
+    var summary = await PortfolioSampleSeed.RunAsync(db, guestAccess, app.Environment.IsDevelopment(), hasApply, expectedDb);
+    Console.WriteLine($"[PortfolioSeed] Mode={(summary.Applied ? "APPLY" : "PREVIEW-DRYRUN")} DB={summary.DatabaseName} Lots=+{summary.LotsAdded} Slots=+{summary.SlotsAdded} Cameras=+{summary.CamerasAdded} ROIs=+{summary.RoisAdded} Open=+{summary.OpenSessionsAdded} Completed=+{summary.CompletedSessionsAdded} Payments=+{summary.PaymentsAdded} Holds=+{summary.ReservationsAdded}");
+    foreach (var line in summary.Notes)
+        Console.WriteLine("  " + line);
+    return;
+}
 
 if (app.Environment.IsDevelopment() && args.Contains("--seed-demo"))
 {
@@ -135,6 +190,43 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.Use(async (context, next) =>
 {
+    if (context.GetEndpoint()?.Metadata.GetMetadata<RawImageStreamOnlyAttribute>() != null)
+    {
+        var rawCt = context.Request.ContentType ?? "";
+        var mediaType = rawCt.Split(';', 2)[0].Trim().ToLowerInvariant();
+        if (mediaType is not ("image/png" or "image/jpeg" or "image/webp"))
+        {
+            context.Response.StatusCode = StatusCodes.Status415UnsupportedMediaType;
+            context.Response.ContentType = "application/json; charset=utf-8";
+            await context.Response.WriteAsJsonAsync(new { fallback = false, message = "Chỉ chấp nhận luồng byte ảnh PNG, JPEG hoặc WebP; không dùng multipart." });
+            return;
+        }
+        if (!context.Request.Headers.TryGetValue("RequestVerificationToken", out var csrfHeader) ||
+            string.IsNullOrWhiteSpace(csrfHeader.ToString()))
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            context.Response.ContentType = "application/json; charset=utf-8";
+            await context.Response.WriteAsJsonAsync(new { fallback = false, message = "Thiếu header RequestVerificationToken." });
+            return;
+        }
+        if (context.Request.ContentLength is long cl && cl > 4_194_304)
+        {
+            context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+            context.Response.ContentType = "application/json; charset=utf-8";
+            await context.Response.WriteAsJsonAsync(new { fallback = false, message = "Ảnh vượt giới hạn 4 MB." });
+            return;
+        }
+    }
+    if (context.GetEndpoint()?.Metadata.GetMetadata<SlotBatchUploadLimitAttribute>() is SlotBatchUploadLimitAttribute batchLimit)
+    {
+        if (context.Request.ContentLength is long batchCl && batchCl > batchLimit.MaxBytes)
+        {
+            context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+            context.Response.ContentType = "text/plain; charset=utf-8";
+            await context.Response.WriteAsync($"Tổng dung lượng khung hình vượt giới hạn {batchLimit.MaxBytes / (1024 * 1024)} MB.");
+            return;
+        }
+    }
     if (context.User.Identity?.IsAuthenticated == true || context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments("/Booking"))
         context.Response.Headers.CacheControl = "private, no-store";
     await next();

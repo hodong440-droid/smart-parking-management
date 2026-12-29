@@ -2,83 +2,132 @@
 @using System.Globalization
 @using SmartParking.Services
 @{
-    ViewData["Title"] = "Giờ cao điểm";
+    ViewData["Title"] = "Báo cáo công suất theo giờ";
     var vi = CultureInfo.GetCultureInfo("vi-VN");
     string Value(decimal? value) => value?.ToString("N1", vi) ?? "—";
     string Rate(decimal? value) => value.HasValue ? Value(value) + "%" : "Thiếu dữ liệu";
     var today = PlanExpiry.Now.Date;
 }
-<header class="desk-heading">
+
+<header class="desk-heading d-flex flex-wrap justify-content-between align-items-end gap-3">
     <div>
-        <a asp-action="Index" asp-route-lotId="@Model.Selected">← Tổng quan</a>
-        <h1 class="mt-2">Giờ cao điểm</h1>
-        <p>Giờ Việt Nam · @Model.Day.ToString("dd/MM/yyyy") · Từ 00:00 đến @(Model.Until.Date > Model.Day ? "24:00" : Model.Until.ToString("HH:mm"))</p>
-    </div>
-</header>
-<form method="get" class="row g-2 align-items-end mb-4">
-    <div class="col-md-6">
-        <label class="form-label" for="lotId">Bãi đỗ</label>
-        <select name="lotId" id="lotId" class="form-select">
-            <option value="">So sánh các bãi</option>
-            @foreach (var option in Model.Options)
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+            <span class="sp-badge sp-badge-info sp-mono">@Model.Day.ToString("dd/MM/yyyy") &bull; 00:00 &rarr; @(Model.Until.Date > Model.Day ? "24:00" : Model.Until.ToString("HH:mm"))</span>
+            @if (Model.Selected.HasValue)
             {
-                <option value="@option.Id" selected="@(Model.Selected == option.Id)">@option.Name</option>
+                var selectedName = Model.Options.FirstOrDefault(x => x.Id == Model.Selected)?.Name;
+                <span class="sp-active-filter">
+                    <span>Bãi: @(selectedName ?? $"#{Model.Selected}")</span>
+                    <a asp-action="Occupancy" asp-route-date="@Model.Day.ToString("yyyy-MM-dd")" class="text-decoration-none">Tất cả bãi</a>
+                </span>
             }
-        </select>
+        </div>
+        <h1>Công suất theo giờ</h1>
     </div>
-    <div class="col-md-4">
-        <label class="form-label" for="date">Ngày báo cáo</label>
-        <input class="form-control" id="date" name="date" type="date" required max="@today.ToString("yyyy-MM-dd")" value="@Model.Day.ToString("yyyy-MM-dd")" />
-    </div>
-    <div class="col-md-2"><button class="btn btn-primary w-100">Xem báo cáo</button></div>
-</form>
-<p class="small text-secondary">Tỷ lệ lấp đầy = tổng phút xe đỗ / tổng phút chỗ sử dụng được. Xe đã trả tiền nhưng chưa ra vẫn được tính. Suất đặt trước chưa có xe vào được loại khỏi số phút xe đỗ.</p>
+    <a asp-action="Index" asp-route-lotId="@Model.Selected" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left" aria-hidden="true"></i> Tổng quan</a>
+</header>
+
+<section class="sp-card sp-card-lg mb-3">
+    <form method="get" class="row g-3 align-items-end">
+        <div class="col-md-6">
+            <label class="sp-field-label" for="lotId">Bãi đỗ</label>
+            <select name="lotId" id="lotId" class="form-select">
+                <option value="">So sánh tất cả bãi</option>
+                @foreach (var option in Model.Options)
+                {
+                    <option value="@option.Id" selected="@(Model.Selected == option.Id)">@option.Name</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label class="sp-field-label" for="date">Ngày xem</label>
+            <input class="form-control sp-mono" id="date" name="date" type="date" required max="@today.ToString("yyyy-MM-dd")" value="@Model.Day.ToString("yyyy-MM-dd")" />
+        </div>
+        <div class="col-md-2">
+            <button class="btn btn-primary w-100">Xem</button>
+        </div>
+    </form>
+    <p class="sp-body-sm mt-2 mb-0 text-muted">
+        Tỷ lệ lấp đầy = phút xe đỗ / phút chỗ phục vụ trong từng giờ (gồm xe đã trả phí chờ ra, không gồm suất giữ chỗ chưa vào cổng).
+    </p>
+</section>
+
 @if (!Model.Lots.Any())
 {
-    <p>Chưa có bãi được duyệt để thống kê.</p>
+    <div class="sp-card sp-card-lg text-muted">Chưa có bãi đỗ được duyệt để thống kê công suất.</div>
 }
+
 @foreach (var lot in Model.Lots)
 {
     var peak = lot.Peak;
     var missing = lot.Hours.Any(h => h.Percent == null);
-    <section class="bg-white border shadow-sm rounded-4 p-3 p-md-4 mb-3" data-usage="@lot.Id">
-        <h2 class="fs-5 fw-bold mb-3">@lot.Name</h2>
-        <div class="row g-3 mb-3">
-            <div class="col-md-4"><small class="text-secondary">Lấp đầy trong kỳ</small><strong class="d-block fs-5" data-rate>@Rate(lot.Percent)</strong></div>
-            <div class="col-md-5"><small class="text-secondary">@(missing ? "Cao nhất trong các giờ đủ dữ liệu" : "Giờ cao điểm")</small>
-                <strong class="d-block fs-5 text-primary" data-peak>@(peak == null ? missing ? "Chưa xác định" : "Chưa có xe" : $"{peak.Hour:00}:00 · {Rate(peak.Percent)}")</strong>
-            </div>
-            <div class="col-md-3"><small class="text-secondary">Lượt xe vào</small><strong class="d-block fs-5">@lot.Hours.Sum(h => h.Entries)</strong></div>
+    <section class="sp-card sp-card-lg mb-3" data-usage="@lot.Id">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <h2 class="sp-h2 mb-0">@lot.Name</h2>
+            <span class="sp-badge @(missing ? "sp-badge-neutral" : "sp-badge-info")">@(missing ? "Có khung giờ thiếu mốc sức chứa" : "Đủ dữ liệu 24 khung giờ")</span>
         </div>
-        <div class="d-flex gap-1 align-items-end" style="height:100px" aria-hidden="true">
+
+        <div class="row g-3 mb-3">
+            <div class="col-md-4">
+                <div class="p-3 sp-surface-low rounded border h-100">
+                    <small class="text-muted d-block">Tỷ lệ lấp đầy trong kỳ</small>
+                    <strong class="fs-4 sp-mono" data-rate>@Rate(lot.Percent)</strong>
+                </div>
+            </div>
+            <div class="col-md-5">
+                <div class="p-3 sp-surface-low rounded border h-100">
+                    <small class="text-muted d-block">@(missing ? "Cao nhất trong các giờ đủ dữ liệu" : "Khung giờ cao điểm")</small>
+                    <strong class="fs-4 sp-mono text-primary" data-peak>@(peak == null ? missing ? "Chưa xác định" : "Chưa có xe" : $"{peak.Hour:00}:00 · {Rate(peak.Percent)}")</strong>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="p-3 sp-surface-low rounded border h-100">
+                    <small class="text-muted d-block">Tổng lượt xe vào</small>
+                    <strong class="fs-4 sp-mono">@lot.Hours.Sum(h => h.Entries)</strong>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex gap-1 align-items-end p-3 sp-surface-low rounded border" style="height: 132px;" aria-hidden="true">
             @for (int i = 0; i < 24; i++)
             {
                 var hour = lot.Hours.ElementAtOrDefault(i);
                 var height = Math.Clamp(hour?.Percent ?? 0, 0, 100).ToString("0.##", CultureInfo.InvariantCulture);
-                <div class="flex-fill rounded-top position-relative @(hour == null ? "" : hour.Percent == null ? "bg-secondary-subtle" : "bg-light")" style="height:100%;flex-basis:0!important" title="@(i.ToString("00")):00 · @(hour == null ? "Chưa đến" : Rate(hour.Percent))">
-                    <div class="position-absolute bottom-0 w-100 rounded-top @(peak != null && hour == peak ? "bg-success" : "bg-primary")" style="height:@height%"></div>
+                var barColor = peak != null && hour == peak ? "#006a61" : "#1d4ed8";
+                <div class="flex-fill rounded-top position-relative @(hour == null ? "" : hour.Percent == null ? "bg-secondary-subtle" : "bg-white border")" style="height:100%;flex-basis:0!important" title="@(i.ToString("00")):00 · @(hour == null ? "Chưa đến" : Rate(hour.Percent))">
+                    <div class="position-absolute bottom-0 w-100 rounded-top" style="height:@height%; background:@barColor;"></div>
                 </div>
             }
         </div>
-        <div class="d-flex justify-content-between small text-secondary mb-2"><span>00h</span><span>06h</span><span>12h</span><span>18h</span><span>24h</span></div>
+        <div class="d-flex justify-content-between sp-body-sm sp-mono mt-1 mb-2">
+            <span>00h</span><span>06h</span><span>12h</span><span>18h</span><span>24h</span>
+        </div>
+
         @if (missing)
         {
-            <p class="text-secondary small mb-2">Cột xám thiếu lịch sử sức chứa hoặc không có chỗ phục vụ trong giờ đó.</p>
+            <p class="sp-body-sm mb-2">Cột xám biểu thị giờ chưa có mốc lịch sử sức chứa hoặc bãi không có chỗ phục vụ trong khung giờ đó.</p>
         }
         @if (lot.Hours.Any(h => h.Percent > 100))
         {
-            <p class="text-danger small">Có giờ vượt sức chứa. Cần đối chiếu lượt gửi và sơ đồ bãi.</p>
+            <p class="text-danger small fw-semibold mb-2">Phát hiện khung giờ vượt 100% sức chứa. Vui lòng đối chiếu lượt gửi và sơ đồ bãi.</p>
         }
-        <details>
-            <summary class="text-primary">Chi tiết từng giờ</summary>
-            <div class="table-responsive">
-                <table class="table table-sm mt-2 align-middle">
+
+        <details class="mt-2">
+            <summary class="text-primary fw-semibold">Chi tiết từng giờ</summary>
+            <div class="table-responsive mt-2">
+                <table class="table table-sm align-middle mb-0">
                     <thead><tr><th>Giờ</th><th>Lượt vào</th><th>Phút xe đỗ</th><th>Phút chỗ</th><th>Lấp đầy</th></tr></thead>
                     <tbody>
-                    @foreach (var h in lot.Hours)
-                    {
-                        <tr data-hour="@h.Hour"><th scope="row">@(h.Hour.ToString("00"))h</th><td>@h.Entries</td><td>@Value(h.CarMinutes)</td><td>@Value(h.SpaceMinutes)</td><td>@Rate(h.Percent)</td></tr>
-                    }
+                        @foreach (var h in lot.Hours)
+                        {
+                            <tr data-hour="@h.Hour">
+                                <th scope="row" class="sp-mono">@(h.Hour.ToString("00"))h</th>
+                                <td class="sp-mono">@h.Entries</td>
+                                <td class="sp-mono">@Value(h.CarMinutes)</td>
+                                <td class="sp-mono">@Value(h.SpaceMinutes)</td>
+                                <td class="sp-mono">@Rate(h.Percent)</td>
+                            </tr>
+                        }
                     </tbody>
                 </table>
             </div>

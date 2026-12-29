@@ -1,0 +1,11 @@
+.slot-video-preview{position:relative;overflow:hidden;background:#172c43;border-radius:8px;line-height:0}
+.slot-video-preview[hidden]{display:none!important}
+.slot-video-preview video{display:block;width:100%;height:auto;max-height:none;object-fit:contain}
+.slot-video-rois{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.slot-video-rois rect{fill:#14b8a622;stroke:#50f3d0;stroke-width:3;vector-effect:non-scaling-stroke}
+.slot-video-rois text{fill:white;stroke:#102b3d;stroke-width:3;paint-order:stroke;font-size:30px;font-family:system-ui,sans-serif;font-weight:700}
+.slot-video-thumbs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.slot-video-thumbs figure{min-width:0;margin:0}
+.slot-video-thumbs img{width:100%;aspect-ratio:16/9;object-fit:contain;border-radius:5px;background:#172c43}
+.slot-video-thumbs figcaption{font-size:11px;text-align:center;color:var(--sp-muted,#44576c);padding-top:3px}
+#slotVideoStatus[data-error=true]{color:#ba1a1a;font-weight:600}

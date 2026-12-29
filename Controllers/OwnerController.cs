@@ -137,9 +137,14 @@ public class OwnerController : Controller
             // Only the selected lot displays its map, assignments and devices.
             selectedLot = await _context.ParkingLots.AsNoTracking().AsSplitQuery()
                 .Include(p => p.MapCells)
-                .Include(p => p.Devices)
+                .Include(p => p.Devices).ThenInclude(d => d.Gate)
                 .Include(p => p.Sessions.Where(s => s.Status == SessionStatuses.Parking || s.Status == SessionStatuses.Paid))
                 .SingleOrDefaultAsync(p => p.OwnerId == CurrentUserId && p.Id == selectedLot.Id);
+            if(selectedLot?.AiSlotMonitoringEnabled == true){
+                ViewBag.RoiCount = await _context.SlotCameraRois.CountAsync(r => r.ParkingLotId == selectedLot.Id && r.IsActive);
+                ViewBag.ObservationCount = await _context.SlotObservations.CountAsync(r => r.ParkingLotId == selectedLot.Id);
+                ViewBag.AssignedStaffCount = await _context.Users.CountAsync(u => u.Role == UserRoles.Staff && u.IsActive && u.ParkingLotId == selectedLot.Id);
+            }
         }
         ViewBag.SelectedLot = selectedLot;
         return View(lots);
@@ -165,13 +170,33 @@ public class OwnerController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> AddDevice(int parkingLotId, string name, string deviceType, string location)
+    public async Task<IActionResult> AddDevice(int parkingLotId, string name, string deviceType, string location, string? gateDirection = null)
     {
         var lot = await _context.ParkingLots
             .Include(p => p.ServicePackage)
-            .Include(p => p.Devices)
+            .Include(p => p.Devices).ThenInclude(d=>d.Gate)
             .FirstOrDefaultAsync(p => p.Id == parkingLotId && p.OwnerId == CurrentUserId);
         if (lot == null) return NotFound();
+
+        if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 120 ||
+            deviceType is not (DeviceTypes.CameraAnpr or DeviceTypes.Barrier or DeviceTypes.Sensor))
+        {
+            TempData["Error"] = "Kiểm tra tên thiết bị (1–120 ký tự) và loại thiết bị hợp lệ.";
+            return RedirectToAction(nameof(Infrastructure), new { lotId = parkingLotId });
+        }
+
+        var dir = (gateDirection ?? string.Empty).Trim().ToUpperInvariant();
+        if (dir == "NONE") dir = string.Empty;
+        if (!lot.UsesMap && (deviceType!=DeviceTypes.CameraAnpr || dir is not ("IN" or "OUT")))
+        {
+            TempData["Error"]="Bãi quản lý theo lượt chỉ sử dụng camera cổng IN/OUT.";
+            return RedirectToAction(nameof(Infrastructure),new {lotId=parkingLotId});
+        }
+        if (deviceType == DeviceTypes.CameraAnpr && dir.Length > 0 && dir is not ("IN" or "OUT"))
+        {
+            TempData["Error"] = "Hướng cổng camera chỉ nhận IN, OUT hoặc Không gắn cổng.";
+            return RedirectToAction(nameof(Infrastructure), new { lotId = parkingLotId });
+        }
 
         if (lot.ServicePackage != null)
         {
@@ -187,7 +212,7 @@ public class OwnerController : Controller
             }
             if (deviceType == DeviceTypes.CameraAnpr && lot.ServicePackage.MaxLanes.HasValue)
             {
-                var currentLanes = lot.Devices.Count(d => d.DeviceType == DeviceTypes.CameraAnpr);
+                var currentLanes = lot.Devices.Count(d => d.DeviceType == DeviceTypes.CameraAnpr && (lot.UsesMap || d.Gate!=null));
                 if (currentLanes >= lot.ServicePackage.MaxLanes.Value)
                 {
                     TempData["Error"] = $"Gói '{lot.ServicePackage.PackageName}' giới hạn tối đa {lot.ServicePackage.MaxLanes} làn Camera vào/ra.";
@@ -196,18 +221,39 @@ public class OwnerController : Controller
             }
         }
 
+        GateCamera? gate = null;
+        if (deviceType == DeviceTypes.CameraAnpr && dir is "IN" or "OUT")
+        {
+            var baseCode = $"VINH-{lot.Id:00}-{dir}";
+            var existingCodes = (await _context.GateCameras.AsNoTracking()
+                .Where(g => g.GateCode.StartsWith(baseCode))
+                .Select(g => g.GateCode)
+                .ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var gateCode = baseCode;
+            var seq = 2;
+            while (existingCodes.Contains(gateCode))
+            {
+                gateCode = $"{baseCode}-{seq:00}";
+                seq++;
+            }
+            gate = new GateCamera { GateCode = gateCode, Direction = dir };
+        }
+
+        var defaultLoc = gate?.Direction == "OUT" ? "Cổng RA" : "Cổng VÀO";
         _context.ParkingDevices.Add(new ParkingDevice
         {
             ParkingLotId = parkingLotId,
             Name = name.Trim(),
             DeviceType = deviceType,
-            Location = string.IsNullOrWhiteSpace(location) ? "Cổng VÀO" : location.Trim(),
+            Location = string.IsNullOrWhiteSpace(location) ? defaultLoc : location.Trim(),
             Status = DeviceStatuses.Online,
-            LastCheckedAt = DateTime.Now
+            LastCheckedAt = DateTime.Now,
+            Gate = gate
         });
         await _context.SaveChangesAsync();
 
-        TempData["Success"] = $"Đã thêm thiết bị '{name}' vào {lot.Name}.";
+        var gateNote = gate != null ? $" (Mã cổng: {gate.GateCode} · {gate.Direction})" : string.Empty;
+        TempData["Success"] = $"Đã thêm thiết bị '{name.Trim()}'{gateNote} vào {lot.Name}.";
         return RedirectToAction(nameof(Infrastructure), new { lotId = parkingLotId });
     }
 
@@ -216,8 +262,9 @@ public class OwnerController : Controller
     public async Task<IActionResult> ToggleDeviceStatus(int deviceId, int lotId)
     {
         var device = await _context.ParkingDevices
-            .Include(d => d.ParkingLot)
-            .FirstOrDefaultAsync(d => d.Id == deviceId && d.ParkingLot!.OwnerId == CurrentUserId);
+            .Include(d => d.ParkingLot).Include(d=>d.Gate)
+            .FirstOrDefaultAsync(d => d.Id == deviceId && d.ParkingLot!.OwnerId == CurrentUserId &&
+                (d.ParkingLot.UsesMap || d.Gate!=null));
 
         if (device == null) return NotFound();
 
@@ -234,8 +281,9 @@ public class OwnerController : Controller
     public async Task<IActionResult> DeleteDevice(int deviceId, int lotId)
     {
         var device = await _context.ParkingDevices
-            .Include(d => d.ParkingLot)
-            .FirstOrDefaultAsync(d => d.Id == deviceId && d.ParkingLot!.OwnerId == CurrentUserId);
+            .Include(d => d.ParkingLot).Include(d=>d.Gate)
+            .FirstOrDefaultAsync(d => d.Id == deviceId && d.ParkingLot!.OwnerId == CurrentUserId &&
+                (d.ParkingLot.UsesMap || d.Gate!=null));
 
         if (device == null) return NotFound();
         _context.ParkingDevices.Remove(device);
@@ -530,7 +578,7 @@ public class OwnerController : Controller
             var lot = await _ops.Lot(lotId);
             if (lot.OwnerId != CurrentUserId) throw new ParkingRule("Bạn không quản lý bãi này.");
             var moved = lot.GateLatitude != lat || lot.GateLongitude != lng;
-            if (moved && !verified) throw new ParkingRule("Cần xác nhận tọa độ cổng trước khi thay vị trí mẫu.");
+            if (moved && !verified) throw new ParkingRule("Cần xác nhận tọa độ cổng trước khi thay vị trí cổng.");
             if ((moved || (verified && lot.DemoLocation)) && lot.Reservations.Count > 0)
                 throw new ParkingRule("Chờ xử lý hết các suất giữ trước khi thay đổi vị trí cổng.");
             if (!lot.UsesMap)
@@ -541,7 +589,7 @@ public class OwnerController : Controller
             }
             lot.GateLatitude = lat;
             lot.GateLongitude = lng;
-            if (verified) lot.DemoLocation = false;
+            if (verified) { lot.DemoLocation = false; lot.GateVerifiedUtc = DateTime.UtcNow; }
             return true;
         });
         TempData["Success"] = "Đã cập nhật thông tin cổng.";
@@ -556,17 +604,16 @@ public class OwnerController : Controller
         var lot = new ParkingLot { OwnerId = CurrentUserId, Status = ParkingLotStatuses.Pending };
         terms.Apply(lot, DateTime.UtcNow);
         var (lat,lng) = GatePosition(latitude, longitude);
-        if(!usesMap && capacity is not (>=1 and <=10000))
+        if(usesMap) throw new ParkingRule("Bãi mới chỉ quản lý theo sức chứa, không gán ô.");
+        if(capacity is not (>=1 and <=10000))
             throw new ParkingRule("Kiểm tra tọa độ cổng và sức chứa.");
-        var dto = usesMap ? await ReadMap(cadFile) : null;
-        lot.MapRows = dto?.Rows ?? 0;
-        lot.MapCols = dto?.Cols ?? 0;
+        lot.MapRows = 0;
+        lot.MapCols = 0;
         lot.GateLatitude = lat;
         lot.GateLongitude = lng;
-        lot.UsesMap = usesMap;
-        lot.Capacity = usesMap ? null : capacity;
+        lot.UsesMap = false;
+        lot.Capacity = capacity;
 
-        if(dto!=null) lot.MapCells=Cells(dto);
         _context.ParkingLots.Add(lot);
         await _context.SaveChangesAsync();
         TempData["Success"] = "Đã gửi yêu cầu duyệt bãi.";

@@ -1,54 +1,134 @@
 @inject SmartParking.Services.SimulationGate Simulation
+@inject SmartParking.Data.AppDbContext NavDb
 @{
     var admin = User.IsInRole(UserRoles.Admin);
     var owner = User.IsInRole(UserRoles.Owner);
+    var staffAiLot = false;
+    if (!admin && !owner && int.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var uid))
+    {
+        staffAiLot = NavDb.Users.Where(u => u.Id == uid && u.IsActive && u.AssignedParkingLot != null)
+            .Any(u => u.AssignedParkingLot!.UsesMap && u.AssignedParkingLot.AiSlotMonitoringEnabled);
+    }
     var title = admin ? "Quản trị hệ thống" : owner ? "Chủ bãi đỗ" : "Nhân viên cổng";
+    var subtitle = admin ? "Khu vực TP. Vinh, Nghệ An" : owner ? "Hệ thống bãi đỗ TP. Vinh" : "Trực cổng vào/ra & OCR";
     var controller = ViewContext.RouteData.Values["controller"]?.ToString();
     var action = ViewContext.RouteData.Values["action"]?.ToString();
-    (string area,string pageName,string icon,string label)[] links = admin ? [
-        ("Admin","Index","grid","Tổng quan"), ("Admin","Lots","buildings","Quản lý bãi"),
-        ("Admin","Users","people","Tài khoản"), ("Admin","ServicePlans","layers","Gói dịch vụ"),
-        ("Audit","Index","journal-text","Nhật ký hệ thống")
+    (string area, string pageName, string icon, string label)[] links = admin ? [
+        ("Admin", "Index", "grid-1x2", "Tổng quan quản trị"),
+        ("Admin", "Lots", "buildings", "Bãi đỗ & Hồ sơ duyệt"),
+        ("Admin", "Users", "people", "Tài khoản & Phân quyền"),
+        ("Reservations", "Index", "calendar-check", "Đặt chỗ & Cọc"),
+        ("Admin", "ServicePlans", "layers", "Gói dịch vụ"),
+        ("Audit", "Index", "journal-text", "Nhật ký hệ thống")
     ] : owner ? [
-        ("Owner","Index","bar-chart-line","Hiệu quả kinh doanh"), ("Owner","Infrastructure","buildings","Bãi đỗ và hạ tầng"),
-        ("Owner","Staff","people","Nhân viên và ca trực"), ("Owner","Billing","credit-card","Gói và thanh toán"),
-        ("Audit","Index","journal-text","Nhật ký bãi"),
-        ("Visits","Index","car-front","Lịch sử gửi xe"),
-        ("GateHistory","Index","clock-history","Lịch sử nhận diện")
+        ("Owner", "Index", "bar-chart-line", "Tổng quan bãi"),
+        ("Owner", "Infrastructure", "buildings", "Hạ tầng & Sức chứa"),
+        ("Owner", "Staff", "people", "Nhân viên & Ca trực"),
+        ("Owner", "Occupancy", "clock-history", "Công suất theo giờ"),
+        ("Owner", "Billing", "credit-card", "Đối soát & Gia hạn gói"),
+        ("Visits", "Index", "car-front", "Lịch sử gửi xe"),
+        ("Reservations", "Index", "calendar-check", "Đặt chỗ & Cọc"),
+        ("GateHistory", "Index", "camera", "Lịch sử nhận diện"),
+        ("Audit", "Index", "journal-text", "Nhật ký bãi")
+    ] : staffAiLot ? [
+        ("Staff", "Index", "car-front", "Tổng quan cổng"),
+        ("Staff", "SlotMonitor", "grid-3x3-gap", "Giám sát ô AI"),
+        ("Staff", "AutoGate", "boombox", "Cổng tự động (mô phỏng)"),
+        ("Staff", "Cameras", "camera-video", "Camera & OCR"),
+        ("Visits", "Index", "card-list", "Lượt gửi & Tra cứu"),
+        ("Reservations", "Index", "calendar-check", "Đặt chỗ & Cọc"),
+        ("GateHistory", "Index", "clock-history", "Lịch sử nhận diện")
     ] : [
-        ("Staff","Index","car-front","Điều hành cổng"), ("Staff","Cameras","camera-video","Camera"),
-        ("Visits","Index","card-list","Lịch sử gửi xe"),
-        ("GateHistory","Index","clock-history","Lịch sử nhận diện")
+        ("Staff", "Index", "car-front", "Tổng quan cổng"),
+        ("Staff", "AutoGate", "boombox", "Cổng tự động (mô phỏng)"),
+        ("Staff", "Cameras", "camera-video", "Camera & OCR"),
+        ("Visits", "Index", "card-list", "Lượt gửi & Tra cứu"),
+        ("Reservations", "Index", "calendar-check", "Đặt chỗ & Cọc"),
+        ("GateHistory", "Index", "clock-history", "Lịch sử nhận diện")
     ];
 }
 <header class="desk-bar">
-    <button class="btn d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#deskNav" aria-controls="deskNav" aria-label="Mở điều hướng"><i class="bi bi-list fs-4"></i></button>
-    <strong>@title</strong>
-    <a class="desk-person" href="/Account/Profile"><i class="bi bi-person-circle"></i><span>@User.Identity?.Name</span></a>
+    <button class="sp-btn-icon d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#deskNav" aria-controls="deskNav" aria-label="Mở điều hướng">
+        <i class="bi bi-list fs-5" aria-hidden="true"></i>
+    </button>
+    <div class="desk-bar-context">
+        <span class="desk-role-pill">@title</span>
+    </div>
+    <div class="desk-bar-actions">
+        <a class="desk-alert-chip" asp-controller="Alerts" asp-action="Index" aria-label="Thông báo và cảnh báo">
+            <i class="bi bi-bell" aria-hidden="true"></i>
+            <span class="d-none d-md-inline">Cảnh báo</span>
+        </a>
+        <a class="desk-person" href="/Account/Profile" title="Hồ sơ cá nhân & đổi mật khẩu">
+            <i class="bi bi-person-circle" aria-hidden="true"></i>
+            <span>@User.Identity?.Name</span>
+        </a>
+    </div>
 </header>
 <aside class="offcanvas-lg offcanvas-start" tabindex="-1" id="deskNav" aria-label="Điều hướng nội bộ">
-    <div class="d-flex align-items-center">
+    <div class="desk-brand-head">
         <partial name="_Brand" />
-        <button type="button" class="btn-close btn-close-white ms-auto d-lg-none" data-bs-dismiss="offcanvas" data-bs-target="#deskNav" aria-label="Đóng"></button>
+        <button type="button" class="btn-close ms-auto d-lg-none" data-bs-dismiss="offcanvas" data-bs-target="#deskNav" aria-label="Đóng"></button>
     </div>
-    <div class="desk-label">@title</div>
+    <div class="desk-role-box">
+        <div class="desk-label">@title</div>
+        <div class="desk-sub">@subtitle</div>
+    </div>
     <nav aria-label="@title">
         @foreach (var link in links)
         {
-            var selected = link.area==controller && (link.pageName==action || link.pageName=="Lots" && action=="LotDetails" || controller=="Visits" && action=="Details");
-            <a asp-controller="@link.area" asp-action="@link.pageName" aria-current="@(selected?"page":null)"><i class="bi bi-@link.icon"></i>@link.label</a>
+            var selected = link.area == controller && (link.pageName == action || link.pageName == "Lots" && action == "LotDetails" || controller == "Visits" && action == "Details");
+            <a asp-controller="@link.area" asp-action="@link.pageName" aria-current="@(selected ? "page" : null)">
+                <i class="bi bi-@link.icon" aria-hidden="true"></i><span>@link.label</span>
+            </a>
         }
         @if (admin && Simulation.Enabled)
         {
-            <a asp-controller="Simulation" asp-action="Index" aria-current="@(controller=="Simulation"?"page":null)"><i class="bi bi-play-circle"></i>Mô phỏng cổng</a>
+            <a asp-controller="Simulation" asp-action="Index" aria-current="@(controller == "Simulation" ? "page" : null)">
+                <i class="bi bi-play-circle" aria-hidden="true"></i><span>Mô phỏng cổng</span>
+            </a>
         }
-        <a asp-controller="Alerts" asp-action="Index" aria-current="@(controller=="Alerts"?"page":null)"><i class="bi bi-bell"></i>Thông báo <span id="alert-count" class="badge bg-danger ms-auto" hidden></span></a>
+        <a asp-controller="Alerts" asp-action="Index" aria-current="@(controller == "Alerts" ? "page" : null)">
+            <i class="bi bi-bell" aria-hidden="true"></i><span>Cảnh báo &amp; Thông báo</span>
+            <span id="alert-count" class="badge bg-danger ms-auto" hidden></span>
+        </a>
     </nav>
     <div class="desk-bottom">
-        <a href="/"><i class="bi bi-house"></i>Trang chủ</a>
-        <a href="/Account/Profile" aria-current="@(controller=="Account"?"page":null)"><i class="bi bi-person"></i>Hồ sơ cá nhân</a>
+        <a href="/"><i class="bi bi-map" aria-hidden="true"></i><span>Bản đồ công khai</span></a>
+        <a href="/Account/Profile" aria-current="@(controller == "Account" ? "page" : null)">
+            <i class="bi bi-person-gear" aria-hidden="true"></i><span>Hồ sơ &amp; Mật khẩu</span>
+        </a>
         <form asp-controller="Account" asp-action="Logout" method="post">
-            <button><i class="bi bi-box-arrow-left"></i>Đăng xuất</button>
+            <button type="submit"><i class="bi bi-box-arrow-right" aria-hidden="true"></i><span>Đăng xuất</span></button>
         </form>
     </div>
 </aside>
+<nav class="quick-dock d-lg-none" aria-label="Truy cập nhanh">
+    @foreach (var item in links.Take(3))
+    {
+        var label = item.pageName switch
+        {
+            "Index" => admin || owner ? "Tổng quan" : "Trực cổng",
+            "Infrastructure" => "Hạ tầng",
+            "Staff" => "Ca trực",
+            "Lots" => "Bãi đỗ",
+            "Users" => "Tài khoản",
+            "Cameras" => "Camera",
+            _ => item.label
+        };
+        if (item.area == "Visits") label = "Lượt gửi";
+        var current = controller == item.area && (action == item.pageName || controller == "Visits" || item.pageName == "Lots" && action == "LotDetails");
+        <a asp-controller="@item.area" asp-action="@item.pageName" aria-current="@(current ? "page" : null)">
+            <i class="bi bi-@item.icon" aria-hidden="true"></i><span>@label</span>
+        </a>
+    }
+    @if (owner)
+    {
+        <a href="/Owner/Billing#reports" aria-current="@(action == "Billing" ? "page" : null)">
+            <i class="bi bi-receipt" aria-hidden="true"></i><span>Đối soát</span>
+        </a>
+    }
+    <button type="button" data-bs-toggle="offcanvas" data-bs-target="#deskNav" aria-controls="deskNav">
+        <i class="bi bi-grid" aria-hidden="true"></i><span>Menu</span>
+    </button>
+</nav>

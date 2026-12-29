@@ -38,7 +38,29 @@ public static class DisplayText
         "DEMO_RENEWAL" => "Gia hạn mô phỏng",
         "CASH" => "Tiền mặt",
         "TRANSFER" => "Chuyển khoản",
+        "DEPOSIT" => "Cọc đối trừ",
         "GATE" => "Tại cổng",
         _ => "Chưa xác định"
+    };
+
+    public static string LotImage(int id, string? name, bool usesMap = false, bool outdoorSingleLevel = false)
+    {
+        if (outdoorSingleLevel) return "/images/parking-open.jpg";
+        var text = (name ?? string.Empty).ToLowerInvariant();
+        if (text.Contains("quảng trường") || text.Contains("quang truong") || id == 3)
+            return "/images/lot_quang_truong_vinh.jpg";
+        if (text.Contains("vincom") || id == 2)
+            return "/images/lot_vincom_vinh.jpg";
+        if (text.Contains("trung tâm") || text.Contains("trung tam") || id == 1)
+            return "/images/lot_trung_tam_vinh.jpg";
+        return usesMap ? "/images/garage.jpg" : "/images/parking-open.jpg";
+    }
+
+    public static string BadgeClass(string? code) => code switch
+    {
+        "APPROVED" or "ONLINE" or "COMPLETED" or "AVAILABLE" or "MATCHED" or "RESOLVED" => "sp-badge sp-badge-ok",
+        "PENDING" or "MAINTENANCE" or "PAID" or "HELD" or "ARRIVED" or "IN_PROGRESS" => "sp-badge sp-badge-warn",
+        "REJECTED" or "SUSPENDED" or "OFFLINE" or "FAILED" or "EXPIRED" or "CANCELLED" or "OCCUPIED" or "MISMATCH" or "OPEN" => "sp-badge sp-badge-err",
+        _ => "sp-badge sp-badge-neutral"
     };
 }

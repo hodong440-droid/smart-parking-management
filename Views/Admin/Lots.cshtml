@@ -1,103 +1,135 @@
 @model IEnumerable<SmartParking.Models.ParkingLot>
 @using SmartParking.Models
+@inject SmartParking.Data.AppDbContext LotsDb
 @{
-    ViewData["Title"] = "Duyệt & Quản lý bãi đỗ";
+    ViewData["Title"] = "Bãi đỗ & Hồ sơ duyệt";
     var selectedLotStatus = ViewBag.SelectedLotStatus as string;
+    var lots = Model.ToList();
+    var staffedLotIds = LotsDb.Users
+        .Where(u => u.Role == UserRoles.Staff && u.IsActive && u.ParkingLotId.HasValue)
+        .Select(u => u.ParkingLotId!.Value)
+        .Distinct()
+        .ToHashSet();
 }
 
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
-    <div>
-        <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-3 py-1 mb-1 fw-semibold">Quản trị viên (Admin)</span>
-        <h3 class="fw-bold mb-0"><i class="bi bi-check2-square text-primary me-2"></i>Duyệt & Quản lý bãi đỗ xe</h3>
-    </div>
-    <div class="btn-group">
-        <a asp-action="Lots" class="btn @(string.IsNullOrEmpty(selectedLotStatus) ? "btn-dark" : "btn-outline-dark")">Tất cả</a>
-        <a asp-action="Lots" asp-route-lotStatus="@ParkingLotStatuses.Pending" class="btn @(selectedLotStatus == ParkingLotStatuses.Pending ? "btn-warning" : "btn-outline-warning text-dark")">Chờ duyệt</a>
-        <a asp-action="Lots" asp-route-lotStatus="@ParkingLotStatuses.Approved" class="btn @(selectedLotStatus == ParkingLotStatuses.Approved ? "btn-success" : "btn-outline-success")">Đã duyệt</a>
-        <a asp-action="Lots" asp-route-lotStatus="@ParkingLotStatuses.Suspended" class="btn @(selectedLotStatus == ParkingLotStatuses.Suspended ? "btn-secondary" : "btn-outline-secondary")">Tạm khóa</a>
-        <a asp-action="Lots" asp-route-lotStatus="@ParkingLotStatuses.Rejected" class="btn @(selectedLotStatus == ParkingLotStatuses.Rejected ? "btn-danger" : "btn-outline-danger")">Từ chối</a>
-    </div>
-</div>
+<header class="desk-heading d-flex flex-wrap justify-content-between align-items-end gap-3">
+    <h1>Bãi đỗ &amp; Hồ sơ duyệt</h1>
+</header>
 
-<div class="card border-0 rounded-4">
-    <div class="card-body p-4">
+<section class="sp-card p-0 overflow-hidden" aria-label="Bảng danh sách bãi đỗ">
+    <div class="p-3 px-4 border-bottom sp-surface-low d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <nav aria-label="Lọc trạng thái hồ sơ bãi" class="d-flex flex-wrap gap-1">
+            <a asp-action="Lots" class="sp-chip @(string.IsNullOrEmpty(selectedLotStatus) ? "active" : "")">Tất cả</a>
+            <a asp-action="Lots" asp-route-lotStatus="@ParkingLotStatuses.Pending" class="sp-chip @(selectedLotStatus == ParkingLotStatuses.Pending ? "active" : "")">Chờ duyệt</a>
+            <a asp-action="Lots" asp-route-lotStatus="@ParkingLotStatuses.Approved" class="sp-chip @(selectedLotStatus == ParkingLotStatuses.Approved ? "active" : "")">Đã duyệt</a>
+            <a asp-action="Lots" asp-route-lotStatus="@ParkingLotStatuses.Suspended" class="sp-chip @(selectedLotStatus == ParkingLotStatuses.Suspended ? "active" : "")">Tạm khóa</a>
+            <a asp-action="Lots" asp-route-lotStatus="@ParkingLotStatuses.Rejected" class="sp-chip @(selectedLotStatus == ParkingLotStatuses.Rejected ? "active" : "")">Từ chối</a>
+        </nav>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            @if (!string.IsNullOrEmpty(selectedLotStatus))
+            {
+                <span class="sp-active-filter">
+                    <span>Trạng thái: @DisplayText.Label(selectedLotStatus)</span>
+                    <a asp-action="Lots" class="text-decoration-none">Xóa lọc</a>
+                </span>
+            }
+            <span class="sp-body-sm fw-semibold">@lots.Count hồ sơ</span>
+        </div>
+    </div>
+
+    @if (!lots.Any())
+    {
+        <div class="p-5 text-center text-muted">
+            <i class="bi bi-building fs-2 d-block mb-2" aria-hidden="true"></i>
+            Không có hồ sơ bãi đỗ nào thuộc trạng thái đang chọn.
+        </div>
+    }
+    else
+    {
         <div class="table-responsive">
-            <table class="table table-hover align-middle">
-                <thead class="table-light">
+            <table class="table align-middle mb-0 compact-list">
+                <thead>
                     <tr>
-                        <th>Tên bãi đỗ</th>
+                        <th class="ps-4">Tên bãi &amp; Địa chỉ</th>
                         <th>Chủ bãi</th>
-                        <th>Giá gửi Ô tô</th>
-                        <th>Bản đồ CAD</th>
+                        <th>Suất &amp; Đơn giá ô tô</th>
+                        <th>Sơ đồ mặt bằng</th>
                         <th>Trạng thái</th>
-                        <th class="text-end">Thao tác</th>
+                        <th class="text-end pe-4">Hồ sơ &amp; Thao tác</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var lot in Model)
+                    @foreach (var lot in lots)
                     {
-                        var stBadge = lot.Status switch
-                        {
-                            ParkingLotStatuses.Approved => "bg-success",
-                            ParkingLotStatuses.Pending => "bg-warning text-dark",
-                            ParkingLotStatuses.Suspended => "bg-secondary",
-                            _ => "bg-danger"
-                        };
                         var floors = lot.MapCells.Select(c => c.Floor).Distinct().Count();
                         var slotsCount = SmartParking.Services.Availability.For(lot, DateTime.UtcNow).Total;
-                        <tr>
-                            <td>
-                                <a asp-action="LotDetails" asp-route-id="@lot.Id" class="fw-bold text-decoration-none">@lot.Name</a><br />
-                                <small class="text-muted"><i class="bi bi-geo-alt me-1"></i>@lot.Address</small>
+                        var isPending = lot.Status == ParkingLotStatuses.Pending;
+                        <tr class="@(isPending ? "sp-surface-low" : "")">
+                            <td class="ps-4" data-label="Tên bãi">
+                                <a asp-action="LotDetails" asp-route-id="@lot.Id" class="sp-title text-decoration-none text-primary">@lot.Name</a>
+                                <div class="sp-body-sm"><i class="bi bi-geo-alt me-1" aria-hidden="true"></i>@lot.Address</div>
                             </td>
-                            <td class="small">
-                                <strong>@lot.Owner?.FullName</strong><br />
-                                <span class="text-muted">@lot.Owner?.Email</span>
+                            <td data-label="Chủ bãi">
+                                <div class="fw-semibold small">@(lot.Owner?.FullName ?? "Chưa gán")</div>
+                                <div class="sp-mono small text-muted">@lot.Owner?.Email</div>
                             </td>
-                            <td class="small">
-                                <strong>@lot.PricePerUnit.ToString("N0")đ / @lot.UnitMinutes p</strong><br />
-                                <span class="text-muted">Miễn phí @lot.GraceMinutes p</span>
+                            <td data-label="Suất / Giá">
+                                <div class="sp-mono small">@slotsCount suất &bull; @lot.PricePerUnit.ToString("N0")đ / @lot.UnitMinutes p</div>
+                                <div class="sp-body-sm">@(lot.GraceMinutes>0 ? $"Miễn {lot.GraceMinutes} phút" : "Tính phí từ khi vào") &bull; @lot.OpenHours</div>
                             </td>
-                            <td class="small">
-                                @if (!lot.UsesMap) { <span>Bãi thường · @lot.Capacity chỗ</span> } else if (lot.MapRows > 0 && slotsCount > 0)
+                            <td data-label="Chế độ quản lý">
+                                @if (!lot.UsesMap)
                                 {
-                                    <span class="badge bg-info-subtle text-info-emphasis border">
-                                        CAD @lot.MapRows x @lot.MapCols &bull; @floors tầng &bull; @slotsCount ô
-                                    </span>
+                                    <span class="sp-badge sp-badge-neutral sp-badge-nodot">Đếm lượt &bull; @lot.Capacity chỗ</span>
+                                }
+                                else if (lot.MapRows > 0 && slotsCount > 0)
+                                {
+                                    var mapDesc = lot.OutdoorSingleLevel
+                                        ? $"2D ngoài trời {lot.MapRows}×{lot.MapCols} · {slotsCount} ô"
+                                        : $"CAD {lot.MapRows}×{lot.MapCols} · {floors} tầng · {slotsCount} ô";
+                                    <span class="sp-badge sp-badge-info sp-badge-nodot sp-mono">@mapDesc</span>
+                                    @if (lot.AiSlotMonitoringEnabled)
+                                    {
+                                        <div class="sp-body-sm mt-1">AI giám sát ô</div>
+                                    }
                                 }
                                 else
                                 {
-                                    <span class="badge bg-danger-subtle text-danger border">Thiếu bản đồ CAD</span>
+                                    <span class="sp-badge sp-badge-err">Thiếu sơ đồ CAD</span>
                                 }
                             </td>
-                            <td>
-                                <span class="badge @stBadge">@DisplayText.Label(lot.Status)</span>
+                            <td data-label="Trạng thái">
+                                <span class="badge @DisplayText.BadgeClass(lot.Status)">@DisplayText.Label(lot.Status)</span>
+                                @if (lot.Status == ParkingLotStatuses.Approved && !staffedLotIds.Contains(lot.Id))
+                                {
+                                    <div class="mt-1"><span class="sp-badge sp-badge-warn sp-badge-nodot">Chưa phân công nhân viên</span></div>
+                                }
                                 @if (!string.IsNullOrWhiteSpace(lot.StatusReason))
                                 {
-                                    <div class="small text-muted mt-1">@lot.StatusReason</div>
+                                    <div class="sp-body-sm mt-1">@lot.StatusReason</div>
                                 }
                             </td>
-                            <td class="text-end">
+                            <td class="text-end pe-4" data-label="Hồ sơ">
                                 <div class="d-flex justify-content-end flex-wrap gap-1">
-                                    <a asp-action="LotDetails" asp-route-id="@lot.Id" class="btn btn-sm btn-outline-dark" title="Quản lý chi tiết bãi">
-                                        <i class="bi bi-gear me-1"></i>Chi tiết
+                                    <a asp-action="LotDetails" asp-route-id="@lot.Id" class="btn btn-sm btn-outline-secondary bg-white">
+                                        <i class="bi bi-sliders" aria-hidden="true"></i> Chi tiết
                                     </a>
                                     @if (lot.UsesMap && lot.MapRows > 0 && lot.Status == ParkingLotStatuses.Approved)
                                     {
-                                        <a asp-controller="Home" asp-action="IndoorMap" asp-route-id="@lot.Id" target="_blank" class="btn btn-sm btn-outline-primary" title="Xem bản đồ 2D/3D">
-                                            <i class="bi bi-diagram-3"></i>
+                                        <a asp-controller="Home" asp-action="IndoorMap" asp-route-id="@lot.Id" target="_blank" class="btn btn-sm btn-outline-secondary bg-white" title="Xem sơ đồ 2D/3D">
+                                            <i class="bi bi-diagram-3" aria-hidden="true"></i> Sơ đồ
                                         </a>
                                     }
-                                    @if (lot.Status == ParkingLotStatuses.Pending)
+                                    @if (isPending)
                                     {
                                         <form asp-action="ApproveLot" method="post" class="d-inline">
                                             <input type="hidden" name="id" value="@lot.Id" />
-                                            <button type="submit" class="btn btn-sm btn-success">Duyệt</button>
+                                            <button type="submit" class="btn btn-sm btn-primary">Duyệt</button>
                                         </form>
                                         <form asp-action="RejectLot" method="post" class="d-inline-flex gap-1">
                                             <input type="hidden" name="id" value="@lot.Id" />
-                                            <input type="text" aria-label="Lý do từ chối" name="reason" class="form-control form-control-sm" style="width: 150px;" maxlength="200" placeholder="Lý do từ chối" required />
-                                            <button type="submit" class="btn btn-sm btn-outline-danger">Từ chối</button>
+                                            <input type="text" aria-label="Lý do từ chối" name="reason" class="form-control form-control-sm bg-white" style="width: 145px;" maxlength="200" placeholder="Lý do từ chối" required />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger bg-white">Từ chối</button>
                                         </form>
                                     }
                                 </div>
@@ -107,5 +139,5 @@
                 </tbody>
             </table>
         </div>
-    </div>
-</div>
+    }
+</section>

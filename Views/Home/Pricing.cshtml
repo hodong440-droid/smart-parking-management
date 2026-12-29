@@ -1,72 +1,265 @@
 @model IEnumerable<SmartParking.Models.ParkingLot>
+@inject SmartParking.Services.PricingService Pricing
 @{
-    ViewData["Title"] = "Bảng giá & Danh sách bãi đỗ ô tô";
+    ViewData["Title"] = "Bảng giá gửi xe & Hướng dẫn sử dụng";
+    var lots = Model.OrderBy(l => l.Id).ToList();
     var availability = ViewBag.PublicLots as Dictionary<int, SmartParking.Controllers.HomeController.PublicLot>;
+    var states = ViewBag.Availability as Dictionary<int, SmartParking.Services.Availability>;
 }
 
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
-    <div>
-        <h3 class="fw-bold mb-1"><i class="bi bi-cash-coin text-warning me-2"></i>Bảng giá & Danh sách bãi đỗ ô tô</h3>
-        <p class="text-muted small mb-0">Thông tin giá gửi xe theo giờ, thời gian miễn phí và quy định ra cổng tại từng bãi</p>
-    </div>
-    <a asp-action="Index" class="btn btn-primary">
-        <i class="bi bi-search me-1"></i>Tìm và giữ chỗ
-    </a>
-</div>
+<div class="d-flex flex-column gap-4">
+    <header class="d-flex flex-wrap align-items-end justify-content-between gap-3 pb-3 border-bottom">
+        <div>
+            <h1 class="sp-h1 mb-1">Bảng giá gửi xe &amp; Quy định</h1>
+            <p class="text-muted mb-0">Tính phí theo đơn giá và chu kỳ niêm yết của bãi. Giá được chốt lúc xe vào cổng; tiền cọc đặt trước được đối trừ khi gửi xe.</p>
+        </div>
+        <a href="/" class="btn btn-primary">Tìm bãi &amp; giữ chỗ</a>
+    </header>
 
-<div class="row g-3">
-    @foreach (var lot in Model)
-    {
-        <div class="col-md-6">
-            <div class="card h-100 border-0 shadow-sm rounded-4">
-                <div class="card-body p-4 d-flex flex-column">
-                    @{
-                        var state = availability![lot.Id];
-                    }
-                    <div class="d-flex justify-content-between align-items-start mb-1">
-                        <h5 class="fw-bold mb-0">@lot.Name</h5>
-                        <span data-live-lot="@lot.Id" class="badge @(state.Accepting ? "bg-success" : "bg-danger")">@state.Label</span>
-                    </div>
-                    <p class="text-muted small mb-3">
-                        <i class="bi bi-pin-map me-1"></i>@lot.Address &bull;
-                        <i class="bi bi-clock me-1"></i>Giờ mở cửa: @lot.OpenHours<br />
-                        <i class="bi bi-person-badge"></i> Liên hệ nhân viên tại cổng
-                    </p>
+    <section id="bang-gia" aria-label="Bảng giá niêm yết" class="d-flex flex-column gap-4">
 
-                    <ul class="list-group list-group-flush small mb-3">
-                        <li class="list-group-item d-flex justify-content-between px-0">
-                            <span class="text-muted">Đơn giá gửi Ô tô:</span>
-                            <strong class="text-primary fs-6">@lot.PricePerUnit.ToString("N0")đ / @lot.UnitMinutes phút</strong>
-                        </li>
-                        <li class="list-group-item d-flex justify-content-between px-0">
-                            <span class="text-muted">Miễn phí ban đầu:</span>
-                            <strong class="text-success">@lot.GraceMinutes phút đầu</strong>
-                        </li>
-                        <li class="list-group-item d-flex justify-content-between px-0">
-                            <span class="text-muted">Giá trần tối đa (24 giờ):</span>
-                            <strong>@(lot.MaxDailyPrice.HasValue ? lot.MaxDailyPrice.Value.ToString("N0") + "đ" : "Không giới hạn")</strong>
-                        </li>
-                        <li class="list-group-item d-flex justify-content-between px-0">
-                            <span class="text-muted">Thời gian ra cổng sau khi thanh toán:</span>
-                            <strong>@lot.ExitWindowMinutes phút</strong>
-                        </li>
-                    </ul>
-
-                    <div class="mt-auto d-flex gap-2">
-                        <a asp-action="Map" asp-route-lotId="@lot.Id" class="btn btn-outline-success flex-fill rounded-3">
-                            <i class="bi bi-sign-turn-right me-1"></i>Xem bản đồ
-                        </a>
-                        @if (lot.UsesMap && lot.MapRows > 0)
+        <!-- Bảng niêm yết thống nhất (Desktop dạng bảng, Mobile tự động xếp thẻ qua compact-list) -->
+        <div class="sp-card p-0 overflow-hidden">
+            <div class="table-responsive">
+                <table class="table align-middle mb-0 compact-list">
+                    <thead>
+                        <tr>
+                            <th class="ps-4">Bãi đỗ &amp; Địa chỉ</th>
+                            <th>Đơn giá chu kỳ</th>
+                            <th>Miễn phí đầu lượt</th>
+                            <th>Trần tối đa / 24h</th>
+                            <th>Hạn ra sau trả phí</th>
+                            <th>Giờ mở cửa &amp; Mô hình</th>
+                            <th class="text-end pe-4">Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var lot in lots)
                         {
-                            <a asp-action="IndoorMap" asp-route-id="@lot.Id" class="btn btn-primary flex-fill rounded-3">
-                                <i class="bi bi-diagram-3 me-1"></i>Sơ đồ CAD trong bãi
-                            </a>
+                            var state = availability![lot.Id];
+                            var cap = states![lot.Id];
+                            var badgeCls = !state.Accepting ? "sp-badge sp-badge-err" : state.Free <= 3 ? "sp-badge sp-badge-warn" : "sp-badge sp-badge-ok";
+                            <tr>
+                                <td class="ps-4 py-3" data-label="Bãi đỗ">
+                                    <div class="d-flex align-items-center gap-3">
+                                        <img src="@DisplayText.LotImage(lot.Id, lot.Name, lot.UsesMap, lot.OutdoorSingleLevel)" alt="@lot.Name" width="60" height="60" class="rounded object-fit-cover flex-shrink-0 border" />
+                                        <div>
+                                            <div class="fw-semibold text-dark">@lot.Name</div>
+                                            <div class="sp-body-sm">@lot.Address</div>
+                                            <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+                                                <span data-live-lot="@lot.Id" class="@badgeCls">@state.Label</span>
+                                                <span data-live-used="@lot.Id" class="sp-body-sm sp-mono">@(state.Verified ? (state.Suspended || !state.Open ? $"Vật lý: {state.Free} trống / {state.Used} đã dùng / {state.Total} · Nhận mới: 0" : $"Đã dùng {state.Used}/{state.Total}") + (state.Blocked > 0 ? $" · khóa/bận chưa gắn lượt {state.Blocked}" : "") : "Đang xác minh")</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td data-label="Đơn giá"><span class="sp-mono text-primary">@lot.PricePerUnit.ToString("N0")đ / @lot.UnitMinutes phút</span></td>
+                                <td data-label="Miễn phí đầu"><span class="fw-semibold @(lot.GraceMinutes > 0 ? "text-success" : "text-muted")">@(lot.GraceMinutes > 0 ? $"{lot.GraceMinutes} phút đầu" : "Không miễn (tính từ khi vào)")</span></td>
+                                <td data-label="Trần 24h"><span class="sp-mono">@(lot.MaxDailyPrice.HasValue ? lot.MaxDailyPrice.Value.ToString("N0") + "đ" : "Không giới hạn")</span></td>
+                                <td data-label="Hạn ra cổng"><span class="sp-mono">@lot.ExitWindowMinutes phút</span></td>
+                                <td data-label="Giờ mở & Mô hình">
+                                    <div class="small fw-semibold">@lot.OpenHours</div>
+                                    <div class="sp-body-sm">@(lot.UsesMap && lot.MapRows > 0 ? $"Sơ đồ 2D/3D ({cap.Total} ô)" : $"Đếm lượt ({cap.Total} suất)")</div>
+                                </td>
+                                <td class="text-end pe-4" data-label="Thao tác">
+                                    <div class="d-inline-flex flex-wrap justify-content-end gap-2">
+                                        @if (lot.UsesMap && lot.MapRows > 0)
+                                        {
+                                            <a asp-action="IndoorMap" asp-route-id="@lot.Id" data-live-lot-map="@lot.Id" hidden="@(!state.Open)" class="btn btn-outline-secondary btn-sm">Xem sơ đồ</a>
+                                        }
+                                        else
+                                        {
+                                            <a asp-action="Map" asp-route-lotId="@lot.Id" data-live-lot-route="@lot.Id" hidden="@(!state.Accepting)" class="btn btn-outline-secondary btn-sm">Chỉ đường</a>
+                                        }
+                                        <a href="/?lotId=@lot.Id" data-live-lot-cta="@lot.Id" class="btn btn-primary btn-sm">@(state.Accepting ? "Xem & giữ chỗ" : "Xem bãi")</a>
+                                    </div>
+                                </td>
+                            </tr>
                         }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- BỘ TÍNH NHANH PHÍ GỬI XE DỰ KIẾN (DÙNG CÔNG THỨC D01 & DỮ LIỆU THẬT TỪ DB) -->
+        @if (lots.Count > 0)
+        {
+            <div id="tinh-phi" class="sp-card sp-card-lg">
+                <div class="row g-4 align-items-stretch">
+                    <div class="col-lg-7 d-flex flex-column gap-3">
+                        <div>
+                            <h3 class="sp-title mb-1">Tính nhanh phí gửi xe dự kiến</h3>
+                            <p class="sp-body-sm mb-0">Chọn bãi đỗ và thời lượng gửi để ước tính số tiền theo đúng quy tắc tính phí hiện hành của bãi.</p>
+                        </div>
+                        <div class="row g-3">
+                            <div class="col-sm-7">
+                                <label for="calc-lot" class="sp-label form-label">Chọn bãi đỗ</label>
+                                <select id="calc-lot" class="form-select">
+                                    @foreach (var lot in lots)
+                                    {
+                                        <option value="@lot.Id"
+                                                data-price="@lot.PricePerUnit.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                                data-unit="@lot.UnitMinutes"
+                                                data-grace="@lot.GraceMinutes"
+                                                data-cap="@((lot.MaxDailyPrice ?? 0m).ToString(System.Globalization.CultureInfo.InvariantCulture))">
+                                            @lot.Name (@lot.PricePerUnit.ToString("N0")đ/@(lot.UnitMinutes)p)
+                                        </option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-sm-5">
+                                <label for="calc-minutes" class="sp-label form-label">Thời lượng gửi (phút)</label>
+                                <input id="calc-minutes" type="number" min="5" max="2880" step="5" value="120" class="form-control sp-mono" />
+                            </div>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2" role="group" aria-label="Mốc thời gian nhanh">
+                            <button type="button" data-min-preset="15" class="sp-chip calc-preset">15 phút</button>
+                            <button type="button" data-min-preset="60" class="sp-chip calc-preset">1 giờ</button>
+                            <button type="button" data-min-preset="120" class="sp-chip calc-preset active" aria-pressed="true">2 giờ</button>
+                            <button type="button" data-min-preset="240" class="sp-chip calc-preset">4 giờ</button>
+                            <button type="button" data-min-preset="720" class="sp-chip calc-preset">12 giờ</button>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-5">
+                        <div class="sp-surface-low border rounded-3 p-3 p-md-4 h-100 d-flex flex-column justify-content-between gap-3">
+                            <div class="d-grid gap-2">
+                                <span class="sp-label-sm text-uppercase text-muted">Tạm tính phí gửi xe</span>
+                                <div class="d-flex justify-content-between align-items-baseline pb-2 border-bottom">
+                                    <span class="small text-muted">Đơn giá áp dụng</span>
+                                    <span id="calc-unit-price" class="sp-mono"></span>
+                                </div>
+                                <div class="d-flex justify-content-between align-items-baseline">
+                                    <span class="sp-title">Tổng phí dự kiến</span>
+                                    <span id="calc-total" class="sp-h1 sp-mono text-primary"></span>
+                                </div>
+                                <p id="calc-cap-note" class="sp-body-sm mb-0"></p>
+                            </div>
+                            <a id="calc-reserve-link" href="/?lotId=@lots[0].Id" class="btn btn-primary w-100">
+                                <i class="bi bi-calendar2-check" aria-hidden="true"></i>Tìm &amp; giữ chỗ tại bãi này
+                            </a>
+                        </div>
                     </div>
                 </div>
             </div>
+        }
+    </section>
+
+    <!-- PHẦN 2: QUY TRÌNH & CÂU HỎI THƯỜNG GẶP -->
+    <section id="huong-dan" aria-labelledby="huong-dan-heading" class="d-flex flex-column gap-4">
+        <h2 id="huong-dan-heading" class="sp-h2 mb-0">Quy trình gửi xe &amp; Giải đáp</h2>
+
+        <div class="row g-3">
+            <div class="col-md-6 col-xl-3">
+                <article class="sp-card h-100 d-flex flex-column gap-2">
+                    <span class="step-num sp-mono">1</span>
+                    <h3 class="sp-title mb-0">Chọn bãi còn chỗ</h3>
+                    <p class="sp-body-sm mb-0">Bật vị trí xe để kiểm tra số suất trống và quãng đường tới cổng.</p>
+                </article>
+            </div>
+            <div class="col-md-6 col-xl-3">
+                <article class="sp-card h-100 d-flex flex-column gap-2">
+                    <span class="step-num sp-mono">2</span>
+                    <h3 class="sp-title mb-0">Giữ suất bằng OTP</h3>
+                    <p class="sp-body-sm mb-0">Trong 5 km và 15 phút lái xe, xác nhận biển số + OTP, cọc mô phỏng 10.000đ và giữ suất 30 phút. Cọc được trừ vào phí gửi xe; khách vãng lai không cọc.</p>
+                </article>
+            </div>
+            <div class="col-md-6 col-xl-3">
+                <article class="sp-card h-100 d-flex flex-column gap-2">
+                    <span class="step-num sp-mono">3</span>
+                    <h3 class="sp-title mb-0">Vào cổng &amp; nhận ô</h3>
+                    <p class="sp-body-sm mb-0">Camera cổng đọc biển số, ghi giờ vào. Tài xế tự chọn ô trống; phí tính từ cổng vào đến cổng ra.</p>
+                </article>
+            </div>
+            <div class="col-md-6 col-xl-3">
+                <article class="sp-card h-100 d-flex flex-column gap-2">
+                    <span class="step-num sp-mono">4</span>
+                    <h3 class="sp-title mb-0">Thanh toán &amp; ra cổng</h3>
+                    <p class="sp-body-sm mb-0">Tra phí OTP trực tuyến hoặc thanh toán tiền mặt/chuyển khoản tại chốt ra.</p>
+                </article>
+            </div>
         </div>
-    }
+
+        <div class="sp-card sp-card-lg">
+            <h3 class="sp-title mb-2">Quy định &amp; Câu hỏi thường gặp</h3>
+            <details open>
+                <summary>Hủy suất hoặc tới muộn quá hạn giữ chỗ có mất phí không?</summary>
+                <p class="sp-body-sm mt-2 mb-0">Không mất phí. Bạn có thể hủy suất trước hạn bất kỳ lúc nào; nếu quá hạn phiếu tự đóng và bạn vẫn gửi vãng lai được khi bãi còn chỗ.</p>
+            </details>
+            <details>
+                <summary>Vì sao tra phí trực tuyến cần cả biển số, SĐT và OTP?</summary>
+                <p class="sp-body-sm mt-2 mb-0">Để bảo vệ quyền riêng tư; người khác không thể dò lịch sử đỗ xe chỉ bằng biển số công khai. Khách vãng lai không để lại SĐT sẽ thanh toán trực tiếp tại cổng.</p>
+            </details>
+            <details>
+                <summary>Đã thanh toán trực tuyến nhưng ra cổng muộn quá hạn ra?</summary>
+                <p class="sp-body-sm mt-2 mb-0">Trong hạn ra cổng xe được ra ngay không tính thêm. Quá hạn ra nếu bước sang chu kỳ mới, hệ thống chỉ thu phần chênh lệch phát sinh.</p>
+            </details>
+        </div>
+    </section>
 </div>
 
 <partial name="_LiveCatalog" />
+
+@section Scripts {
+    <script>
+        (() => {
+            const lotSel = document.getElementById('calc-lot');
+            const minInput = document.getElementById('calc-minutes');
+            if (!lotSel || !minInput) return;
+            const unitEl = document.getElementById('calc-unit-price');
+            const totalEl = document.getElementById('calc-total');
+            const noteEl = document.getElementById('calc-cap-note');
+            const linkEl = document.getElementById('calc-reserve-link');
+            const presets = document.querySelectorAll('.calc-preset');
+            const fmt = n => Math.round(n).toLocaleString('vi-VN') + 'đ';
+
+            function computeD01(minutes, price, unit, grace, cap) {
+                const cycleFee = billable => {
+                    if (billable <= 0) return 0;
+                    const raw = Math.ceil(billable / Math.max(1,unit)) * price;
+                    return cap > 0 ? Math.min(raw,cap) : raw;
+                };
+                const first = Math.min(minutes,1440);
+                const firstFee = cycleFee(Math.max(0, first-grace));
+                const rest = Math.max(0,minutes-first-Math.max(0,grace-first));
+                return firstFee + Math.floor(rest/1440)*cycleFee(1440) + cycleFee(rest%1440);
+            }
+
+            function update() {
+                const opt = lotSel.options[lotSel.selectedIndex];
+                const price = Number(opt.dataset.price);
+                const unit = Number(opt.dataset.unit);
+                const grace = Number(opt.dataset.grace);
+                const cap = Number(opt.dataset.cap);
+                const mins = Math.max(1, Math.min(2880, Number(minInput.value) || 60));
+
+                unitEl.textContent = `${fmt(price)} / ${unit} phút`;
+                const fee = computeD01(mins, price, unit, grace, cap);
+                totalEl.textContent = fmt(fee);
+                linkEl.href = '/?lotId=' + opt.value;
+
+                if (mins <= grace) {
+                    noteEl.textContent = `Trong ngưỡng miễn phí ${grace} phút đầu lượt (0đ).`;
+                } else if (cap > 0 && fee >= cap && mins <= 1440) {
+                    noteEl.textContent = `Đã áp dụng mức trần tối đa ${fmt(cap)} / 24 giờ cho lượt gửi này.`;
+                } else {
+                    noteEl.textContent = (grace>0 ? `Đã trừ ${grace} phút miễn phí đầu lượt, sau đó tính tròn mỗi chu kỳ ${unit} phút` : `Tính từ khi vào và làm tròn mỗi chu kỳ ${unit} phút`) + (cap > 0 ? ` (trần ${fmt(cap)}/24h).` : '.');
+                }
+
+                presets.forEach(btn => {
+                    const active = Number(btn.dataset.minPreset) === mins;
+                    btn.classList.toggle('active', active);
+                    btn.setAttribute('aria-pressed', String(active));
+                });
+            }
+
+            lotSel.addEventListener('change', update);
+            minInput.addEventListener('input', update);
+            presets.forEach(btn => btn.addEventListener('click', () => {
+                minInput.value = btn.dataset.minPreset;
+                update();
+            }));
+            update();
+        })();
+    </script>
+}
