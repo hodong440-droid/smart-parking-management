@@ -66,16 +66,35 @@ function selectLot(l){
     document.querySelectorAll('.sp-lot').forEach(el=>el.classList.toggle('active',el.id==='lot-'+l.id));
 }
 function depositAvailable(l){return l?.route?.depositAmount===10000 && l.route.holdMinutes===30;}
+let gpsError='';
 function reason(l){
     if(l.suspended)return 'Tạm đóng – không nhận xe mới';
     if(!l.open)return 'Đã đóng cửa';
     if(!l.verified)return 'Đang xác minh';
     if(l.free<1)return 'Hết chỗ';
     if(!pins.includes(l))return 'Chưa có tọa độ cổng';
-    if(!l.route)return l.error || 'Chọn vị trí để tính thời gian';
+    if(l.sample && !$('demo'))return 'Bãi mẫu · Chưa xác minh vị trí cổng để đặt chỗ.';
+    if(!l.route)return l.error || gpsError || (locating?'Đang lấy vị trí xe…':'Chọn vị trí để tính thời gian');
     if(!l.route.minutes)return 'Vượt 5 km hoặc 15 phút lái xe';
     if(!l.route.open)return 'Sắp dừng nhận xe';
     return '';
+}
+function bookingNotice(l,status){
+    const initial=status==='Chọn vị trí để tính thời gian';
+    const pending=initial || status==='Đang lấy vị trí xe…' || status==='Đang tính lộ trình…';
+    const message=initial?'Dùng GPS để kiểm tra điều kiện đặt chỗ trong phạm vi 5 km và 15 phút lái xe.'
+        :pending?status:status?'Chưa thể đặt chỗ · '+status:'Đủ điều kiện đặt chỗ · Chọn “Giữ một suất” để tiếp tục.';
+    const note=make('div',message,'alert py-2 px-3 mb-0 small '+(pending?'alert-info':status?'alert-warning':'alert-success'));
+    note.setAttribute('role','status');
+    return note;
+}
+function locationButton(l){
+    if(locating || !l.open || !l.verified || l.free<1 || l.suspended || !pins.includes(l)
+        || (l.sample && !$('demo')) || l.error==='Đang tính lộ trình…' || l.route?.open===false)return null;
+    const b=make('button',mode==='browse'&&!gpsError?'Chọn vị trí xe (GPS)':'Thử lại với GPS','btn btn-outline-primary');
+    b.type='button';
+    b.onclick=()=>requestGps(l.id);
+    return b;
 }
 const stay=$('stay');
 let quoteTimer,quoteRequest,quoteMessage='';
@@ -204,14 +223,24 @@ function render(){
         if(l.route){
             const bar=make('div','','sp-line');
             bar.append(make('span',(l.route.meters/1000).toLocaleString('vi-VN',{maximumFractionDigits:2})+' km · '+Math.ceil(l.route.seconds/60)+' phút lái xe'),
-              make('b',status||'Giữ '+(depositAvailable(l)?30:l.route.minutes)+' phút'));
+              make('b',status?'':'Giữ '+(depositAvailable(l)?30:l.route.minutes)+' phút'));
             article.append(bar);
-        }else if(status!=='Chọn vị trí để tính thời gian')article.append(make('p',status,'lot-note'));
+        }
+        article.append(bookingNotice(l,status));
         const actions=make('div','','facts lot-actions');
         const mapHref='/Home/Map?lotId='+l.id+(mode==='gps'&&locationFields.lat!=null?`#lat=${locationFields.lat}&lng=${locationFields.lng}&accuracy=${gpsAccuracy}`:'');
         if(pins.includes(l) && !l.suspended)actions.append(link('Chỉ đường',mapHref));
         if(l.map && !l.suspended)actions.append(link('Sơ đồ 2D/3D','/Home/IndoorMap/'+l.id));
-        if(!status && !l.suspended){
+        if(status){
+            const choose=locationButton(l);
+            if(choose)actions.append(choose);
+            else {
+                const blocked=make('button','Giữ một suất','btn btn-outline-secondary');
+                blocked.type='button';
+                blocked.disabled=true;
+                actions.append(blocked);
+            }
+        }else{
             const hold=make('button','Giữ một suất','btn btn-primary');
             hold.type='button';
             hold.onclick=()=>start(l);
@@ -220,6 +249,9 @@ function render(){
         article.append(actions);root.append(article);
         if(map && pins.includes(l)){
             const actions=[];
+            actions.push(bookingNotice(l,status));
+            const choose=status && locationButton(l);
+            if(choose)actions.push(choose);
             if(l.open && l.verified && l.free>0 && !l.suspended){
                 actions.push(ParkingMapPin.link('Chỉ đường',mapHref));
                 if(!reason(l))actions.push(ParkingMapPin.button('Giữ một suất',()=>start(l)));
@@ -301,6 +333,11 @@ async function refresh(){
     return true;
 }
 let locating=false;
+const retryLocation=make('button','Cập nhật vị trí và thử lại','btn btn-outline-primary btn-sm mb-2');
+retryLocation.type='button';
+retryLocation.hidden=true;
+retryLocation.onclick=()=>requestGps();
+$('source').after(retryLocation);
 function updateModeButtons(){
     const gpsBtn=$('gps'), demoBtn=$('demo');
     if(gpsBtn){
@@ -321,7 +358,7 @@ function setUserPin(coords){
         fitLots()
         return;
     }
-    if(!document.getElementById("map-box").offsetWidth)document.getElementById("view-map").click(); const pt=[coords.latitude,coords.longitude];
+    const pt=[coords.latitude,coords.longitude];
     const icon=L.divIcon({className:'sp-current-position-icon',html:'<div class="sp-current-position-dot" aria-label="Vị trí xe"></div>',iconSize:[24,24],iconAnchor:[12,12]});
     userMarker=createOriginMarker(map,pt,ParkingGeo.precise(coords)?'Vị trí xe':'Vị trí ước tính',{icon,accuracy:coords.accuracy});
     fitLots(pt);
@@ -334,7 +371,8 @@ async function routeFor(l,signal){
         throw Error('Dữ liệu tuyến không hợp lệ. Hãy thử lại.');
     return route;
 }
-async function estimate(demo,coords){
+async function estimate(demo,coords,targetId){
+    gpsError='';
     routeSummary=null;
     routeBatch?.abort();
     routeBatch=new AbortController();
@@ -352,12 +390,13 @@ async function estimate(demo,coords){
     guide.href=demo?'/Home/Map':'/Home/Map#lat='+coords.latitude+'&lng='+coords.longitude+(Number.isFinite(coords.accuracy)?'&accuracy='+coords.accuracy:'');
     $('source').textContent=demo?'':(precise?`GPS ±${Math.ceil(coords.accuracy)} m · Lộ trình ước tính`:ParkingGeo.warning(coords)+' Lộ trình chỉ mang tính ước tính.')+(hasSample?' · Tọa độ cổng chưa được xác minh thực địa.':'.');
     for(const l of lots){l.route=null;l.error='Đang tính lộ trình…'}
-    const queue=pins.filter(l=>!l.hidden && l.open && l.verified && l.free>0);
+    const queue=pins.filter(l=>!l.hidden && !l.suspended && l.open && l.verified && l.free>0 && (!l.sample || $('demo')));
     // Straight-line distance is only a priority hint, never a basis for a hold.
     if(!demo){
         const cos=Math.cos(coords.latitude*Math.PI/180);
         const distance=l=>Math.hypot(l.lat-coords.latitude,(l.lng-coords.longitude)*cos);
         queue.sort((a,b)=>distance(a)-distance(b));
+        if(targetId)queue.sort((a,b)=>Number(b.id===targetId)-Number(a.id===targetId));
     }
     const queued=new Set(queue);
     for(const l of lots)if(!queued.has(l))l.error='';
@@ -378,7 +417,9 @@ async function estimate(demo,coords){
     }
     if(batch!==generation)return;
     routeSummary=source;
+    retryLocation.hidden=demo;
     render();
+    if(targetId && !panel.open)$('lot-'+targetId)?.querySelector('.alert')?.scrollIntoView({block:'center'});
 }
 function requestVehicleLocation(onSuccess,onError,requestId){
     if(!navigator.geolocation){onError({code:0});return}
@@ -392,7 +433,9 @@ function requestVehicleLocation(onSuccess,onError,requestId){
     },{enableHighAccuracy:true,timeout:8000,maximumAge:0});
 }
 function clearLocation(){
+    gpsError='';
     locating=false;
+    retryLocation.hidden=true;
     $('source').textContent='';
     routeSummary=null;
     routeBatch?.abort();
@@ -404,12 +447,15 @@ function clearLocation(){
     render();
 }
 $('gps').onclick=()=>{
-    const stop=locating || mode==='gps';
+    if(locating || mode==='gps')clearLocation();
+    else requestGps();
+};
+function requestGps(targetId){
     clearLocation();
-    if(stop)return;
     const reqBatch=generation;
     const fail=err=>{
         if(reqBatch!==generation)return;
+        retryLocation.hidden=false;
         locating=false;updateModeButtons();const guide=document.getElementById("choose-origin");guide.hidden=false;guide.href="/Home/Map";
         if(err?.code===1){
             $('source').textContent='Đã chặn vị trí. Cho phép truy cập vị trí rồi thử lại.';
@@ -420,8 +466,12 @@ $('gps').onclick=()=>{
         }else{
             $('source').textContent='Trình duyệt không hỗ trợ GPS.';
         }
+        gpsError=$('source').textContent;
+        render();
+        if(targetId)$('lot-'+targetId)?.querySelector('.alert')?.scrollIntoView({block:'center'});
     };
     locating=true;updateModeButtons();
+    render();
     $('source').textContent='Đang lấy vị trí xe. Tọa độ được gửi tới OSRM để tính đường lái xe.';
     requestVehicleLocation(p=>{
         if(reqBatch!==generation)return;
@@ -430,7 +480,7 @@ $('gps').onclick=()=>{
             fail({code:2});return;
         }
 
-        estimate(false,p.coords);
+        estimate(false,p.coords,targetId);
     },fail,reqBatch);
 };
 if($('demo'))$('demo').onclick=()=>{
