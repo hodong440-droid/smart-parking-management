@@ -3,7 +3,11 @@
     const form=el('playback'), lot=el('sample-lot'), speed=el('speed'), button=el('play');
     const fields=form.querySelector('fieldset'), error=el('play-error');
     const scenario=el('scenario');
+    const feeHelp='Chọn ×10 để chuyển nhanh đến bước thu phí. Nhân viên kiểm tra xe ra, xác nhận đã thu rồi quản trị viên chọn Tiếp tục.';
     const hints={
+        hour1:feeHelp,hour3:feeHelp,hour24:feeHelp,
+        expired:'Giữ một suất có cọc rồi chuyển đến thời điểm quá hạn. Kiểm tra cọc và số suất được trả lại.',
+        full:'Nhận xe đến khi hết chỗ. Chọn Khôi phục lần này để trả lại các suất mẫu.',
         basic:'Ba xe vào rồi lần lượt rời bãi. Cần ít nhất ba chỗ trống.',
         peak:'Tối đa 10 xe lần lượt vào và ra.',
         last:'Hai khách tranh suất cuối. Bãi cần mở thêm ít nhất 10 phút.',
@@ -22,6 +26,12 @@
     }
     runId.addEventListener('input',changedRun);
     el('use-current').onclick=()=>{runId.value=current?.total?current.run:'';changedRun()};
+    el('restore-current').onclick=()=>{
+        el('restore-box').open=true;
+        el('use-current').click();
+        restore.elements.confirmed.focus();
+        restore.scrollIntoView({block:'center'});
+    };
     restore.addEventListener('submit',async event=>{
         event.preventDefault();
         if(busy)return;
@@ -57,7 +67,10 @@
             scenario.value=s.scenario;
             help();
         }
-        button.disabled=!locked&&!lot.value;
+        button.hidden=s.state==='done' && s.scenario==='full';
+        button.disabled=button.hidden || (!locked&&!lot.value);
+        el('restore-current').hidden=!s.events.length || s.state==='running';
+        error.classList.toggle('text-danger',!!feedback);
         button.textContent=({idle:'Bắt đầu',running:'Tạm dừng',paused:'Tiếp tục',review:'Xác nhận biển 37D97001',done:'Chạy lần mới'})[s.state];
         el('play-state').textContent=labels[s.state]+(s.total?' · '+s.events.length+'/'+s.total:'');
         el('play-progress').max=s.total||1;

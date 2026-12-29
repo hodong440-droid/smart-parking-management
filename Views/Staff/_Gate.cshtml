@@ -63,7 +63,10 @@
                 <form asp-action="GateCheckIn" method="post" class="d-flex flex-column gap-3">
                     <input type="hidden" name="expectedLotId" value="@lot.Id" />
                     <div>
-                        <label for="plate-confirm" class="sp-label form-label mb-1">Biển số ô tô</label>
+                        <div class="d-flex align-items-center justify-content-between mb-1">
+                            <label for="plate-confirm" class="sp-label form-label mb-0">Biển số ô tô</label>
+                            <a href="#session-search" class="btn btn-sm btn-outline-secondary">Tìm xe trong bãi</a>
+                        </div>
                         <input id="plate-confirm" class="form-control form-control-lg text-uppercase sp-mono" name="licensePlate" required placeholder="37A12345" autocomplete="off" />
                     </div>
                     <input type="hidden" name="ocrPlate" id="ocr-plate" />
@@ -75,13 +78,13 @@
                         <input class="form-control mt-1" aria-label="Lý do" name="reason" maxlength="140" placeholder="Ví dụ: ảnh chói, đã đối chiếu xe thực tế" />
                     </label>
 
-                    <div>
+                    <div id="entry-contact">
                         <label for="walk-phone" class="sp-label form-label mb-1">Số điện thoại khách (tùy chọn)</label>
                         <input id="walk-phone" type="tel" class="form-control sp-mono" name="phone" autocomplete="off" placeholder="Để trống nếu khách trả tại cổng" />
                     </div>
 
                     <input type="hidden" name="snapshot" id="snapshot" />
-                    <label class="small d-flex align-items-center gap-2">
+                    <label id="entry-consent" class="small d-flex align-items-center gap-2">
                         <input id="keep-image" type="checkbox" class="form-check-input mt-0" />
                         <span>Lưu tạm ảnh lúc vào (xóa khi xe ra, cần khách đồng ý)</span>
                     </label>

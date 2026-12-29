@@ -49,14 +49,15 @@ public sealed class SimulationController(AppDbContext db, SimulationGate gate, G
             {
                 "basic" => 3,
                 "peak" => Math.Min(10, capacity.Free),
-                "last" => capacity.Free,
-                "ocr" or "lock" => 1,
+                "last" or "full" => capacity.Free,
+                "ocr" or "lock" or "expired" or "hour1" or "hour3" or "hour24" => 1,
                 _ => 0
             };
             if (!capacity.Verified || cars < 1 || capacity.Free < cars ||
-                !Availability.Open(lot.OpenHours, DateTime.Now, scenario == "last" ? 10 : 0))
+                !Availability.Open(lot.OpenHours, DateTime.Now, scenario switch {
+                    "last" => 10, "expired" => Reservation.DepositHoldMinutes, _ => 0 }))
                 return BadRequest("Kiểm tra kịch bản, giờ mở cửa và số chỗ trống.");
-            if (cars > 100) return BadRequest("Kịch bản tranh suất cuối hỗ trợ tối đa 100 chỗ trống.");
+            if (cars > 100) return BadRequest("Kịch bản hỗ trợ tối đa 100 chỗ trống.");
             if (scenario == "lock" && capacity.Held > 0)
                 return BadRequest("Hãy xử lý các suất đang giữ trước khi diễn tập khóa bãi.");
         }

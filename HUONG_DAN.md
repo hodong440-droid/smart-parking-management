@@ -56,6 +56,9 @@ Khi chạy trên bộ kiểm thử mô phỏng (`tests/Acceptance/run.ps1 -Suite
 | Kịch bản | Diễn biến cần quan sát |
 |---|---|
 | Xe vào và ra | Ba xe vào lần lượt rồi ra theo thứ tự đến. |
+| Gửi xe 1, 3 hoặc 24 giờ | Xe mẫu vào, hệ thống tính phí tại mốc đã chọn theo giá của bãi và tạm dừng. Nhân viên nhập biển hiển thị, chọn **Kiểm tra xe ra**, thu đúng khoản báo giá. Quản trị chọn **Tiếp tục** để hoàn tất xe ra. |
+| Quá hạn giữ chỗ và mất cọc | Tạo một suất có cọc, chuyển riêng suất mẫu qua hạn và kiểm tra cọc bị mất, chỗ được trả lại. Chọn ×1 để dễ quan sát. |
+| Lấp đầy bãi | Nhận đủ số xe tương ứng với chỗ trống ban đầu, tối đa 100. Quan sát **Hết chỗ**, sau đó chọn **Khôi phục lần này** trước khi chạy kịch bản khác. |
 | Giờ cao điểm | Tối đa 10 xe vào rồi ra. Thử ngắt mạng riêng màn hình nhân viên, nối lại và kiểm tra số xe đang gửi. |
 | Hai khách tranh suất cuối | Khi còn một chỗ, hai yêu cầu đặt chạy đồng thời. Chỉ một suất được giữ và chuyển thành lượt xe. Chọn bãi có 1–100 chỗ trống, còn mở ít nhất 10 phút. |
 | Đối chiếu biển số | OCR giả lập đọc 37D97007 ở cổng ra. Kiểm tra lại biển lúc vào 37D97001 và bấm xác nhận. |
@@ -150,7 +153,29 @@ Mặc định cờ `Anpr:Enabled` là **`false`** (trình duyệt chạy trực 
 
 ## Cấu hình khi triển khai
 
-Ứng dụng dùng cho đồ án trên localhost. Không đưa tài khoản mẫu hoặc chế độ Development lên máy chủ công khai. Để tích hợp dịch vụ thật, thay `IOtpSender`, đặt khóa riêng ổn định `Security__PhoneKey`, cấu hình `Security__GateApiKey` và `Security__WebhookSecret` ngoài Git. Các API cổng và webhook từ chối khi thiếu khóa. Không dùng thanh toán mô phỏng để ghi nhận thu tiền thật.
+Ngoài Development, cookie đăng nhập chỉ được gửi qua HTTPS. Đăng nhập giới hạn 30 yêu cầu mỗi phút theo địa chỉ IP, tính cả lần thành công. Khi đặt sau reverse proxy, cần kiểm tra địa chỉ IP và giao thức mà ứng dụng nhận được trước khi vận hành. Các máy dùng chung IP có thể dùng chung hạn mức đăng nhập. Hạn mức đọc biển số áp dụng theo tài khoản đã xác thực.
+
+Ứng dụng dùng cho đồ án trên localhost. Không đưa tài khoản mẫu hoặc chế độ Development lên máy chủ công khai. Production chưa có cổng thu cọc trực tuyến. Chức năng đặt mới và thanh toán mô phỏng chỉ hoạt động trong Development.
+
+### Kiểm tra cấu hình trước khi chạy
+
+Trong môi trường Production của bản đã publish, chạy `dotnet SmartParking.dll --check-production`. Lệnh chỉ kiểm tra các mục cấu hình, không mở cổng, kết nối SQL hoặc gửi tin. Mã thoát 2 cho biết còn mục cần xử lý. Mã 0 không xác nhận nhà cung cấp đã hoạt động. Đây là bước kiểm tra riêng, không tự chạy khi khởi động.
+
+- Đặt `AllowedHosts` theo tên miền được phục vụ và `ConnectionStrings__DefaultConnection` cho SQL riêng. Tắt `Otp__DemoEnabled` và `Simulation__Enabled`. Cấp các khóa độc lập `Security__PhoneKey`, `Security__GateApiKey`, `Security__WebhookSecret` qua kho bí mật ngoài Git. Giữ ổn định khóa điện thoại để tra cứu được dữ liệu cũ.
+- Cổng SMS nhận POST HTTPS tại `Otp__Endpoint`, không chuyển hướng, xác thực Bearer bằng `Otp__Token`. Nội dung JSON gồm `phone` dạng +84, `otp` dạng chuỗi và `expiresInSeconds`. Cổng phải trả 2xx chỉ khi chấp nhận tin. Nếu nhà cung cấp dùng định dạng khác, cần bộ chuyển đổi. Thời gian chờ 10 giây. OTP nằm trong bộ nhớ của một tiến trình web, mã đang chờ sẽ mất khi khởi động lại.
+- Ngoài Development, thu nhật ký JSON từ stdout bằng dịch vụ vận hành máy chủ, giới hạn quyền đọc và đặt thời hạn lưu. Tra lỗi bằng mã yêu cầu trên trang lỗi. Các sự kiện gửi SMS và góp ý chỉ ghi loại lỗi hoặc mã HTTP và mã yêu cầu. Không bật ghi nội dung yêu cầu hay giá trị tham số SQL chứa thông tin khách.
+
+### Sao lưu SQL Express trên máy phát triển
+
+Chạy `pwsh -NoProfile -File ./backup-local.ps1` từ thư mục dự án bằng tài khoản có quyền sao lưu và xác minh. Lệnh dùng `sqlcmd` và xác thực Windows cho `.\SQLEXPRESS`, chỉ sao lưu `SmartParking_Local` vào tệp mới ở thư mục Backup mặc định của SQL Server. Kiểm tra đường dẫn VerifiedBackup sau khi hoàn thành. Bảo vệ tệp như dữ liệu gốc và không đưa vào Git.
+
+Script dùng [COPY_ONLY](https://learn.microsoft.com/en-us/sql/relational-databases/backup-restore/copy-only-backups-sql-server) và [RESTORE VERIFYONLY](https://learn.microsoft.com/en-us/sql/t-sql/statements/restore-statements-verifyonly-transact-sql) với checksum. Chưa có lịch tự động hoặc chính sách xóa bản cũ. Cần thử khôi phục trên môi trường tách biệt trước khi dựa vào bản sao để phục hồi.
+
+### Nhận góp ý qua email
+
+Đặt `Feedback__Recipient` bằng địa chỉ nhận góp ý trước khi khởi động web. Khi chưa cấu hình địa chỉ hợp lệ, nút Góp ý được ẩn. Nếu chỉ có địa chỉ nhận, khách chọn Gmail hoặc ứng dụng email rồi tự gửi thư. Địa chỉ nhận sẽ hiển thị cho khách.
+
+Để gửi trực tiếp từ website, cấu hình thêm `Feedback__Sender` và `Feedback__AppPassword` cho tài khoản Gmail gửi thư. Lưu mật khẩu ứng dụng trong kho bí mật hoặc biến môi trường riêng của tiến trình web, không ghi vào Git. Máy chủ dùng SMTP với STARTTLS trên cổng 587. Nếu không xác nhận được kết quả gửi, biểu mẫu giữ nội dung và cho phép chuyển sang ứng dụng email.
 
 ## Nguồn và ghi công
 

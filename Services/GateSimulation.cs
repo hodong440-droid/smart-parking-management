@@ -65,14 +65,16 @@ public sealed class GateSimulation(IServiceScopeFactory scopes, SimulationGate g
             Advance();
             switch (command)
             {
-                case "start" when status.State is "idle" or "done":
+                case "start" when status.State=="idle" || status.State=="done" && status.Scenario!="full":
                     events.Clear();
                     inside.Clear();
                     remaining = 0;
                     winner = null;
                     verified = false;
-                    var extra = scenario switch { "lock" => 2, "last" => 1, _ => 0 };
-                    Volatile.Write(ref status, new DemoStatus(Guid.NewGuid(), lotId, "running", speed, cars*2+extra, "", [], scenario, cars));
+                    var total = scenario switch {
+                        "full" => cars, "lock" => 4, "last" => cars*2+1,
+                        "hour1" or "hour3" or "hour24" => 3, _ => cars*2 };
+                    Volatile.Write(ref status, new DemoStatus(Guid.NewGuid(), lotId, "running", speed, total, "", [], scenario, cars));
                     break;
                 case "confirm" when status.State == "review" && status.Scenario == "ocr":
                     verified = true;
@@ -115,7 +117,7 @@ public sealed class GateSimulation(IServiceScopeFactory scopes, SimulationGate g
                     remaining = 5;
                 }
             }
-            catch (ParkingRule rule) { Publish("paused", rule.Message); }
+            catch (ParkingRule rule) { Publish(events.Count==0 ? "idle" : "paused", rule.Message); }
             catch (Exception ex)
             {
                 log.LogError(ex, "Lỗi phát sự kiện mô phỏng {Run}", status.Run);
@@ -136,7 +138,35 @@ public sealed class GateSimulation(IServiceScopeFactory scopes, SimulationGate g
         db.SimulationRun = status.Run;
         var confirmation = new ParkingOperations.Confirmation(null, null, null, Guid.NewGuid(), null);
         var scenario = status.Scenario;
-        if (scenario == "lock" && events.Count is 1 or 3)
+        if (scenario == "expired")
+        {
+            await ExpiryStepAsync(db, ops);
+        }
+        else if (scenario is "hour1" or "hour3" or "hour24" && events.Count == 1)
+        {
+            var hours = scenario switch { "hour1" => 1, "hour3" => 3, _ => 24 };
+            var car = inside.Peek();
+            var pricing = scope.ServiceProvider.GetRequiredService<PricingService>();
+            var amount = await ops.Write(async () =>
+            {
+                var s = await db.ParkingSessions.Include(x=>x.ParkingLot).SingleAsync(x=>x.Id==car.Id);
+                if (!await gate.VerifiedAsync(db) || s.ParkingLotId!=status.LotId || s.Status!=SessionStatuses.Parking ||
+                    s.AmountPaid!=0 || s.Note!=$"Mô phỏng cổng · {status.Run:D}" ||
+                    await db.PaymentTransactions.AnyAsync(t=>t.SessionId==s.Id))
+                    throw new ParkingRule("Lượt mẫu đã thay đổi. Hãy khôi phục trước khi diễn tập lại.");
+                // Quote at the exact boundary, before another billing unit starts.
+                var now = DateTime.Now;
+                s.CheckInAt = now.AddHours(-hours);
+                var due = pricing.Describe(s,s.ParkingLot!,now).TotalFee;
+                s.QuotedAmount = s.AmountDue = due;
+                s.QuoteExpiresAt = now.AddMinutes(PricingService.QuoteMinutes);
+                return due;
+            });
+            events.Add(new(car.Plate,false,car.Id,DateTime.Now,$"Gửi {hours} giờ · {amount:N0}đ"));
+            Publish("paused",$"Tại cổng, kiểm tra xe ra {car.Plate} và thu {amount:N0}đ trong {PricingService.QuoteMinutes} phút. Sau đó chọn Tiếp tục.");
+            return;
+        }
+        else if (scenario == "lock" && events.Count is 1 or 3)
         {
             var close = events.Count == 1;
             await ops.ChangeLotStatus(status.LotId, close ? "SUSPEND" : "REOPEN", simulationRun: status.Run);
@@ -168,11 +198,52 @@ public sealed class GateSimulation(IServiceScopeFactory scopes, SimulationGate g
             }
             var departed = await db.ParkingSessions.Where(s => s.Id == car.Id && s.Status == SessionStatuses.Completed)
                 .Select(s => s.CheckOutAt).SingleOrDefaultAsync();
-            var time = departed ?? (await ops.Exit(status.LotId, car.Plate, confirmation, inspectedId: car.Id)).CheckOutAt!.Value;
+            DateTime time;
+            try
+            {
+                time = departed ?? (await ops.Exit(status.LotId, car.Plate, confirmation, inspectedId: car.Id)).CheckOutAt!.Value;
+            }
+            catch (ParkingRule rule)
+            {
+                Publish("paused",$"{car.Plate} · {rule.Message}");
+                return;
+            }
             inside.Dequeue();
             events.Add(new(car.Plate, false, car.Id, time));
         }
-        Publish(events.Count == status.Total ? "done" : "running");
+        var done = events.Count == status.Total;
+        Publish(done ? "done" : "running",done && scenario=="full" ? "Đã nhận đủ xe mẫu. Kiểm tra số suất rồi khôi phục lần chạy." : "");
+    }
+
+    private async Task ExpiryStepAsync(AppDbContext db, ParkingOperations ops)
+    {
+        if (events.Count == 0)
+        {
+            var lot = await db.ParkingLots.AsNoTracking().SingleAsync(l=>l.Id==status.LotId);
+            if (lot.GateLatitude==null || lot.GateLongitude==null) throw new ParkingRule("Bãi mẫu thiếu vị trí cổng.");
+            var trip = new Journey(400,120,true,lot.GateLatitude.Value,lot.GateLongitude.Value);
+            const string plate = "37D96001";
+            winner = await ops.Reserve(lot.Id,plate,$"demo-{status.Run:N}-{plate}",trip,trip.Minutes,
+                Guid.NewGuid(),LotTerms.Revision(lot),paidDeposit:true);
+            events.Add(new(plate,false,0,DateTime.Now,$"Giữ chỗ · cọc {winner.DepositAmount:N0}đ"));
+            return;
+        }
+        var hold = winner!;
+        await ops.Write(async () =>
+        {
+            var r = await db.Reservations.SingleAsync(r=>r.Id==hold.Id);
+            if (!await gate.VerifiedAsync(db) || !r.IsDemo || r.ParkingLotId!=status.LotId ||
+                r.PhoneKey!=$"demo-{status.Run:N}-{r.Plate}" || r.Status!=Reservation.Held || r.DepositStatus!=Reservation.DepositHeld)
+                throw new ParkingRule("Suất mẫu đã thay đổi. Hãy kiểm tra lại.");
+            var end = DateTime.UtcNow.AddSeconds(-1);
+            r.CreatedUtc = end.AddMinutes(-Reservation.DepositHoldMinutes);
+            r.DepositPaidUtc = r.CreatedUtc;
+            r.ExpiresUtc = end;
+            await db.SaveChangesAsync();
+            await ops.ExpireHoldsAsync(DateTime.UtcNow);
+            return true;
+        });
+        events.Add(new(hold.Plate,false,0,DateTime.Now,$"Quá hạn · mất cọc {hold.DepositAmount:N0}đ"));
     }
 
     private async Task<Reservation> RaceAsync(AppDbContext db)
